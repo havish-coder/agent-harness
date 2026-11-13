@@ -139,6 +139,10 @@ class RichUI:
             self.stop_live()
             self.console.print(Text("  ↺ the todo list still has unfinished items: asking the agent to carry on", style="dim"))
             self.start_spinner()
+        elif kind == "interrupted":
+            self.stop_spinner()
+            self.stop_live()
+            self.console.print(Text("  ↺ stopped part-way: kept the calls that ran, files may be changed", style="dim"))
         elif kind == "microcompact":
             self.stop_spinner()
             self.stop_live()
@@ -266,7 +270,7 @@ class RichApprover(PlainApprover):
 
 
 def options_markup(always: str | None) -> str:
-    options = "[bold]y[/bold]es / [bold]n[/bold]o"
+    options = "[bold]y[/bold]es / [bold]n[/bold]o (n: why)"
     if always:
         options += f" / [bold]a[/bold]lways allow {escape(always)} (this session)"
     return options

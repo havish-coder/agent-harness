@@ -1,8 +1,10 @@
 """Lessons 07-10: tools for looking at files in the workspace.
 
-WARNING: not sandboxed yet. A path like "../../secret.txt" escapes the workspace.
-That's deliberate: Lesson 27 attacks it, Lesson 28 fixes it (in Workspace.path).
+Every path goes through Workspace.path (Lesson 28), which keeps it inside the workspace.
 """
+import codecs
+import hashlib
+from itertools import islice
 from pathlib import Path
 
 from harness.tools.base import Tool, tool
@@ -12,6 +14,7 @@ READ_LIMIT = 300          # lines per read_file call by default
 MAX_LINE_CHARS = 500      # longer lines are cut (minified files, data blobs)
 READ_BUDGET_CHARS = 7_000 # stop adding lines past this, just under the registry's 8,000 cap
 BINARY_SNIFF = 8_192      # a NUL byte in the first 8 KB means "binary"
+MAX_READ_BYTES = 10_000_000   # bigger files are read line by line, never loaded whole
 
 UNCHANGED = ("(file unchanged since you read these lines earlier in this conversation; "
              "use that earlier result)")
@@ -46,6 +49,36 @@ def workspace_snapshot(workspace: Path | Workspace, depth: int = 2, limit: int =
     return "\n".join(lines) or "(empty)"
 
 
+def decode_text(data: bytes, name: str = "the file") -> tuple[str, str]:
+    """Bytes → (text, note). A BOM names the encoding; otherwise a NUL means binary, then UTF-8."""
+    if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        try:
+            return data.decode("utf-16"), ""
+        except UnicodeDecodeError:
+            return data.decode("utf-16", errors="replace"), " (not valid UTF-16; bad bytes shown as �)"
+    if data.startswith(codecs.BOM_UTF8):
+        return data.decode("utf-8-sig", errors="replace"), ""
+    if b"\0" in data[:BINARY_SNIFF]:
+        raise ValueError(f"'{name}' is a binary file ({len(data):,} bytes); it can't be shown as text")
+    try:
+        return data.decode("utf-8"), ""
+    except UnicodeDecodeError:
+        return data.decode("utf-8", errors="replace"), " (not valid UTF-8; bad bytes shown as �)"
+
+
+def count_lines(p: Path) -> int:
+    with open(p, "rb") as f:
+        return sum(1 for _ in f)
+
+
+def file_digest(p: Path) -> str:
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        while chunk := f.read(1 << 20):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def read_lines(ws: Workspace, path: str, offset: int = 1, limit: int = READ_LIMIT) -> str:
     """The body of read_file, shared with other tools that show files."""
     p = ws.path(path)
@@ -57,31 +90,59 @@ def read_lines(ws: Workspace, path: str, offset: int = 1, limit: int = READ_LIMI
     if limit < 1:
         raise ValueError("limit must be at least 1")
 
-    data = p.read_bytes()
-    if b"\0" in data[:BINARY_SNIFF]:
-        raise ValueError(f"'{name}' is a binary file ({len(data):,} bytes); it can't be shown as text")
-    try:
-        text, note = data.decode("utf-8"), ""
-    except UnicodeDecodeError:
-        text, note = data.decode("utf-8", errors="replace"), " (not valid UTF-8; bad bytes shown as �)"
-    lines = text.splitlines()
+    size = p.stat().st_size
+    big = size > MAX_READ_BYTES
+    if big:
+        lines = None
+        with open(p, "rb") as f:
+            head = f.read(BINARY_SNIFF)
+        if head.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+            raise ValueError(f"'{name}' is a UTF-16 file of {size / 1e6:.1f} MB, too large to read; "
+                             f"files over {MAX_READ_BYTES // 1_000_000} MB must be UTF-8")
+        decode_text(head, name)                      # raises the binary error; the text is not needed
+        data, note = None, ""
+    else:
+        data = p.read_bytes()
+        text, note = decode_text(data, name)
+        lines = text.splitlines()
     # Models often count from 0, and "the last lines" is a common question: accept both.
     if offset == 0:
         offset = 1
     elif offset < 0:
-        offset = max(1, len(lines) + offset + 1)   # -1 = the last line
+        # ponytail: a big file's line count comes from one streaming pass (nothing is kept)
+        count = len(lines) if lines is not None else count_lines(p)
+        offset = max(1, count + offset + 1)         # -1 = the last line
     if ws.unchanged_since_read(p, offset, limit):
         return UNCHANGED
     ws.record_read(p, offset, limit, data)
-    if not lines:
-        return f"({name} is empty)"
-    if offset > len(lines):
-        return (f"(offset {offset} is past the end: {name} has {len(lines)} lines; "
-                f"the last line is offset={len(lines)}, or use offset=-1)")
+    if big:
+        stamp = ws.reads[p]
+        if stamp.digest is None:                    # record_read digests only bytes in hand
+            stamp.digest = file_digest(p)
+        # ponytail: split on \n only (str.splitlines also splits on \r, \x0b...); fine for big logs
+        with open(p, "rb") as f:
+            rows = list(islice(f, offset - 1, offset + limit))      # one extra row: tells us if more follows
+        lines = [r.decode("utf-8", errors="replace").rstrip("\r\n") for r in rows]
+        if offset == 1 and lines and lines[0].startswith("\ufeff"):
+            lines[0] = lines[0][1:]
+        if any("\ufffd" in line for line in lines):
+            note = " (not valid UTF-8; bad bytes shown as �)"
+        if not lines:
+            if offset == 1:
+                return f"({name} is empty)"
+            return f"(offset {offset} is past the end of {name}; use offset=-1 for the last line)"
+        base = offset
+    else:
+        if not lines:
+            return f"({name} is empty)"
+        if offset > len(lines):
+            return (f"(offset {offset} is past the end: {name} has {len(lines)} lines; "
+                    f"the last line is offset={len(lines)}, or use offset=-1)")
+        base = 1
 
     out, used, last = [], 0, offset - 1
-    for n in range(offset, min(offset + limit, len(lines) + 1)):
-        line = lines[n - 1]
+    for n in range(offset, min(offset + limit, base + len(lines))):
+        line = lines[n - base]
         if len(line) > MAX_LINE_CHARS:
             line = line[:MAX_LINE_CHARS] + f"… [line cut: {len(line):,} chars]"
         row = f"{n:>6}\t{line}"
@@ -90,8 +151,8 @@ def read_lines(ws: Workspace, path: str, offset: int = 1, limit: int = READ_LIMI
         out.append(row)
         used += len(row) + 1
         last = n
-    header = f"{name}: lines {offset}-{last} of {len(lines)}{note}"
-    if last < len(lines):
+    header = f"{name}: lines {offset}-{last} of " + (f"a {size / 1e6:.1f} MB file" if big else str(len(lines))) + note
+    if last < base + len(lines) - 1:
         header += f". More below: read_file(path={name!r}, offset={last + 1})"
     return header + "\n" + "\n".join(out)
 

@@ -15,7 +15,7 @@ from collections.abc import Iterator
 import httpx
 
 from harness.messages import Message, Reply, ToolCall, Usage
-from harness.providers.base import ProviderError, StreamItem, TextDelta, ThinkingDelta
+from harness.providers.base import ProviderError, StreamItem, TextDelta, ThinkingDelta, is_overflow
 
 API_VERSION = "2023-06-01"
 STOP = {"end_turn": "end", "stop_sequence": "end", "tool_use": "tool_calls", "max_tokens": "max_tokens",
@@ -68,7 +68,10 @@ class AnthropicProvider:
             raise ProviderError("the model took too long to respond", retryable=True) from None
         if r.is_error:
             raise http_error(r)
-        data = r.json()
+        try:
+            data = r.json()
+        except ValueError:
+            raise ProviderError("the model's reply isn't JSON", retryable=True) from None
         self.last_usage = data.get("usage", {})
         return from_anthropic(data)
 
@@ -128,12 +131,19 @@ def sse_events(lines) -> Iterator[tuple[str, dict]]:
         elif line.startswith("data:"):
             data.append(line[5:].strip())
         elif not line and data:              # a blank line ends one event
-            payload = json.loads("\n".join(data))
+            payload = parse_event(data)
             yield event or payload.get("type", ""), payload
             event, data = None, []
     if data:
-        payload = json.loads("\n".join(data))
+        payload = parse_event(data)
         yield event or payload.get("type", ""), payload
+
+
+def parse_event(data: list[str]) -> dict:
+    try:
+        return json.loads("\n".join(data))
+    except ValueError:
+        raise ProviderError("the model's stream sent a line that isn't JSON", retryable=True) from None
 
 
 def http_error(r: httpx.Response) -> ProviderError:
@@ -147,6 +157,7 @@ def http_error(r: httpx.Response) -> ProviderError:
     retry_after = r.headers.get("retry-after")
     return ProviderError(f"Anthropic HTTP {r.status_code}{hint}: {detail[:300]}", status=r.status_code,
                          retryable=r.status_code in (408, 409, 429) or r.status_code >= 500 or kind == "overloaded_error",
+                         overflow=is_overflow(r.status_code, detail),    # (upgrade U2)
                          retry_after=float(retry_after) if retry_after and retry_after.replace(".", "").isdigit() else None)
 
 

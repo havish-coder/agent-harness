@@ -48,6 +48,15 @@ send a ready-made request to the model.
 
 To send a message that starts with a slash, type two: `//etc/hosts is…` sends `/etc/hosts is…`.
 
+## Run a command yourself: `!`
+
+A line that starts with `!` runs a shell command at once, with no model turn and no permission question
+(you typed it): `!git status`, `!pytest -x`. It uses the same shell, [sandbox](sandbox.md), network setting,
+secret scrubbing and 60 s timeout as the agent's `run_shell`, runs in the workspace folder, and is written to the
+[audit log](audit-and-limits.md) as a `bang` entry. You see the exit code and output (the end of long output, up
+to 7,000 characters). The agent is told the same with your next message, so it knows what you saw. `!` alone shows
+how it works. In the web page it works the same way.
+
 ## Why `/fix-tests` exists
 Small models rarely check their own work unless the request tells them to (see
 [the terminal guide](terminal.md#ask-for-verification)). `/fix-tests` is that instruction, written

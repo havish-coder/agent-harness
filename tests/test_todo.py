@@ -4,12 +4,12 @@ import json
 import pytest
 
 from harness import config
-from harness.agent import MAX_NUDGES, Agent
+from harness.agent import MAX_CONTINUES, MAX_NUDGES, Agent
 from harness.chats import replay
 from harness.commands import load_commands
 from harness.config import Settings
 from harness.context.compact import rebuild
-from harness.messages import Message, ToolCall
+from harness.messages import Message, Reply, ToolCall, Usage
 from harness.providers.fake import ScriptedProvider, text, tool_calls
 from harness.security.taint import Taint
 from harness.session import Session
@@ -281,7 +281,8 @@ def test_a_reply_cut_off_by_the_token_limit_is_not_nudged():
     from harness.messages import Reply, Usage
     todos = TodoList(items(("a", "pending")))
     cut = Reply(Message("assistant", "partial"), "max_tokens", Usage())
-    agent = Agent(ScriptedProvider([cut]), [], "sys", stream=False, finish_check=lambda: nudge_text(todos))
+    # every allowed continuation is cut off too (upgrade U3): the reply still ends cut off, and nobody nudges it
+    agent = Agent(ScriptedProvider([cut] * (MAX_CONTINUES + 1)), [], "sys", stream=False, finish_check=lambda: nudge_text(todos))
     assert "cut off" in agent.run("go") and agent.nudges == 0
 
 
@@ -575,3 +576,13 @@ def test_a_sub_agent_gets_no_list_made_for_it(tmp_path, monkeypatch):
     s.provider.inner = ScriptedProvider([tool_calls(ToolCall("d", "delegate", {"agent": "explore", "task": REQUEST})), text("done"), text("ok")])
     s.agent.run("go")
     assert s.todos.items == []
+
+
+def test_a_continued_reply_that_finishes_with_items_open_is_still_nudged():
+    todos = TodoList()
+    cut = Reply(Message("assistant", "Part one, "), "max_tokens", Usage())
+    agent, events = make_agent([write_call("1", {"content": "a", "status": "in_progress"}), cut, text("part two."),
+                                write_call("2", {"content": "a", "status": "completed"}), text("final.")], todos)
+    answer = agent.run("go")
+    assert agent.nudges == 1 and agent.continues == 1 and agent.stop_reason == "completed"
+    assert answer == "final." and [k for k, _ in events if k in ("continue", "nudge")] == ["continue", "nudge"]

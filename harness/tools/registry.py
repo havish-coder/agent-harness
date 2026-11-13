@@ -6,9 +6,17 @@ the model can fix on its next step, before the tool's code ever runs.
 """
 import json
 import re
+import secrets
+import time
+from collections.abc import Callable
+from pathlib import Path
 
 from harness.messages import ToolCall
+from harness.security.redact import redact
 from harness.tools.base import Tool
+
+RESULTS_DIR = ".harness/tool-results"   # under the workspace root, so read_file and grep reach it (upgrade U1)
+NO_SPILL = {"read_file"}                  # tools whose long output is cut, never saved: they page themselves
 
 _JSON_TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bool,
                "array": list, "object": dict}
@@ -16,7 +24,8 @@ _DECIMAL = re.compile(r"^-?\d+(\.\d+)?$")
 
 
 class ToolRegistry:
-    def __init__(self, tools: list[Tool] = ()):
+    def __init__(self, tools: list[Tool] = (), results_dir: Path | None = None):
+        self.results_dir = results_dir       # where over-long results are kept whole; None: the middle is cut (upgrade U1)
         self._tools: dict[str, Tool] = {}
         self.deferred: set[str] = set()      # tools whose definitions are held back (Lesson 50) ...
         self.loaded: set[str] = set()        # ... until the model has found them with tool_search
@@ -86,7 +95,17 @@ class ToolRegistry:
             result = str(tool.fn(**args))
         except Exception as e:
             result = f"Error: {type(e).__name__}: {e}"
-        return truncate(result, tool.max_result_chars)
+        # read_file pages itself (offset/limit), and spilling its output would only send the model back to it: never spilled.
+        # grep shares its content_kind but not its paging, so the name decides.
+        spill = self.spill if self.results_dir is not None and tool.name not in NO_SPILL else None
+        return truncate(result, tool.max_result_chars, spill)
+
+    def spill(self, text: str) -> str:
+        """Save a whole result in the workspace and return its path (upgrade U1). Secrets are redacted: the file stays on disk."""
+        self.results_dir.mkdir(parents=True, exist_ok=True)
+        name = secrets.token_hex(4) + ".txt"
+        (self.results_dir / name).write_text(redact(text).text, encoding="utf-8")
+        return f"{RESULTS_DIR}/{name}"
 
 
 def validate_arguments(args: dict, schema: dict) -> list[str]:
@@ -166,12 +185,35 @@ def signature(tool: Tool) -> str:
     return f"{tool.name}({', '.join(parts)})"
 
 
-def truncate(text: str, limit: int) -> str:
-    """Keep the start and the end of an over-long result, and say what was cut."""
+def truncate(text: str, limit: int, spill: Callable[[str], str] | None = None) -> str:
+    """Cut an over-long result and say so. With `spill` the whole text is saved and the path is given (upgrade U1);
+    without it the start and the end are kept."""
     if len(text) <= limit:
         return text
     head = int(limit * 0.8)
+    if spill is not None:
+        try:
+            path = spill(text)
+        except OSError:
+            pass   # a read-only disk: fall back to cutting the middle
+        else:
+            return (f"{text[:head]}\n\n... [the full result, {len(text):,} characters, is in {path}. "
+                    f"Read it with read_file(path='{path}', offset=N) or search it with grep.] ...")
     tail = limit - head
     cut = len(text) - head - tail
     return (f"{text[:head]}\n\n... [{cut:,} characters cut: the result had {len(text):,} characters, "
             f"the limit is {limit:,}. Narrow the request to see the middle.] ...\n\n{text[-tail:]}")
+
+
+def sweep_results(folder: Path, hours: float = 24) -> None:
+    """Delete saved results older than a day. # ponytail: age-based sweep, no index"""
+    cutoff = time.time() - hours * 3600
+    try:
+        for f in folder.glob("*.txt"):
+            try:
+                if f.stat().st_mtime < cutoff:
+                    f.unlink()
+            except OSError:
+                pass
+    except OSError:
+        pass

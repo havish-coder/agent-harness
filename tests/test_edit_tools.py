@@ -133,3 +133,24 @@ def test_agent_never_asks_to_approve_a_doomed_edit(ws, t):
     agent.run("edit")
     assert asked == []                                               # the check failed first
     assert "edit was NOT made" in [m.content for m in agent.messages if m.role == "tool"][0]
+
+
+def test_utf16_edit_explains(ws, t):
+    (ws.root / "u16.txt").write_bytes("hello\n".encode("utf-16"))
+    assert "hello" in read(t, "u16.txt")
+    error = t["edit_file"].check(path="u16.txt", old_string="hello", new_string="bye")
+    assert "is UTF-16" in error and "Convert it first" in error
+
+
+def test_a_utf8_bom_file_is_editable_and_keeps_its_bom(ws, t):
+    (ws.root / "bom.txt").write_bytes(b"\xef\xbb\xbfhello\nworld\n")
+    read(t, "bom.txt")
+    edit(t, path="bom.txt", old_string="hello", new_string="bye")
+    assert (ws.root / "bom.txt").read_bytes() == b"\xef\xbb\xbfbye\nworld\n"
+
+
+def test_a_huge_file_read_then_edit_is_refused_by_size(ws, t):
+    (ws.root / "huge.log").write_bytes((b"x" * 99 + b"\n") * 500_000)
+    read(t, "huge.log")
+    error = t["edit_file"].check(path="huge.log", old_string="x", new_string="y")
+    assert "too large to edit" in error

@@ -235,6 +235,16 @@ def test_the_approver_shows_why_and_offers_always_only_when_it_helps(ws, tools, 
     assert "[a]lways" not in prompts[0] and len(prompts) == 2     # 'a' isn't an answer here
 
 
+def test_n_colon_gives_the_model_a_reason(ws, tools, monkeypatch):
+    """upgrade U11: "n: why" is a no that carries its reason; plain n, no and Enter are as before."""
+    answers = iter(["n: wrong file", "NO:  use the test db ", "n", "no", ""])
+    monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
+    call = ToolCall("1", "write_file", {"path": "a.py", "content": "x"})
+    decision = Permissions(ws).decide(call, tools["write_file"])
+    got = [PlainApprover()(call, tools["write_file"], decision=decision) for _ in range(5)]
+    assert got == [("no", "wrong file"), ("no", "use the test db"), False, False, False]
+
+
 def test_always_labels(ws, tools):
     perms = Permissions(ws)
     shell = decide(perms, tools, "run_shell", command="touch note.txt")

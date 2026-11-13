@@ -137,3 +137,42 @@ def test_full_agent_turn_through_the_adapter():
     assert agent.run("go") == "Saw 1"
     second = json.loads(seen[1].content)["messages"]
     assert second[-1]["content"][0]["type"] == "tool_result" and second[-1]["content"][0]["tool_use_id"] == "u1"
+
+
+def test_garbled_stream_line_is_a_retryable_error():
+    good = json.dumps({"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}})
+    body = f"event: content_block_start\ndata: {good}\n\nevent: content_block_delta\ndata: {{not json\n\n"
+    provider, _ = server(lambda r: httpx.Response(200, content=body.encode()))
+    with pytest.raises(ProviderError) as e:
+        list(provider.stream([Message.user("hi")], []))
+    assert e.value.retryable and "isn't JSON" in str(e.value)
+    provider, _ = server(lambda r: httpx.Response(200, content=b"<html>oops"))
+    with pytest.raises(ProviderError) as e:
+        provider.chat([Message.user("hi")], [])
+    assert e.value.retryable
+
+
+def test_a_prompt_that_is_too_long_is_marked_as_an_overflow():
+    provider, _ = server(lambda r: httpx.Response(400, json={"type": "error", "error": {
+        "type": "invalid_request_error", "message": "prompt is too long: 210000 tokens > 200000 maximum"}}))
+    with pytest.raises(ProviderError) as e:
+        provider.chat([Message.user("x")], [])
+    assert e.value.overflow and not e.value.retryable
+    provider, _ = server(lambda r: httpx.Response(400, json={"type": "error", "error": {
+        "type": "invalid_request_error", "message": "messages: roles must alternate"}}))
+    with pytest.raises(ProviderError) as e:
+        provider.chat([Message.user("x")], [])
+    assert not e.value.overflow
+
+
+def test_only_a_400_or_413_can_be_an_overflow():
+    body = {"type": "error", "error": {"type": "rate_limit_error", "message": "too many tokens per minute"}}
+    provider, _ = server(lambda r: httpx.Response(429, json=body))
+    with pytest.raises(ProviderError) as e:
+        provider.chat([Message.user("x")], [])
+    assert not e.value.overflow and e.value.retryable
+    provider, _ = server(lambda r: httpx.Response(413, json={"type": "error", "error": {
+        "type": "request_too_large", "message": "request too large: context length"}}))
+    with pytest.raises(ProviderError) as e:
+        provider.chat([Message.user("x")], [])
+    assert e.value.overflow

@@ -7,10 +7,12 @@ it got right from the start: a timeout that kills the whole process tree, no std
 UTF-8 output on Windows, output caps that keep the end, and an exit code the model can't miss.
 """
 import os
+import re
 import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,6 +27,8 @@ MAX_TIMEOUT = 600
 DEFAULT_LIMIT = 1_800       # seconds a background task may run (Lesson 48)
 TAIL_LINES = 40            # lines task_output shows by default
 OUTPUT_BUDGET = 7_000      # characters of output returned to the model
+KEEP_BYTES = OUTPUT_BUDGET * 4   # bytes read back from the start and from the end of a command's output; the middle is never loaded
+DROPPED = "... [{:,} bytes of output not read] ..."
 HEAD_SHARE = 0.3           # keep 30% from the start, 70% from the end (summaries are at the end)
 
 
@@ -111,7 +115,9 @@ def clip(text: str, budget: int) -> str:
     head = int(budget * HEAD_SHARE)
     tail = budget - head
     cut = text[head:len(text) - tail]
-    return (f"{text[:head]}\n... [{len(cut):,} characters, {cut.count(chr(10)):,} lines cut] ...\n"
+    more = re.search(r"\[([\d,]+) bytes of output not read\]", cut)      # dropped before we ever read it (run_command)
+    extra = f", and {more[1]} bytes before that" if more else ""
+    return (f"{text[:head]}\n... [{len(cut):,} characters, {cut.count(chr(10)):,} lines cut{extra}] ...\n"
             f"{text[len(text) - tail:]}")
 
 
@@ -128,17 +134,38 @@ def run_command(shell: Shell, command: str, cwd: Path, timeout: int, env_keep=()
     else:
         kwargs["start_new_session"] = True
     start = time.monotonic()
-    proc = subprocess.Popen(argv, cwd=cwd, env=child_env(env_keep), stdin=subprocess.DEVNULL,
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kwargs)
-    try:
-        out, err = proc.communicate(timeout=timeout)
-        code = proc.returncode
-    except subprocess.TimeoutExpired:
-        kill_tree(proc)
-        out, err = proc.communicate()
-        code = None
-    return (code, out.decode("utf-8", errors="replace"), err.decode("utf-8", errors="replace"),
-            time.monotonic() - start)
+    # Files, not pipes: the OS holds the output, so a command printing a gigabyte costs us nothing.
+    with tempfile.TemporaryFile() as out_file, tempfile.TemporaryFile() as err_file:
+        proc = subprocess.Popen(argv, cwd=cwd, env=child_env(env_keep), stdin=subprocess.DEVNULL,
+                                stdout=out_file, stderr=err_file, **kwargs)
+        try:
+            proc.wait(timeout=timeout)
+            code = proc.returncode
+        except subprocess.TimeoutExpired:
+            kill_tree(proc)
+            proc.wait()
+            code = None
+        except BaseException:       # Ctrl+C: the command has its own process group, so it would run on unseen
+            kill_tree(proc)
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                pass
+            raise
+        out, err = read_ends(out_file), read_ends(err_file)
+    return code, out, err, time.monotonic() - start
+
+
+def read_ends(f) -> str:
+    """The first and last KEEP_BYTES of a file, decoded, with a note where the middle was skipped."""
+    size = f.seek(0, os.SEEK_END)
+    f.seek(0)
+    if size <= 2 * KEEP_BYTES:
+        return f.read().decode("utf-8", errors="replace")
+    head = f.read(KEEP_BYTES)
+    f.seek(-KEEP_BYTES, os.SEEK_END)
+    mid = DROPPED.format(size - 2 * KEEP_BYTES)
+    return head.decode("utf-8", errors="replace") + "\n" + mid + "\n" + f.read().decode("utf-8", errors="replace")
 
 
 def make_shell_tools(ws: Workspace, shell: Shell | None = None, env_keep=(), sandbox: Sandbox | None = None,

@@ -120,3 +120,21 @@ def test_agent_with_a_retrying_provider():
     provider, _, notices = wrap(Flaky(server_error(), answer="done"))
     agent = Agent(provider, [], "s")
     assert agent.run("go") == "done" and len(notices) == 1
+
+
+def test_garbled_stream_line_is_retried_before_any_text():
+    garbled = ProviderError("the model's stream sent a line that isn't JSON", retryable=True)
+    provider, sleeps, _ = wrap(FlakyStream(garbled))
+    items = list(provider.stream([], []))
+    assert items[-1].message.content == "Hello" and len(sleeps) == 1
+
+
+def test_a_garbled_line_after_text_has_streamed_is_not_retried():
+    garbled = ProviderError("the model's stream sent a line that isn't JSON", retryable=True)
+    inner = FlakyStream(garbled, fail_after_text=True)
+    provider, sleeps, _ = wrap(inner)
+    seen = []
+    with pytest.raises(ProviderError, match="isn't JSON"):
+        for item in provider.stream([], []):
+            seen.append(item)
+    assert seen == [TextDelta("Hel")] and sleeps == [] and inner.calls == 1     # no second "Hel"

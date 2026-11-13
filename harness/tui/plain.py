@@ -77,6 +77,9 @@ class PlainUI:
         elif kind == "nudge":
             self.end_line()
             print(f"{DIM}  (the todo list still has unfinished items: asking the agent to carry on){RESET}")
+        elif kind == "interrupted":
+            self.end_line()
+            print(f"{DIM}  (stopped part-way: kept the calls that ran, files may be changed){RESET}")
         elif kind == "microcompact":
             self.end_line()
             print(f"{DIM}  (the window is filling: cleared {len(data.cleared)} old result"
@@ -176,18 +179,21 @@ class PlainApprover:
                 print(f"{DIM}    (no preview: {e}){RESET}")
 
     def ask(self, always: str | None) -> str:
-        options = "[y]es / [n]o" + (f" / [a]lways allow {always} (this session)" if always else "")
+        options = "[y]es / [n]o (n: why)" + (f" / [a]lways allow {always} (this session)" if always else "")
         return input(f"{YELLOW}    allow? {options}: {RESET}")
 
-    def __call__(self, call, tool, decision=None) -> bool | str:
+    def __call__(self, call, tool, decision=None) -> bool | str | tuple[str, str]:
         always = always_label(decision)
         with self.pause():
             self.show(call, tool, decision.reason if decision else None, decision.notes if decision else ())
             while True:
-                answer = self.ask(always).strip().lower()
+                typed = self.ask(always).strip()
+                answer = typed.lower()
                 if answer in ("y", "yes"):
                     return True
                 if answer in ("n", "no", ""):
                     return False
+                if answer.startswith(("n:", "no:")):          # "n: use the test db": the model is told why (upgrade U11)
+                    return "no", typed.split(":", 1)[1].strip()
                 if always and answer in ("a", "always"):
                     return "always"

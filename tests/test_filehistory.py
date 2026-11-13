@@ -766,3 +766,36 @@ def test_old_chats_take_their_history_with_them(tmp_path, monkeypatch):
     os.utime(s.chat.path, (old, old))
     again = make_session(tmp_path, monkeypatch, save_chats=True, chat_retention_days=30)
     assert not log.exists() and not s.chat.path.exists() and again.history is not None
+
+
+class Cancelled:
+    """Answers with the scripted replies, then the user presses Ctrl+C."""
+    model = "x"
+
+    def __init__(self, *replies):
+        self.replies = list(replies)
+
+    def chat(self, messages, tools):
+        if not self.replies:
+            raise KeyboardInterrupt
+        return self.replies.pop(0)
+
+
+def test_rewind_after_an_interrupted_request_that_kept_its_changes(tmp_path, monkeypatch):
+    s = make_session(tmp_path, monkeypatch, files={"a.txt": "one\n"})
+    edits(s, read_file("a.txt"), edit("a.txt", "one", "two"))
+    n = len(s.agent.messages)
+    s.agent.provider = Cancelled(tool_calls(ToolCall("w1", "write_file", {"path": "n.py", "content": "x = 1\n"}),
+                                            ToolCall("w2", "edit_file", {"path": "a.txt", "old_string": "two", "new_string": "three"})))
+    with pytest.raises(KeyboardInterrupt):
+        s.agent.run("request 2")
+    assert (s.ws.root / "n.py").exists() and len(s.agent.messages) > n                  # the changes happened and the turn was kept
+    assert len(s.history.listed()) == 2
+    said = run(s, "/rewind 2")
+    assert "rewound to before request 2" in said and "the conversation goes on from before that request" in said
+    assert not (s.ws.root / "n.py").exists() and (s.ws.root / "a.txt").read_text(encoding="utf-8") == "two\n"
+    assert len(s.agent.messages) == n
+    asked = {c.id for m in s.agent.messages for c in m.tool_calls}
+    assert asked == {c.id for m in s.agent.messages if m.role == "assistant" for c in m.tool_calls}
+    assert asked == {m.tool_call_id for m in s.agent.messages if m.role == "tool"}      # nothing dangling
+    assert [m.role for m in s.agent.messages].count("user") == 1 and len(s.history.listed()) == 1

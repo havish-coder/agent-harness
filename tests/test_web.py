@@ -7,11 +7,12 @@ import socket
 import httpx
 import pytest
 
+from harness import __version__
 from harness.messages import ToolCall
 from harness.security.netguard import Blocked, check_ip, split_url, vet
 from harness.security.permissions import Permissions, Rule
 from harness.tools import default_tools
-from harness.tools.web import html_to_text, make_web_tools
+from harness.tools.web import USER_AGENT, html_to_text, make_web_tools
 from harness.workspace import Workspace
 
 
@@ -274,6 +275,10 @@ def test_proxy_variables_are_ignored(monkeypatch):
     monkeypatch.setenv("HTTP_PROXY", "http://10.0.0.1:3128")
     tool, seen = fetch_tool(lambda r: page())
     assert "HTTP 200" in tool.fn("https://example.com/")
+
+
+def test_the_user_agent_names_the_package_version():
+    assert __version__ in USER_AGENT
 
 
 # --- html to text --------------------------------------------------------------------------

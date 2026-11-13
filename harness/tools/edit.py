@@ -4,13 +4,14 @@
 Both refuse to touch a file the model hasn't read, or one that changed since it was read,
 and both return a diff so the model (and the user, when approving) can see what changes.
 """
+import codecs
 import difflib
 import hashlib
 import re
 
 from harness.tools.base import Tool, tool
 from harness.tools.fs import read_lines
-from harness.workspace import FileStamp, Workspace
+from harness.workspace import SEEN_MAX, FileStamp, Workspace
 
 MAX_EDIT_BYTES = 1_000_000
 DIFF_CONTEXT = 2
@@ -55,14 +56,14 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
             raise EditError(f"the edit was NOT made: you hadn't read '{name}' yet. Its current content is "
                             f"below (this counts as reading it). If your old_string matches it, call the "
                             f"tool again with the same arguments.\n{current(name)}")
+        if p.stat().st_size > MAX_EDIT_BYTES:      # before reading: a huge file is never loaded just to be refused
+            raise EditError(f"'{name}' is too large to edit ({p.stat().st_size:,} bytes; the limit is {MAX_EDIT_BYTES:,})")
         data = p.read_bytes()
         if p.stat().st_mtime_ns != stamp.mtime_ns and digest(data) != stamp.digest:
             ws.forget_reads()
             raise EditError(f"the edit was NOT made: '{name}' changed since you read it (by the user or "
                             f"another program). Its current content is below; call the tool again with an "
                             f"old_string that matches it.\n{current(name)}")
-        if len(data) > MAX_EDIT_BYTES:
-            raise EditError(f"'{name}' is too large to edit ({len(data):,} bytes; the limit is {MAX_EDIT_BYTES:,})")
         return data
 
     def current(name: str) -> str:
@@ -75,7 +76,8 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
     def remember(p, data: bytes) -> None:
         """After our own write the model knows the new content: keep the file 'fresh'."""
         st = p.stat()
-        ws.reads[p] = FileStamp(st.st_mtime_ns, st.st_size, digest=digest(data))
+        ws.reads[p] = FileStamp(st.st_mtime_ns, st.st_size, digest=digest(data),
+                                seen=data if len(data) <= SEEN_MAX else None)      # upgrade U4
 
     def plan_edit(path: str, old_string: str, new_string: str, replace_all: bool):
         """Work out the edit without writing anything. Returns (p, name, before, after, count)."""
@@ -91,8 +93,12 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
             raise EditError("old_string is empty. Copy the exact text to replace from read_file, "
                             "or use write_file to replace the whole file")
         data = check_fresh(p, name)
+        # ponytail: UTF-16 is read but not edited (P3); a UTF-8 BOM is dropped here and put back on write
+        if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+            raise EditError(f"'{name}' is UTF-16; edit_file only edits UTF-8 files. Convert it first (for example "
+                            "with PowerShell: Get-Content x | Set-Content -Encoding utf8 x) or ask the user.")
         try:
-            text = data.decode("utf-8")
+            text = data.removeprefix(codecs.BOM_UTF8).decode("utf-8")
         except UnicodeDecodeError:
             raise EditError(f"'{name}' is not UTF-8 text, so it can't be edited safely") from None
 
@@ -143,10 +149,11 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
             replace_all: Replace every occurrence instead of exactly one.
         """
         p, name, before, after, count = plan_edit(path, old_string, new_string, replace_all)
-        data = after.encode("utf-8")
+        old_bytes = p.read_bytes()
+        data = (codecs.BOM_UTF8 if old_bytes.startswith(codecs.BOM_UTF8) else b"") + after.encode("utf-8")
         if history is not None:
-            history.record(p, p.read_bytes(), data, "edit_file")     # the copy is kept before the write, not after
-        p.write_bytes(data)          # bytes: keep the file's own line endings exactly
+            history.record(p, old_bytes, data, "edit_file")     # the copy is kept before the write, not after
+        p.write_bytes(data)         # bytes: keep the file's own line endings exactly
         remember(p, data)
         noun = "replacement" if count == 1 else "replacements"
         return f"Edited {name}: {count} {noun}.\n{unified_diff(name, before, after)}"

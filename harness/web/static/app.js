@@ -138,11 +138,11 @@ function diffView(text) {
   }
   return pre;
 }
-function choiceButton(box, label, cls, id, value) {
+function choiceButton(box, label, cls, id, value, reason) {
   const b = box.appendChild(el("button", "btn " + cls, label));
   b.type = "button";
   b.addEventListener("click", async () => {
-    const r = await api("/api/answer", { id, answer: typeof value === "function" ? value() : value });
+    const r = await api("/api/answer", { id, answer: typeof value === "function" ? value() : value, ...(reason && reason.value.trim() ? { reason: reason.value.trim() } : {}) });
     if (r.error) system("warn", r.error);
   });
   return b;
@@ -159,7 +159,10 @@ function question(e) {
     if (e.preview) card.appendChild(diffView(e.preview));
     else if (e.tool !== "run_shell") card.appendChild(el("pre", "ask-args", JSON.stringify(e.args, null, 2)));
     choiceButton(buttons, "Yes", "yes", e.id, "yes");
-    choiceButton(buttons, "No", "no", e.id, "no");
+    const why = buttons.appendChild(el("input", "ask-why"));        // upgrade U11: the model is told why
+    why.placeholder = "why not? (optional)";
+    why.maxLength = 500;
+    choiceButton(buttons, "No", "no", e.id, "no", why);
     if (e.always) choiceButton(buttons, `Always allow ${e.always} (this session)`, "always", e.id, "always");
     graph.setStatus(e.call_id, "waiting");
     const call = calls.get(e.call_id);
@@ -189,9 +192,9 @@ function answered(e) {
   if (!found) return;
   const { card, payload } = found;
   card.classList.add("done");
-  card.querySelectorAll("button, textarea").forEach((b) => (b.disabled = true));
+  card.querySelectorAll("button, textarea, input").forEach((b) => (b.disabled = true));
   const said = payload.kind === "choice" ? payload.options[e.answer] || "no answer" : payload.kind === "text" ? (e.answer ? "answered" : "no answer") : e.answer;
-  card.appendChild(el("div", "ask-answer", "→ " + said));
+  card.appendChild(el("div", "ask-answer", "→ " + said + (e.reason ? ": " + e.reason : "")));
   if (payload.kind === "approval" && e.answer !== "no") {
     graph.setStatus(payload.call_id, "running");
     const call = calls.get(payload.call_id);
@@ -222,7 +225,6 @@ function show(e, live = true) {
     }
     case "busy":
       busy = e.busy;
-      $("send").disabled = busy;
       $("stop").hidden = !busy;
       $("mode").disabled = busy;
       $("main").classList.toggle("live", busy);
@@ -326,6 +328,9 @@ function show(e, live = true) {
     }
     case "question":
       question(e);
+      break;
+    case "queue":
+      showQueue(e.items);
       break;
     case "answered":
       answered(e);
@@ -632,14 +637,28 @@ document.querySelectorAll("[data-toggle]").forEach((b) => b.addEventListener("cl
 
 // --- sending ------------------------------------------------------------------------------------------------------------------
 async function send(words) {
-  const r = await api("/api/send", { text: words });
+  const r = await api("/api/send", { text: words });    // while the agent works the server queues it: {"queued": n} (upgrade U12)
   if (!r.ok) system("warn", r.error);
   return r.ok;
+}
+// --- messages waiting for the running request (upgrade U12) ------------------------------------------------------------------------
+const waiting = $("composer").parentNode.insertBefore(el("div", "queued hidden"), $("composer"));
+function showQueue(items) {
+  waiting.replaceChildren();
+  waiting.classList.toggle("hidden", !items.length);
+  items.forEach((words, index) => {
+    const row = waiting.appendChild(el("div", "queued-item"));
+    row.appendChild(el("span", "", "queued: " + short(words, 80)));
+    const x = row.appendChild(el("button", "queued-x", "✕"));
+    x.type = "button";
+    x.title = "Take it out of the queue";
+    x.addEventListener("click", () => api("/api/unqueue", { index }));
+  });
 }
 $("composer").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const words = text.value.trim();
-  if (words && busy) {                      // one request at a time: say so instead of doing nothing (seen live, Lesson 55)
+  if (words && busy && words.startsWith("/")) {      // a command is never queued: say so instead of doing nothing (seen live, Lesson 55)
     const box = $("composer");
     box.classList.remove("nudge");
     void box.offsetWidth;                   // restart the animation
@@ -666,6 +685,7 @@ async function load() {
   if (state.question) show(state.question, false);           // the agent was already waiting when this page opened
   todos(state.todos);
   tasks(state.tasks);
+  showQueue(state.queue);
   $("chat-title").textContent = state.chat ? state.chat.title || "untitled" : "new";
   refreshTree();
   loading = false;

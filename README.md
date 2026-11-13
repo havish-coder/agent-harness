@@ -110,6 +110,16 @@ Cloud models work too, e.g. `harness --provider anthropic` with `ANTHROPIC_API_K
 Then ask something like *"How many TODOs are in my notes?"*. Full walkthrough:
 [Getting started](docs/getting-started.md).
 
+## Run it from a script
+`-p` runs one request and exits, with no terminal. Nobody can be asked, so a change is refused unless you allow it
+(`--mode accept-edits` or `--yes`). Exit code 0 means the request completed. ([headless mode](docs/user-guide/headless.md))
+
+```bash
+harness -p "How many TODOs are in my notes?"                       # just the answer on stdout
+harness -p "Fix the failing test" --mode accept-edits --output-format json --max-cost 0.50
+git diff | harness -p - --output-format stream-json                # the prompt from stdin; one JSON object per event
+```
+
 ## Documentation
 | | |
 |---|---|

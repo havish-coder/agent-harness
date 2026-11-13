@@ -4,6 +4,7 @@ Interfaces (the terminal now, the web server later) build a Session and talk to 
 receive it so they can act on the running app (switch the model, show costs, reset).
 """
 import datetime
+import hashlib
 import json
 import re
 import shutil
@@ -68,6 +69,7 @@ from harness.plan import (
 from harness.providers.factory import make_provider
 from harness.providers.retry import RetryingProvider
 from harness.security.permissions import MODES, Permissions, Rule
+from harness.security.redact import redact
 from harness.security.sandbox import detect as detect_sandbox
 from harness.security.sandbox import hint as sandbox_hint
 from harness.security.taint import SYSTEM_RULE, fence
@@ -77,11 +79,13 @@ from harness.styles import BUILTIN, Style
 from harness.tasks import TaskManager
 from harness.todo import TodoList, from_messages, make_todo_tools, nudge_text, numbered_items
 from harness.tools import default_tools
+from harness.tools.edit import unified_diff
 from harness.tools.fs import workspace_snapshot
-from harness.tools.shell import detect_shell
+from harness.tools.registry import RESULTS_DIR, ToolRegistry, sweep_results
+from harness.tools.shell import DEFAULT_TIMEOUT, OUTPUT_BUDGET, clip, detect_shell, run_command
 from harness.toolsearch import TOOL_SHARE, catalog_text, make_search_tool, schema_tokens
 from harness.usage import CostTracker, format_cost
-from harness.workspace import Workspace
+from harness.workspace import SEEN_MAX, Workspace
 
 # Short and direct works best for small models (see course/07-first-tools-and-repl.md).
 ROLE = """You are a coding agent for any task in any programming language (C++, Rust, JavaScript, Python, shell ...): write new code and new files, fix, explain, run commands.
@@ -208,9 +212,12 @@ class Session:
         self.audit_log = AuditLog(config.USER_DIR / "audit" / f"{month}.jsonl", self.session_id) if settings.audit_log else None
         self._audit_warned = False
         self.context = ContextBudget(self.window, reserve=min(settings.max_output_tokens, self.window // 4))
-        self.shell_name = detect_shell(settings.shell).name
+        self.shell = detect_shell(settings.shell)       # the same one run_shell uses, kept for !command (upgrade U14)
+        self.shell_name = self.shell.name
         self.prompt = self.build_prompt()
-        self.agent = Agent(self.provider, tools,
+        results_dir = ws.root / RESULTS_DIR      # whole copies of over-long tool results (upgrade U1)
+        sweep_results(results_dir)
+        self.agent = Agent(self.provider, ToolRegistry(tools, results_dir=results_dir),
                            self.prompt.text, max_steps=settings.max_steps,
                            on_event=self.on_event, approve=approver, stream=settings.stream,
                            permissions=self.permissions, fence_untrusted=settings.fence_untrusted,
@@ -218,7 +225,7 @@ class Session:
                            context=self.context, microcompact=settings.microcompact,
                            keep_recent=settings.microcompact_keep, auto_compact=settings.auto_compact,
                            call_notes=self.folder_notes, finish_check=self.open_todos if settings.todo else None, carry=self.todo_carry,
-                           notices=self.task_notes, on_request=self.seed_todos if settings.todo else None)
+                           notices=lambda: self.task_notes() + self.file_notes(), on_request=self.seed_todos if settings.todo else None)
         self._status_error_shown = False
         self.apply_tool_search()
         self.audit("session", workspace=str(ws.root), provider=settings.provider, model=self.provider.model,
@@ -471,6 +478,57 @@ class Session:
             notes.append(f"background task {t.id} ended: {t.describe()}. task_output(task='{t.id}') shows what it printed.")
         return notes
 
+    # --- files changed by someone else (upgrade U4) ----------------------------------------------------
+    def file_notes(self) -> list[str]:
+        """Files the model read that were changed outside this conversation, each said once with a short diff."""
+        notes = []
+        for p in self.ws.changed_since_read():
+            stamp, name = self.ws.reads[p], self.ws.display(p)
+            try:
+                data = p.read_bytes()
+            except OSError:
+                continue
+            # not this agent's edit_file/write_file, which keep its stamp fresh: a command (a formatter, sed -i), a sub-agent, the user, a program
+            note = f"{name} was changed since you last read it, not by your own edit_file or write_file"
+            if stamp.seen is None or len(data) > SEEN_MAX:
+                note += ". Read it again before relying on it."
+            else:
+                diff = unified_diff(name, stamp.seen.decode("utf-8", errors="replace"), data.decode("utf-8", errors="replace"))
+                if self.settings.fence_untrusted:        # the diff is someone else's text
+                    diff = fence(diff, f"changed file {name}")
+                note += f":\n{diff}"
+            notes.append(note)
+            stamp.mtime_ns, stamp.size = p.stat().st_mtime_ns, len(data)       # said once
+            stamp.digest, stamp.seen = hashlib.sha256(data).hexdigest(), data if len(data) <= SEEN_MAX else None
+            stamp.ranges.clear()                         # a re-read must return the content, not "unchanged"
+        return notes
+
+    def run_bang(self, command: str) -> None:
+        """`!command` (upgrade U14): the user runs a command themselves. No model turn and no permission question
+        (they typed it), but the same shell, sandbox, network, environment and timeout as run_shell, and it is audited.
+        The next request carries the output, so the model knows what the user saw."""
+        s = self.settings
+        self.audit("bang", command=command)
+        if self.sandbox is None and s.sandbox == "on":
+            self.ui.error("commands are switched off: the settings require a sandbox and this machine has none")
+            return
+        code, out, err, seconds = run_command(self.shell, command, self.ws.root, DEFAULT_TIMEOUT, s.shell_env_keep,
+                                              self.sandbox, s.sandbox_network)
+        status = f"TIMED OUT after {DEFAULT_TIMEOUT} s" if code is None else f"exit code {code}"
+        out, err = out.strip("\n"), err.strip("\n")
+        body = "\n".join(part for part in (clip(out, OUTPUT_BUDGET) if out else "", clip(err, OUTPUT_BUDGET) if err else "") if part)
+        shown = f"{status} · {seconds:.1f} s\n{body or '(no output)'}"
+        self.ui.info(shown)
+        # the model's note gets what a run_shell result gets: secrets hidden, a taint source, a fence (redact BEFORE fence)
+        a, head, note = self.agent, f"The user ran a command themselves: {command}\n{status} · {seconds:.1f} s\n", body or "(no output)"
+        if a.redact_results:      # ponytail: no "redacted" event (it names a ToolCall); the audit line for "bang" is enough
+            head, note = redact(head).text, redact(note).text
+        source = "! " + command[:60]
+        taint = getattr(self.permissions, "taint", None)
+        if taint is not None:
+            taint.add("command", source)
+        a.pending_notes.append(head + (fence(note, source) if a.fence_untrusted else note))
+
     def announce_tasks(self) -> None:
         """While you were not typing a request, tasks may have ended: tell the user, and tell the model with the next request."""
         self.agent.pending_notes.extend(self.task_notes())
@@ -530,10 +588,14 @@ class Session:
         self.actor = defn.name
         self.ui("subagent", (defn.name, "start", task))
         self.audit("subagent", task_chars=len(task), tools=[t.name for t in tools], model=defn.model)
+        # its own reads (delegate never runs in parallel, so swapping is safe): what it read, the parent hasn't seen, so the parent
+        # may not edit it unread, nor be told it changed; what the sub-agent changes in files the parent read, the parent is told
+        parent_reads, self.ws.reads = self.ws.reads, {}
         try:
             report = agent.run(task)
         finally:
             self.actor = None
+            self.ws.reads = parent_reads
         calls = sum(len(m.tool_calls) for m in agent.messages)
         tokens = agent.usage.input_tokens + agent.usage.output_tokens
         seconds = time.monotonic() - started
@@ -736,6 +798,10 @@ class Session:
         if not out.changed:
             return
         self.unjournaled = True
+        # the harness put these back itself: not a change from outside (upgrade U4), and the model must read them again anyway
+        gone = set(out.changed)
+        for p in [p for p in self.ws.reads if self.ws.display(p) in gone or str(p) in gone]:
+            del self.ws.reads[p]
         said = "; ".join(f'"{t.prompt}"' for t in turns[:3])
         self.undo_focus = (f"The user undid the file changes made for: {said}. Take that work out of Done so far and Current state, "
                            "and say what the files hold now.")

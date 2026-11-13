@@ -591,3 +591,28 @@ def test_a_chat_object_survives_being_reopened(tmp_path):
     assert isinstance(again, Chat) and again.id == chat.id and again.path == chat.path
     again.message(Message.user("more"))
     assert store.infos()[0].messages == 3
+
+
+def test_a_turn_stopped_after_a_change_is_kept_in_the_log_and_replayed(tmp_path, monkeypatch):
+    """upgrade B2: the write ran, the next model call was interrupted: the chat keeps the call, a result for it, and the note."""
+    s = make_session(tmp_path, monkeypatch)
+    s.agent.approve = lambda c, t, decision=None: True
+    write = tool_calls(ToolCall("w1", "write_file", {"path": "new.txt", "content": "hi"}))
+    s.agent.provider = Script([write, ProviderError("the model went away")])
+    with pytest.raises(ProviderError):
+        s.agent.run("make a file")
+    assert (s.ws.root / "new.txt").exists()
+    got = replay(s.chat.path)
+    assert [m.role for m in got.messages] == ["user", "assistant", "tool", "user"] and got.dropped == 0
+    assert "stopped part-way" in got.messages[-1].content and logged(s) == live(s)
+
+
+def test_a_continued_reply_replays_with_the_continue_note_and_both_parts(tmp_path, monkeypatch):
+    s = make_session(tmp_path, monkeypatch)
+    s.agent.provider = Script([Reply(Message("assistant", "Part one, "), "max_tokens", Usage()), text("part two.")])
+    assert s.agent.run("write a long thing") == "Part one, part two."
+    got = replay(s.chat.path).messages
+    assert [(m.role, m.content[:30]) for m in got[-4:]] == [
+        ("user", "write a long thing"), ("assistant", "Part one, "),
+        ("user", "[Note from the harness: your r"), ("assistant", "part two.")]
+    assert logged(s) == live(s)

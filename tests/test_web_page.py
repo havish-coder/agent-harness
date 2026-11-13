@@ -152,3 +152,10 @@ def test_the_page_style_leaves_the_labels_anchors_to_the_layout():
 
 def test_the_graph_layout_is_deterministic():
     assert layout(5)["nodes"] == layout(5)["nodes"]
+
+
+def test_the_page_queues_while_busy_and_sends_a_reason_with_no():
+    """upgrade U12 / U11: Enter while busy posts (only a /command is held back), the queue is drawn and removable, No carries its reason."""
+    js = (GRAPH.parent / "app.js").read_text(encoding="utf-8")
+    assert 'busy && words.startsWith("/")' in js and "/api/unqueue" in js and 'case "queue"' in js and "state.queue" in js
+    assert "reason" in js and "why not? (optional)" in js

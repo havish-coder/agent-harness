@@ -17,7 +17,7 @@ from collections.abc import Iterator
 import httpx
 
 from harness.messages import Message, Reply, ToolCall, Usage
-from harness.providers.base import ProviderError, StreamItem, TextDelta
+from harness.providers.base import ProviderError, StreamItem, TextDelta, is_overflow
 
 FINISH = {"stop": "end", "tool_calls": "tool_calls", "function_call": "tool_calls", "length": "max_tokens"}
 
@@ -59,7 +59,10 @@ class OpenAICompatProvider:
             raise ProviderError("the model took too long to respond", retryable=True) from None
         if r.is_error:
             raise http_error(r)
-        return from_openai(r.json())
+        try:
+            return from_openai(r.json())
+        except ValueError:
+            raise ProviderError("the model's reply isn't JSON", retryable=True) from None
 
     def stream(self, messages: list[Message], tools: list[dict]) -> Iterator[StreamItem]:
         text, finish, usage = "", None, {}
@@ -72,7 +75,10 @@ class OpenAICompatProvider:
                 for data in sse_data(r.iter_lines()):
                     if data == "[DONE]":
                         break
-                    chunk = json.loads(data)
+                    try:
+                        chunk = json.loads(data)
+                    except ValueError:
+                        raise ProviderError("the model's stream sent a line that isn't JSON", retryable=True) from None
                     if "error" in chunk:
                         raise ProviderError(f"error mid-stream: {chunk['error']}", retryable=True)
                     usage = chunk.get("usage") or usage
@@ -117,6 +123,7 @@ def http_error(r: httpx.Response) -> ProviderError:
     retry_after = r.headers.get("retry-after")
     return ProviderError(f"HTTP {r.status_code}{hint}: {str(detail)[:300]}", status=r.status_code,
                          retryable=r.status_code in (408, 409, 429) or r.status_code >= 500,
+                         overflow=is_overflow(r.status_code, r.text),       # the whole body: some servers put it in `code`, not `message` (upgrade U2)
                          retry_after=float(retry_after) if retry_after and retry_after.replace(".", "").isdigit() else None)
 
 

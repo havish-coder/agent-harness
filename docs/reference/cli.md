@@ -1,7 +1,7 @@
 # CLI reference
 
 ```text
-harness [--provider NAME] [--model MODEL] [--base-url URL] [--fallback-model MODEL] [--workspace PATH] [--max-steps N] [--context-window TOKENS|auto] [--mode MODE] [--yes] [--no-stream] [--think] [--plain] [--show-config] [-c] [-r [CHAT]] [--no-save] [--fresh] [--worktree NAME] [--web [PORT]] [--no-browser]
+harness [--provider NAME] [--model MODEL] [--base-url URL] [--fallback-model MODEL] [--workspace PATH] [--max-steps N] [--context-window TOKENS|auto] [--mode MODE] [--yes] [--no-stream] [--think] [--plain] [--show-config] [-c] [-r [CHAT]] [--no-save] [--fresh] [--worktree NAME] [--web [PORT]] [--no-browser] [-p PROMPT] [--output-format FORMAT] [--max-cost USD]
 ```
 
 | Flag | Default | Description |
@@ -25,6 +25,9 @@ harness [--provider NAME] [--model MODEL] [--base-url URL] [--fallback-model MOD
 | `--worktree NAME` | | Work in a git worktree of your own: `<repository>/.harness/worktrees/NAME` on branch `harness/NAME`, made from the commit checked out now, or resumed. Removed when you leave if nothing in it changed; otherwise kept, with the commands to carry on, merge or remove it ([worktrees](../user-guide/worktrees.md)). |
 | `--web [PORT]` | | Open the agent in your browser instead of the terminal: a server on `127.0.0.1`, port 8765 unless you give one (`0` picks a free one). Prints the address with its key and opens it ([web UI](../user-guide/web-ui.md)). |
 | `--no-browser` | off | With `--web`: print the address, don't open a browser. |
+| `-p`, `--print PROMPT` | | Headless: run one request, print the answer, exit. `-` reads the prompt from stdin. No one can be asked, so a call that needs approval is refused; allow changes with `--mode accept-edits` or `--yes` ([headless mode](../user-guide/headless.md)). |
+| `--output-format` | `text` | With `-p`: `text`, `json` or `stream-json`. An error without `-p`. |
+| `--max-cost USD` | the `limits.cost` setting | Stop when this chat has cost this much (the [cost limit](../user-guide/audit-and-limits.md), for this run). |
 | `--think` | off | For thinking models (e.g. `qwen3:4b`): ask for reasoning in a separate field and show it dimmed. |
 
 Flags override settings files and `HARNESS_*` environment variables; see

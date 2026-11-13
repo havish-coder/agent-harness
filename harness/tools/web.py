@@ -21,6 +21,7 @@ from urllib.parse import urljoin
 
 import httpx
 
+from harness import __version__
 from harness.security.netguard import Blocked, Resolver, Target, split_url, vet
 from harness.tools.base import Tool, tool
 
@@ -31,7 +32,7 @@ MAX_REDIRECTS = 5
 TIMEOUT = 15.0
 TEXT_TYPES = ("text/", "application/json", "application/xml", "application/xhtml+xml", "application/rss+xml",
               "application/atom+xml", "application/javascript", "application/x-yaml", "application/yaml")
-USER_AGENT = "agent-harness/0.5 (+https://github.com/havish-coder/agent-harness)"
+USER_AGENT = f"agent-harness/{__version__} (+https://github.com/havish-coder/agent-harness)"
 SKIP_TAGS = {"script", "style", "noscript", "template", "svg"}
 PARAGRAPH_TAGS = {"p", "h1", "h2", "h3", "h4", "h5", "h6", "pre", "table", "ul", "ol", "blockquote", "section",
                   "article", "main", "header", "footer", "nav", "form"}

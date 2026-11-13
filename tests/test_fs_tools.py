@@ -95,3 +95,44 @@ def test_list_dir_errors(tools):
 def test_snapshot_skips_ignored_folders(ws):
     snap = workspace_snapshot(ws)
     assert "src/" in snap and ".git" not in snap
+
+
+def test_reads_utf16_with_bom(ws, tools):
+    (ws.root / "u16.txt").write_bytes("hi\nthere\n".encode("utf-16"))        # LE with BOM
+    (ws.root / "u16be.txt").write_bytes(b"\xfe\xff" + "hi\nthere\n".encode("utf-16-be"))
+    for name in ("u16.txt", "u16be.txt"):
+        assert read(tools, path=name) == f"{name}: lines 1-2 of 2\n     1\thi\n     2\tthere"
+
+
+def test_utf8_bom_is_not_shown(ws, tools):
+    (ws.root / "bom.txt").write_bytes(b"\xef\xbb\xbfhello\nworld\n")
+    out = read(tools, path="bom.txt")
+    assert "\ufeff" not in out and out.endswith("     1\thello\n     2\tworld")
+
+
+def test_a_huge_file_is_read_by_range_not_whole(ws, tools):
+    import time
+    import tracemalloc
+    big = ws.root / "huge.log"
+    with open(big, "wb") as f:
+        row = b"x" * 99 + b"\n"
+        for _ in range(500):
+            f.write(row * 1000)
+        f.write(b"last line\n")
+    # 50 MB. Both the stat and the digest must not hold the file.
+    tracemalloc.start()
+    t0 = time.time()
+    out = read(tools, path="huge.log", limit=5)
+    took = time.time() - t0
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    lines = out.splitlines()
+    assert lines[0].startswith("huge.log: lines 1-5 of a 50.") and "MB file" in lines[0]
+    assert "offset=6" in lines[0] and len(lines) == 6
+    assert took < 2 and peak < 30_000_000
+    assert read(tools, path="huge.log", limit=5) == UNCHANGED             # the re-read stub still works
+    assert read(tools, path="huge.log", offset=-1).endswith("\tlast line")
+    assert read(tools, path="huge.log", offset=600_000).startswith("(offset 600000 is past the end")
+    (ws.root / "huge.bin").write_bytes(b"\0" * 20_000_000)
+    with pytest.raises(ValueError, match="binary file"):
+        read(tools, path="huge.bin")

@@ -237,11 +237,70 @@ def test_without_an_approver_a_call_that_would_ask_is_refused(web, tmp_path):
 def test_one_request_at_a_time(web):
     w = web([answer("x" * 150)], delay=0.01)
     assert w.send("first").status_code == 200
-    second = w.send("second")
+    second = w.send("/cost")                    # a command is never queued (upgrade U12)
     assert second.status_code == 409 and "running" in second.json()["error"]
     w.events()
     assert w.client.post("/api/send", content=b"not json", headers={"Content-Type": "application/json"}).status_code == 400
     assert w.send("   ").status_code == 400
+
+
+def idle(w):
+    """Wait until nothing runs, so the next send starts at once."""
+    for _ in range(300):
+        if not w.server.app.busy:
+            return
+        time.sleep(0.02)
+    raise AssertionError("still running")
+
+
+def test_a_message_sent_while_the_agent_works_waits_and_then_runs(web):
+    """upgrade U12."""
+    w = web([answer("x" * 150), answer("second answer")], delay=0.01)
+    w.send("first")
+    queued = w.send("second")
+    assert queued.status_code == 200 and queued.json() == {"ok": True, "queued": 1}
+    assert w.client.get("/api/state").json()["queue"] == ["second"]
+    got = w.events(until=lambda e: e["type"] == "answer" and e["text"] == "second answer")
+    assert [e["items"] for e in got if e["type"] == "queue"] == [["second"], []]
+    assert [e["text"] for e in got if e["type"] == "user"] == ["first", "second"]
+    w.events(after=got[-1]["_id"])
+    assert w.client.get("/api/state").json()["queue"] == []
+
+
+def test_unqueue_takes_one_message_out(web):
+    w = web([answer("x" * 150), answer("kept")], delay=0.01)
+    w.send("first")
+    w.send("one")
+    w.send("two")
+    assert w.client.post("/api/unqueue", json={"index": 5}).status_code == 400
+    assert w.client.post("/api/unqueue", json={"index": "0"}).status_code == 400
+    assert w.client.post("/api/unqueue", json={"index": 0}).json() == {"ok": True}
+    assert w.client.get("/api/state").json()["queue"] == ["two"]
+    got = w.events(until=lambda e: e["type"] == "answer" and e["text"] == "kept")
+    assert [e["text"] for e in got if e["type"] == "user"] == ["first", "two"]
+
+
+def test_the_queue_holds_five_and_never_takes_a_command(web):
+    w = web([answer("x" * 150)], delay=0.01)
+    w.send("first")
+    assert [w.send(f"m{i}").status_code for i in range(5)] == [200] * 5
+    full = w.send("m5")
+    assert full.status_code == 409 and "queue is full" in full.json()["error"]
+    assert w.send("/cost").status_code == 409 and len(w.client.get("/api/state").json()["queue"]) == 5
+    w.client.post("/api/stop", json={})
+    w.events()
+
+
+def test_stop_keeps_the_queue_and_does_not_start_it(web):
+    w = web([answer("word " * 200), answer("never asked")], delay=0.01)
+    w.send("write a lot")
+    w.events(until=lambda e: e["type"] == "text_delta")
+    assert w.send("later").json()["queued"] == 1
+    w.client.post("/api/stop", json={})
+    w.events(until=lambda e: e["type"] == "busy" and not e["busy"])
+    idle(w)
+    assert w.client.get("/api/state").json()["queue"] == ["later"] and not w.server.app.busy
+    assert [m.role for m in w.session.agent.messages] == ["system"]          # the queued message did not run
 
 
 def test_stop_ends_the_request_and_rolls_it_back(web):
@@ -313,6 +372,32 @@ def test_no_denies_the_call_and_only_the_first_answer_counts(web, tmp_path):
     assert reply(w, q, "yes").status_code == 409                                       # another tab, too late
     got = w.events(after=q["_id"])
     assert any(e["type"] == "tool_denied" for e in got) and not (tmp_path / "proj" / "a.txt").exists()
+
+
+def test_a_no_with_a_reason_reaches_the_approver_and_the_model(web, tmp_path):
+    """upgrade U11: the page's {"answer": "no", "reason"} becomes ("no", reason); the model reads it in the tool result."""
+    w = web([wants(ToolCall("c1", "write_file", {"path": "a.txt", "content": "x"})), answer("OK.")])
+    seen = []
+    approver = w.session.agent.approve
+    w.session.agent.approve = lambda *a, **k: seen.append(approver(*a, **k)) or seen[-1]
+    w.send("write a.txt")
+    q = asked(w)
+    assert w.client.post("/api/answer", json={"id": q["id"], "answer": "no", "reason": "use b.txt " + "y" * 600}).status_code == 200
+    got = w.events(after=q["_id"])
+    assert seen == [("no", ("use b.txt " + "y" * 600)[:500])]
+    assert {"type": "answered", "id": q["id"], "answer": "no", "reason": seen[0][1]} in without_ids(got)
+    assert "The user said: use b.txt" in next(m.content for m in w.session.agent.messages if m.role == "tool")
+    assert not (tmp_path / "proj" / "a.txt").exists()
+
+
+def test_a_reason_is_only_for_no(web):
+    w = web([wants(ToolCall("c1", "write_file", {"path": "a.txt", "content": "x"})), answer("Done.")])
+    w.send("write a.txt")
+    q = asked(w)
+    assert w.client.post("/api/answer", json={"id": q["id"], "answer": "yes", "reason": "ignored"}).status_code == 200
+    got = w.events(after=q["_id"])
+    assert {"type": "answered", "id": q["id"], "answer": "yes"} in without_ids(got)
+    assert (w.session.ws.root / "a.txt").read_text() == "x"
 
 
 def test_always_allows_the_rest_of_the_session_without_asking(web, tmp_path):
@@ -541,10 +626,11 @@ def test_every_agent_event_becomes_json_or_is_skipped():
     status = ContextStatus(100, 90, 1000, 2000, "ok", Breakdown(0, 0, 0, 0))
     samples = {"text_delta": "hi", "tool_call": call, "tool_result": (call, "Error: no"), "tool_denied": call,
                "tool_refused": (call, "plan mode"), "model_reply": answer("x"), "context": status, "todos": [],
-               "subagent": ("explore", "tool_call", call), "nudge": "x", "notice": "task ended", "message": Message.user("x")}
+               "subagent": ("explore", "tool_call", call), "nudge": "x", "notice": "task ended", "interrupted": 1, "message": Message.user("x")}
     out = {k: event_json(k, v) for k, v in samples.items()}
     assert out["message"] is None and out["tool_result"]["error"] and out["tool_denied"]["reason"] == "you said no"
     assert out["subagent"]["info"]["name"] == "read_file" and out["context"]["level"] == "ok"
+    assert out["interrupted"]["type"] == "note" and "part-way" in out["interrupted"]["text"]
     json.dumps(out)
 
 
@@ -574,3 +660,48 @@ def test_settings_show_the_plugins_with_their_options(web, tmp_path):
     assert (p["name"], p["version"], p["enabled"], p["adds"]) == ("code-review", "1.0.0", True, {"commands": ["review"]})
     strict = next(o for o in p["options"] if o["key"] == "strictness")
     assert (strict["type"], strict["value"], strict["default"], strict["choices"]) == ("choice", "strict", "normal", ["gentle", "normal", "strict"])
+
+
+def test_a_send_after_the_last_queue_check_starts_its_own_run(web, monkeypatch):
+    """upgrade U12: between start_next's last look at the queue and the thread's exit, a send must not join a queue nobody drains."""
+    w = web([answer("first answer"), answer("late answer")])
+    app = w.server.app
+    late = []
+    original = type(app).start_next
+
+    def start_next_then_send(self):
+        original(self)
+        if not late:                                   # the exact moment: `ending` is set, the thread is still alive
+            assert self.ending and self.ui.turn.is_alive()
+            late.append(self.submit("late"))
+
+    monkeypatch.setattr(type(app), "start_next", start_next_then_send)
+    w.send("first")
+    w.events(until=lambda e: e["type"] == "answer" and e["text"] == "late answer")
+    assert late == ["started"] and app.queue == []
+    idle(w)
+    assert [m.content for m in w.session.agent.messages if m.role == "user"] == ["first", "late"]
+
+
+def test_a_queued_bang_command_waits_and_then_runs_through_handle_line(web):
+    w = web([answer("x" * 150)], delay=0.01)
+    w.send("first")
+    assert w.send("!echo banged-out").json() == {"ok": True, "queued": 1}
+    assert w.client.get("/api/state").json()["queue"] == ["!echo banged-out"]
+    w.events(until=lambda e: e["type"] == "queue" and e["items"] == [])
+    idle(w)
+    assert any("banged-out" in n for n in w.session.agent.pending_notes)        # no model turn: the agent sees the output with the next message
+    assert [m.content for m in w.session.agent.messages if m.role == "user"] == ["first"]
+
+
+def test_a_slash_command_is_refused_while_busy_and_leaves_the_queue_alone(web):
+    w = web([answer("x" * 150)], delay=0.01)
+    w.send("first")
+    w.send("keep me")
+    refused = w.send("/reset")
+    assert refused.status_code == 409 and "running" in refused.json()["error"]
+    assert w.client.get("/api/state").json()["queue"] == ["keep me"]
+    w.client.post("/api/stop", json={})
+    w.events()
+    idle(w)
+    assert w.client.get("/api/state").json()["queue"] == ["keep me"]          # Stop keeps the queue; the refused /reset never ran

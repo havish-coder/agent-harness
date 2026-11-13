@@ -14,6 +14,7 @@ from pathlib import Path
 from harness import worktree
 from harness.commands import Send, load_commands, resume_text
 from harness.config import USER_DIR, ConfigError, describe, load_dotenv, load_settings
+from harness.headless import HeadlessUI, run_print
 from harness.mentions import expand_mentions
 from harness.providers.base import ProviderError
 from harness.providers.factory import PROVIDERS
@@ -74,7 +75,20 @@ def parse_args(argv=None):
     p.add_argument("--web", nargs="?", type=int, const=DEFAULT_PORT, default=None, metavar="PORT",
                    help=f"open the agent in your browser instead of the terminal (port {DEFAULT_PORT} unless you give one; 0 picks a free one)")
     p.add_argument("--no-browser", action="store_true", help="with --web: print the address, don't open a browser")
-    return p.parse_args(argv)
+    # Headless mode (upgrade U10)
+    p.add_argument("-p", "--print", default=None, metavar="PROMPT",
+                   help="run one request and print the answer, with no terminal (- reads the prompt from stdin). Nobody can be asked, so "
+                        "a call that needs approval is refused: allow changes with --mode accept-edits or --yes. Exit code 0 when the "
+                        "request completed, 1 otherwise, 130 when interrupted")
+    p.add_argument("--output-format", default=None, choices=["text", "json", "stream-json"],
+                   help="with -p: text (just the answer, the default), json (one object at the end) or stream-json (one object per event, "
+                        "then the result)")
+    p.add_argument("--max-cost", type=float, default=None, metavar="USD",
+                   help="stop when this chat has cost this many dollars (the cost limit, for this run)")
+    args = p.parse_args(argv)
+    if args.output_format and args.print is None:
+        p.error("--output-format only works with -p")
+    return args
 
 
 def choose_chat(session: Session, ref: str | None, latest: bool, ui):
@@ -165,6 +179,13 @@ def handle_line(session: Session, watcher, commands, line: str) -> bool:
     """One line from the user: a request for the agent or a slash command. False for /bye. Shared by the terminal
     and the web server (Lesson 53), so a command behaves the same in both."""
     ui = session.ui
+    if line.lstrip().startswith("!"):                   # !command: run it yourself, no model turn (upgrade U14)
+        command = line.lstrip()[1:].strip()
+        if command:
+            session.run_bang(command)
+        else:
+            ui.info("!command runs a shell command yourself, without the agent, e.g. !git status. The agent sees its output with your next message.")
+        return True
     parsed = commands.parse(line)
     if parsed is None:
         run_turn(session, watcher, line[1:] if line.startswith("//") else line)   # //x sends "/x"
@@ -192,7 +213,8 @@ def handle_line(session: Session, watcher, commands, line: str) -> bool:
 def main(argv=None):
     args = parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
-    ui, approver = make_ui(plain=args.plain)
+    headless = args.print is not None
+    ui, approver = (HeadlessUI(args.output_format or "text"), None) if headless else make_ui(plain=args.plain)
 
     workspace = Path(args.workspace).resolve()
     if not workspace.is_dir():
@@ -216,6 +238,8 @@ def main(argv=None):
         sys.exit(f"settings error: {e}")
     except worktree.WorktreeError as e:
         sys.exit(f"worktree: {e}")
+    if args.max_cost is not None:
+        settings.limits["cost"] = args.max_cost
     # Relative folders are relative to the workspace, like every other path the agent uses.
     ws = Workspace(workspace, extra_dirs=[workspace / Path(d).expanduser() for d in settings.additional_directories])
     commands = load_commands(workspace)
@@ -225,6 +249,8 @@ def main(argv=None):
     if args.show_config:
         print(describe(settings))
         return
+    if headless:                                               # upgrade U10
+        sys.exit(run_print(args, settings, ws, commands, styles, ui))
     if args.web is not None:                                   # Lesson 53: the same session, driven from a browser
         from harness.web.server import serve
         try:

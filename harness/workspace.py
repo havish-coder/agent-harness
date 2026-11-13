@@ -24,6 +24,9 @@ IGNORED_DIRS = {".git", ".hg", ".svn", ".venv", "venv", "__pycache__", "node_mod
 RESERVED = re.compile(r"^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\..*)?$", re.IGNORECASE)
 
 
+SEEN_MAX = 200_000      # bytes of a file kept to show what changed; a bigger file is only reported as changed (upgrade U4)
+
+
 class OutsideWorkspace(PermissionError):
     """A tool path that would leave the workspace. The message is written for the model."""
 
@@ -50,6 +53,7 @@ class FileStamp:
     size: int
     ranges: set = field(default_factory=set)   # (offset, limit) pairs already returned
     digest: str | None = None                  # sha256 of the content, to spot false "changed" alarms
+    seen: bytes | None = None                  # what the model last saw, to diff against when someone else changes the file (upgrade U4); only for files up to SEEN_MAX
 
 
 class Workspace:
@@ -100,7 +104,8 @@ class Workspace:
         stamp = self.reads.get(p)
         if stamp is None or stamp.mtime_ns != st.st_mtime_ns:
             digest = hashlib.sha256(data).hexdigest() if data is not None else None
-            stamp = self.reads[p] = FileStamp(st.st_mtime_ns, st.st_size, digest=digest)
+            seen = data if data is not None and len(data) <= SEEN_MAX else None
+            stamp = self.reads[p] = FileStamp(st.st_mtime_ns, st.st_size, digest=digest, seen=seen)
         stamp.ranges.add((offset, limit))
 
     def unchanged_since_read(self, p: Path, offset=None, limit=None) -> bool:
@@ -108,6 +113,21 @@ class Workspace:
         stamp = self.reads.get(p)
         return (stamp is not None and (offset, limit) in stamp.ranges
                 and p.exists() and p.stat().st_mtime_ns == stamp.mtime_ns)
+
+    def changed_since_read(self) -> list[Path]:
+        """Files the model read that someone else has changed since (upgrade U4). A new mtime alone isn't
+        enough (a touch, a save with no change): the content must differ too. Deleted files are skipped
+        (ponytail: the next edit or read says so)."""
+        changed = []
+        for p, stamp in self.reads.items():
+            try:
+                if stamp.digest is None or p.stat().st_mtime_ns == stamp.mtime_ns:
+                    continue
+                if hashlib.sha256(p.read_bytes()).hexdigest() != stamp.digest:
+                    changed.append(p)
+            except OSError:
+                continue
+        return changed
 
     def forget_reads(self) -> None:
         """Called when old tool results leave the context (Module 6): re-reads must return content."""

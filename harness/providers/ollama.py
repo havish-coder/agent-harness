@@ -11,7 +11,7 @@ from collections.abc import Iterator
 import httpx
 
 from harness.messages import Message, Reply, ToolCall, Usage
-from harness.providers.base import ProviderError, StreamItem, TextDelta, ThinkingDelta
+from harness.providers.base import ProviderError, StreamItem, TextDelta, ThinkingDelta, is_overflow
 
 # Thinking-only models can leak their reasoning into `content`, ending with </think> (Lesson 01).
 LEAKED_THINKING = re.compile(r"^.*?</think>\s*", re.DOTALL)
@@ -56,7 +56,10 @@ class OllamaProvider:
             raise ProviderError("the model took too long to respond", retryable=True) from None
         if r.is_error:
             raise http_error(r.status_code, r.text)
-        return from_ollama(r.json())
+        try:
+            return from_ollama(r.json())
+        except ValueError:
+            raise ProviderError("the model's reply isn't JSON", retryable=True) from None
 
     def stream(self, messages: list[Message], tools: list[dict]) -> Iterator[StreamItem]:
         merged: dict = {"message": {"content": "", "thinking": "", "tool_calls": []}}
@@ -70,7 +73,10 @@ class OllamaProvider:
                 for line in r.iter_lines():
                     if not line:
                         continue
-                    chunk = json.loads(line)
+                    try:
+                        chunk = json.loads(line)
+                    except ValueError:
+                        raise ProviderError("the model's stream sent a line that isn't JSON", retryable=True) from None
                     if "error" in chunk:
                         raise ProviderError(f"Ollama error mid-stream: {chunk['error']}", retryable=True)
                     msg = chunk.get("message", {})
@@ -92,7 +98,8 @@ class OllamaProvider:
 
 def http_error(status: int, text: str) -> ProviderError:
     # 5xx: the server had a problem (e.g. the GPU runner crashed); trying again may work.
-    return ProviderError(f"Ollama returned HTTP {status}: {text}", status=status, retryable=status >= 500)
+    return ProviderError(f"Ollama returned HTTP {status}: {text}", status=status, retryable=status >= 500,
+                         overflow=is_overflow(status, text))     # it usually truncates silently instead (upgrade U2)
 
 
 def to_ollama(m: Message) -> dict:

@@ -143,6 +143,18 @@ def test_hooks_get_no_secrets(ws, tools, tmp_path, monkeypatch):
     assert kept.pre_tool(call("run_shell", command="ls"), tools["run_shell"]).reason.startswith("sk-lab")
 
 
+def test_a_hook_that_prints_non_utf8_bytes_and_exits_2_is_a_deny_not_a_crash(ws, tools):
+    cmd = r'''python -c "import sys; sys.stdout.buffer.write(b'\xff\xfe deny'); sys.exit(2)"'''
+    result = make(ws, layers(("pre_tool_use", {"command": cmd}))).pre_tool(call("run_shell", command="ls"), tools["run_shell"])
+    assert result.decision == "deny"
+
+
+def test_a_hook_that_prints_non_utf8_bytes_and_exits_0_does_not_raise(ws, tools):
+    cmd = r'''python -c "import sys; sys.stdout.buffer.write(b'\xff\xfe deny')"'''
+    result = make(ws, layers(("pre_tool_use", {"command": cmd}))).pre_tool(call("run_shell", command="ls"), tools["run_shell"])
+    assert result.decision is None and "isn't JSON" in result.failed
+
+
 # --- which calls a hook sees ---------------------------------------------------------------
 
 def test_match_rules_pick_the_calls(ws, tools, tmp_path):

@@ -7,22 +7,32 @@ Each provider wraps them in its own vendor format.
 Streaming (Lesson 16) is optional: a provider that has `stream()` yields text as it is
 generated, then the complete Reply as its last item.
 """
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
 from harness.messages import Message, Reply
 
+# What servers say when the prompt doesn't fit the window (upgrade U2): the agent makes room and asks again.
+OVERFLOW = re.compile(r"prompt is too long|context length|context_length_exceeded|maximum context|too many tokens|context window", re.I)
+
+
+def is_overflow(status: int, text: str) -> bool:
+    """Only a 400/413 is a too-long prompt; a 429 "too many tokens per minute" just needs a wait."""
+    return status in (400, 413) and bool(OVERFLOW.search(text))
+
 
 class ProviderError(Exception):
     """The model backend failed: unreachable, unknown model, bad request, timeout..."""
 
     def __init__(self, message: str, status: int | None = None, retryable: bool = False,
-                 retry_after: float | None = None):
+                 retry_after: float | None = None, overflow: bool = False):
         super().__init__(message)
         self.status = status            # HTTP status, if there was one
         self.retryable = retryable      # worth trying again? (Lesson 19)
         self.retry_after = retry_after  # seconds the server asked us to wait, if it said
+        self.overflow = overflow        # the prompt was too long for the window (upgrade U2)
 
 
 @dataclass

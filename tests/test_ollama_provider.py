@@ -139,3 +139,37 @@ def test_output_limit_reaches_every_provider(monkeypatch):
     assert make_provider("anthropic", max_output_tokens=512).max_tokens == 512
     assert make_provider("openai", "gpt-x", max_output_tokens=512).max_tokens == 512
     assert "num_predict" not in OllamaProvider().options   # no limit unless asked
+
+
+def test_garbled_stream_line_is_a_retryable_error():
+    good = json.dumps({"message": {"content": "Hi"}, "done": False})
+    provider, _ = server(lambda r: httpx.Response(200, content=(good + "\n{not json").encode()))
+    with pytest.raises(ProviderError) as e:
+        list(provider.stream([Message.user("hi")], []))
+    assert e.value.retryable and "isn't JSON" in str(e.value)
+    provider, _ = server(lambda r: httpx.Response(200, content=b"<html>oops"))
+    with pytest.raises(ProviderError) as e:
+        provider.chat([Message.user("hi")], [])
+    assert e.value.retryable
+
+
+def test_a_prompt_that_is_too_long_is_marked_as_an_overflow():
+    provider, _ = server(lambda r: httpx.Response(400, text='{"error":"prompt is too long: 210000 tokens > 200000"}'))
+    with pytest.raises(ProviderError) as e:
+        provider.chat([Message.user("q")], [])
+    assert e.value.overflow and not e.value.retryable
+    provider, _ = server(lambda r: httpx.Response(400, text='{"error":"invalid option"}'))
+    with pytest.raises(ProviderError) as e:
+        provider.chat([Message.user("q")], [])
+    assert not e.value.overflow
+
+
+def test_only_a_400_or_413_can_be_an_overflow():
+    provider, _ = server(lambda r: httpx.Response(429, text='{"error":"too many tokens per minute"}'))
+    with pytest.raises(ProviderError) as e:
+        provider.chat([Message.user("q")], [])
+    assert not e.value.overflow
+    provider, _ = server(lambda r: httpx.Response(413, text='{"error":"request too large: context length"}'))
+    with pytest.raises(ProviderError) as e:
+        provider.chat([Message.user("q")], [])
+    assert e.value.overflow

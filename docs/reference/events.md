@@ -28,9 +28,12 @@ agent = Agent(provider, tools, system_prompt, on_event=on_event)
 | `todos` | `list[{content, status}]` | the agent wrote its todo list; the whole list, for an interface that shows it ([todo](../user-guide/todo.md)) |
 | `subagent` | `(name, "start" \| "tool_call" \| "end", data)` | a [sub-agent](../user-guide/sub-agents.md) started (data: its task), called a tool (data: the `ToolCall`), or finished (data: `{calls, tokens, seconds, stop}`). Its other events are counted and audited but not sent |
 | `task` | `("ended", Task)` | a [background task](../user-guide/background-tasks.md) ended; `Task` has `id`, `command`, `status`, `code`, `describe()` |
-| `notice` | `str` | the harness told the model, between steps, that something happened while it was busy (a background task ended) |
+| `notice` | `str` | the harness told the model, between steps, that something happened while it was busy (a background task ended, or a file it read was changed by something other than edit_file or write_file: a command, the user, another program; the note carries a short diff) |
+| `overflow_retry` | `str` | the provider said the prompt was too long for the window (our estimate was low): the harness estimates higher from now on, made room (cleared results and/or summarised) and asks again, once per step; the string is the provider's error |
+| `continue` | `int` | the model's reply was cut off by the output-token limit, so it was asked to carry on where it stopped (at most twice per request); the number is how many times so far. The parts are joined into one answer |
 | `nudge` | `str` | the agent tried to finish with todo items still open and was sent back to work (at most twice per request); the string is the note it was given |
 | `rolled_back` | `int` | a turn that failed was undone; the conversation now has this many messages after the system prompt |
+| `interrupted` | `int` | a turn that failed or was stopped (Ctrl+C) had already run a call that changes things, so it was kept instead of rolled back; the number is how many open calls were answered with "may or may not have run", and a note to the model follows. Replaces `rolled_back` for that turn |
 | `tool_refused` | `(ToolCall, str)` | the permissions denied a call (a deny rule, plan mode, a path outside the workspace); the string is the reason |
 | `tool_denied` | `ToolCall` | the user answered no; the model receives a denial message instead of a result |
 | `tool_result` | `(ToolCall, str)` | after every call, run or not; the string is exactly what the model will read |

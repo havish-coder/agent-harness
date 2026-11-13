@@ -155,12 +155,12 @@ class Hooks:
         env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
         try:
             done = subprocess.run(hook.command, shell=True, input=json.dumps(payload), text=True, encoding="utf-8",
-                                  capture_output=True, timeout=hook.timeout, cwd=self.root, env=env)
+                                  errors="replace", capture_output=True, timeout=hook.timeout, cwd=self.root, env=env)
         except subprocess.TimeoutExpired:
             return HookResult(failed=f"timed out after {hook.timeout:g} s", hook=hook)
         except OSError as e:
             return HookResult(failed=f"couldn't start: {e}", hook=hook)
-        out, err = done.stdout[:MAX_OUTPUT].strip(), done.stderr[:MAX_OUTPUT].strip()
+        out, err = (done.stdout or "")[:MAX_OUTPUT].strip(), (done.stderr or "")[:MAX_OUTPUT].strip()
         if done.returncode == 2:
             return HookResult("deny", err or "the hook refused it (exit code 2)", hook=hook)
         if done.returncode != 0:

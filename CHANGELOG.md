@@ -8,6 +8,23 @@ is below 1.0, minor releases may contain breaking changes.
 
 ## [Unreleased]
 
+### Added
+- A tool result too long for the model is saved whole in `.harness/tool-results/` (secrets redacted, deleted after a day), and the model
+  gets the start plus the path to read or search the rest, instead of losing the middle. `read_file` still pages itself.
+- When the provider says the conversation doesn't fit the model's window, the agent makes room (clears old results, then summarises)
+  and tries once more, and estimates more carefully from then on.
+- A reply cut off by the output-token limit is continued up to twice, and the parts are joined into one answer.
+- `harness -p "PROMPT"` runs one request without the terminal UI and exits, with `--output-format text|json|stream-json` and `--max-cost`;
+  changes need `--mode accept-edits` or `--yes`. See "Run it from a script" in the README.
+- When you edit a file the agent has read, it is told before its next step, with a diff of what changed.
+- A line starting with `!` runs a shell command yourself, in the terminal or the web page, without a model turn; the agent sees the output
+  with your next request. What the model sees of the output is treated like `run_shell` output: secrets redacted,
+  marked as untrusted.
+- When you refuse a tool call you can say why: `n: reason` in the terminal, or the "why not?" box on the web page.
+  The model reads the reason.
+- On the web page you can keep typing while the agent works: messages wait in a queue (up to five, each removable) and run in order;
+  Stop keeps the queue without starting it.
+
 ### Fixed
 - A `plugin.json` or `~/.harness/plugins.json` that is valid JSON of the wrong shape (`[]`, a list for `options` or `choices`, an entry
   that isn't an object) crashed the harness at start and broke Settings; now the plugin is skipped with a warning, or your values for it
@@ -20,6 +37,20 @@ is below 1.0, minor releases may contain breaking changes.
 - `/plugin remove` ended the session on Windows when a plugin had a read-only file; read-only files are deleted, and a file that still
   can't be deleted is a message.
 - The terminal no longer ends when one command raises an error: it shows the error and carries on, as the web server already did.
+- Ctrl+C or Esc during a shell command now stops the command too; before, it kept running in the background with nobody watching it.
+- A request stopped part-way (Ctrl+C or an error) after a tool had already changed files now keeps those calls in the conversation,
+  marks any unfinished call "may or may not have run", and adds a note saying so. Before, the whole request was forgotten while the
+  files stayed changed. A request that changed nothing is still undone.
+- A garbled line in a model's stream (Ollama, OpenAI-compatible, Anthropic) or a reply body that isn't JSON is now a retryable error
+  instead of a crash.
+- A hook that prints bytes that aren't UTF-8 no longer crashes the tool call.
+- `read_file` reads UTF-16 files (with a byte-order mark) as text instead of calling them binary, and hides a UTF-8 byte-order mark.
+  `edit_file` keeps a UTF-8 BOM and says that UTF-16 files must be converted first.
+- `read_file` on a file over 10 MB reads only the lines you ask for instead of loading the whole file. `run_shell` keeps a command's
+  output in temporary files and reads back only the start and the end, so a command that prints gigabytes no longer fills memory.
+- `web_fetch`'s user agent now names the real version.
+- A sub-agent's reads are its own: the main agent can no longer edit a file only a sub-agent read without reading it first, and
+  isn't told about changes to files it never saw.
 
 ## [0.9.0] - 2026-10-13
 

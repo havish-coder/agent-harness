@@ -259,3 +259,13 @@ def test_the_usage_line_after_a_turn_uses_the_estimate(session, capsys):
     session.ui.answer = lambda a: None
     run_turn(session, KeyWatcher(), "hi")
     assert shown and "context ~" in shown[0]
+
+
+def test_an_overflow_makes_the_next_estimate_larger():
+    budget = ContextBudget(window=10_000, reserve=0)
+    before = budget.check(conversation(3_000)).estimated
+    budget.observe_overflow()
+    assert budget.check(conversation(3_000)).estimated == pytest.approx(before * 1.1, rel=0.01)
+    for _ in range(50):
+        budget.observe_overflow()
+    assert budget.calibrator.ratio == 1.6                           # the same clamp as a measured ratio

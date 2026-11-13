@@ -14,11 +14,13 @@ risky things keep asking.
 ```text
   ? run_shell wants to run
     python -m pytest -q
-    allow? [y]es / [n]o / [a]lways allow this exact command (this session):
+    allow? [y]es / [n]o (n: why) / [a]lways allow this exact command (this session):
 ```
 
 - `y` runs it once, `n` (or Enter) refuses it. The model is told you said no and asked to check
-  with you instead of retrying.
+  with you instead of retrying. Type `n: use the test db, not prod` and it is told why too, so it
+  doesn't try something close to the same thing. In the web page, the box next to **No** does the same
+  ("why not? (optional)").
 - `a` runs it and remembers the answer **until you quit**. For a command it remembers *this exact
   command*, character for character: `rm *.pyc` stays `rm *.pyc` and never becomes a pattern. For
   a file tool it remembers the tool (`every edit_file call`). `/permissions` shows what you added.

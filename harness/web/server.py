@@ -9,11 +9,12 @@ Python's own http.server, one thread per request (ADR 0051). The page talks to i
 - GET  /static/NAME   its script and style
 - GET  /api/state     the conversation so far, the status line's facts, and the last event's number
 - GET  /events        the live stream from that number on (a reconnecting page says where it got to)
-- POST /api/send      a request or a slash command; 409 while one is running
-- POST /api/stop      stop the running request, as Esc does in the terminal
+- POST /api/send      a request or a slash command; while one is running a request is queued (up to 5), a command gets 409
+- POST /api/unqueue   {"index"}: take one message out of the queue
+- POST /api/stop      stop the running request, as Esc does in the terminal (the queue then waits for you)
 - GET  /api/files     a folder of the workspace, for the explorer (Lesson 54)
 - GET  /api/file      a text file of the workspace, for the viewer, with secrets hidden
-- POST /api/answer    {"id", "answer"}: answer the question the agent is waiting on: an approval, a choice, text (Lesson 55)
+- POST /api/answer    {"id", "answer", "reason"?}: answer the question the agent is waiting on: an approval, a choice, text (Lesson 55)
 - GET  /api/chats     this project's saved chats and the projects used before; GET /api/journal, GET /api/settings (Lesson 56)
 - POST /api/project   {"path"}: open a project used before; POST /api/connect {"provider", "model", "base_url"}: another model
 
@@ -38,6 +39,7 @@ from urllib.parse import parse_qs, urlparse
 import httpx
 
 from harness import config, plugins
+from harness.agent import REASON_CHARS
 from harness.chats import ChatStore
 from harness.cli import announce, handle_line
 from harness.commands import load_commands, resume_text
@@ -64,6 +66,7 @@ FILE_BYTES = 200_000         # of a file shown in the viewer
 FOLDER_ENTRIES = 500         # of a folder shown in the explorer
 PREVIEW_CHARS = 20_000       # of a diff shown with an approval question
 ANSWER_CHARS = 10_000        # of an answer typed in the page (an edited plan, Lesson 58)
+MAX_QUEUE = 5                # messages that wait for the running request (upgrade U12)
 NOT_RUN = ("tool_denied", "tool_refused")
 SECURITY_HEADERS = {         # Lesson 57: what the page may load and who may frame it; the page needs nothing else
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
@@ -116,6 +119,7 @@ NOTES = {                    # events the page shows as one line
     "microcompact": lambda m: f"cleared {len(m.cleared)} old tool results (~{m.saved:,} tokens)",
     "nudge": lambda _: "the todo list still has open items: asking the agent to carry on",
     "notice": lambda text: text,
+    "interrupted": lambda _: "stopped part-way: kept the calls that ran, files may be changed",
     "limit": lambda why: f"stopped: {why}",
     "redacted": lambda d: f"hid {', '.join(d[1])} in the result of {d[0].name}",
 }
@@ -241,19 +245,24 @@ class WebUI:
         question.done.wait()
         with self.lock:
             self.question = None
-        shown = question.answer if payload["kind"] != "text" else bool(question.answer)    # typed text isn't repeated to every page
-        self.hub.publish({"type": "answered", "id": question.payload["id"], "answer": shown})
-        return question.answer
+        said = question.answer
+        shown = said if payload["kind"] != "text" else bool(said)    # typed text isn't repeated to every page
+        extra = {}
+        if isinstance(said, tuple):                          # ("no", reason): a refusal that says why (upgrade U11)
+            shown, extra = said[0], {"reason": said[1]}
+        self.hub.publish({"type": "answered", "id": question.payload["id"], "answer": shown} | extra)
+        return said
 
-    def reply(self, qid, answer) -> str | None:
-        """A page's answer: None when it was taken, else why not."""
+    def reply(self, qid, answer, reason="") -> str | None:
+        """A page's answer: None when it was taken, else why not. `reason` goes with a "no" to an approval."""
         with self.lock:
             question = self.question
             if question is None or question.payload["id"] != qid or question.done.is_set():
                 return "that question isn't waiting (answered already, or stopped)"
             why = check_answer(question.payload, answer)
             if why is None:
-                question.answer = answer
+                reason = reason.strip()[:REASON_CHARS] if isinstance(reason, str) else ""
+                question.answer = ("no", reason) if answer == "no" and reason and question.payload["kind"] == "approval" else answer
                 question.done.set()
             return why
 
@@ -319,7 +328,7 @@ class WebApprover:
     def __init__(self, ui: WebUI):
         self.ui = ui
 
-    def __call__(self, call, tool, decision=None) -> bool | str:
+    def __call__(self, call, tool, decision=None) -> bool | str | tuple[str, str]:
         try:
             preview = tool.preview(**call.arguments) if tool.preview else ""
         except Exception as e:                      # a preview that fails mustn't stop the question
@@ -328,7 +337,7 @@ class WebApprover:
                               "preview": preview[:PREVIEW_CHARS], "destructive": tool.is_destructive(call.arguments),
                               "reason": decision.reason if decision and decision.reason != CHANGES else "",
                               "notes": list(decision.notes) if decision else [], "always": always_label(decision)}, "no")
-        return {"yes": True, "always": "always"}.get(answer, False)
+        return answer if isinstance(answer, tuple) else {"yes": True, "always": "always"}.get(answer, False)
 
 
 def build_session(workspace: Path, flags: dict, ui: WebUI, fresh: bool = False) -> tuple[Session, object]:
@@ -370,20 +379,66 @@ class WebApp:
         self.lock = threading.Lock()
         self.keys = SimpleNamespace(watching=nullcontext)      # run_turn's keyboard watcher: the browser has a Stop button instead
         self.notes: list[dict] = []          # what was said before any page was open (the banner, warnings): shown first on every page
+        # Messages typed while a run works (upgrade U12). ponytail: web only; the terminal keeps its type-ahead.
+        self.queue: list[str] = []
+        self.stopped = False                 # Stop was pressed during this run: its queue waits for you instead of starting
+        self.ending = False                  # the run is past its last look at the queue: a send now starts its own run, never joins the queue
 
     @property
     def busy(self) -> bool:
-        return self.ui.turn is not None and self.ui.turn.is_alive()
+        return self.ui.turn is not None and self.ui.turn.is_alive() and not self.ending
+
+    def start_run(self, text: str, action=None) -> None:
+        """Start the worker thread. The caller holds self.lock and has checked nobody is running."""
+        self.ui.stop.clear()
+        self.stopped = self.ending = False
+        self.ui.turn = threading.Thread(target=self.run, args=(text, action), name="harness-turn", daemon=True)
+        self.ui.turn.start()
 
     def send(self, text: str, action=None) -> bool:
         """Start a request, a command, or `action` (Lesson 56) on a worker thread. False while one is running."""
         with self.lock:
             if self.busy:
                 return False
-            self.ui.stop.clear()
-            self.ui.turn = threading.Thread(target=self.run, args=(text, action), name="harness-turn", daemon=True)
-            self.ui.turn.start()
+            self.start_run(text, action)
             return True
+
+    def submit(self, text: str) -> str:
+        """/api/send: "started", or while a run works: "queued" (plain text), "full", or "busy" (a /command is never queued)."""
+        with self.lock:
+            if not self.busy:
+                self.start_run(text)
+                return "started"
+            if text.startswith("/"):
+                return "busy"
+            if len(self.queue) >= MAX_QUEUE:
+                return "full"
+            self.queue.append(text)
+            self.publish_queue()
+            return "queued"
+
+    def unqueue(self, index) -> bool:
+        with self.lock:
+            if type(index) is not int or not 0 <= index < len(self.queue):
+                return False
+            del self.queue[index]
+            self.publish_queue()
+            return True
+
+    def publish_queue(self) -> None:
+        self.ui.hub.publish({"type": "queue", "items": list(self.queue)})
+
+    def start_next(self) -> None:
+        """The end of a run: start the first queued message, unless you pressed Stop (then you decide what happens to the queue).
+        This thread is still alive, so send()'s busy check would refuse; instead the check and the hand-over happen under one lock,
+        and `ending` tells a send that arrives after it that nobody is running. A send before it joined the queue, which is read here."""
+        with self.lock:
+            if self.queue and not self.stopped:
+                text = self.queue.pop(0)
+                self.publish_queue()
+                self.start_run(text)
+            else:
+                self.ending = True
 
     def shape(self) -> tuple:
         """Which conversation this is: another session, another list (/reset, /resume), or a shorter one (/rewind, /compact) means redraw."""
@@ -416,6 +471,7 @@ class WebApp:
             if after[:2] != before[:2] or after[2] < before[2]:
                 hub.publish({"type": "conversation"})       # the pages draw it again from /api/state
             hub.publish({"type": "busy", "busy": False, "status": self.session.status() | {"busy": False}})   # this thread is still alive
+            self.start_next()                                                                          # (upgrade U12)
 
     # --- projects, models and chats (Lesson 56) -------------------------------------------------------------------------------
     def replace(self, workspace: Path, overrides: dict, resume: str | None = None) -> None:
@@ -480,6 +536,7 @@ class WebApp:
     def stop(self) -> bool:
         if not self.busy:
             return False
+        self.stopped = True
         self.ui.stop.set()       # ponytail: noticed at the next event, so a long shell command finishes first; a thread can't be killed safely
         self.ui.cancel()         # a question waiting for you is answered no
         return True
@@ -493,7 +550,7 @@ class WebApp:
         tasks = [{"id": t.id, "command": t.command, "text": t.describe(), "running": t.running}
                  for t in (s.tasks.tasks.values() if s.tasks else [])]
         return {"status": self.status(), "messages": self.notes + transcript(list(s.agent.messages)), "last_event": last,
-                "todos": s.todos.as_data(), "tasks": tasks, "question": self.ui.question.payload if self.ui.question else None,
+                "todos": s.todos.as_data(), "tasks": tasks, "queue": list(self.queue), "question": self.ui.question.payload if self.ui.question else None,
                 "chat": {"id": s.chat.id, "title": s.chat.title} if s.chat else None}
 
 
@@ -613,7 +670,13 @@ class Handler(BaseHTTPRequestHandler):
             text = body.get("text")
             if not isinstance(text, str) or not text.strip():
                 return self.json({"error": "nothing to send"}, 400)
-            return self.json({"ok": True}) if app.send(text.strip()) else self.json({"error": "a request is running"}, 409)
+            done = app.submit(text.strip())
+            if done == "queued":
+                return self.json({"ok": True, "queued": len(app.queue)})
+            return self.json({"ok": True} if done == "started" else
+                             {"error": "the queue is full" if done == "full" else "a request is running"}, 200 if done == "started" else 409)
+        if url.path == "/api/unqueue":
+            return self.json({"ok": True}) if app.unqueue(body.get("index")) else self.json({"error": "nothing queued there"}, 400)
         if url.path == "/api/stop":
             return self.json({"stopping": app.stop()})
         if url.path in ("/api/project", "/api/connect"):
@@ -621,7 +684,7 @@ class Handler(BaseHTTPRequestHandler):
                    app.connect(body.get("provider"), body.get("model", ""), body.get("base_url", "")))
             return self.json({"ok": True}) if why is None else self.json({"error": why}, 409 if "running" in why else 400)
         if url.path == "/api/answer":
-            why = app.ui.reply(body.get("id"), body.get("answer"))
+            why = app.ui.reply(body.get("id"), body.get("answer"), body.get("reason", ""))
             return self.json({"ok": True}) if why is None else self.json({"error": why}, 409 if "waiting" in why else 400)
         self.reply(404, "text/plain", b"not found")
 

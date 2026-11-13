@@ -93,6 +93,9 @@ class Calibrator:
         self.ratio = min(1.6, max(0.7, seen if self.samples == 0 else 0.7 * self.ratio + 0.3 * seen))
         self.samples += 1
 
+    def raise_by(self, share: float) -> None:
+        self.ratio = min(1.6, self.ratio * (1 + share))       # the same clamp as a measured ratio
+
     def apply(self, estimated: int) -> int:
         return round(estimated * self.ratio)
 
@@ -140,3 +143,8 @@ class ContextBudget:
 
     def observe(self, status: ContextStatus, reported_input_tokens: int) -> None:
         self.calibrator.observe(status.raw, reported_input_tokens)
+
+    def observe_overflow(self) -> None:
+        """The server said the prompt was too long though the estimate fit (upgrade U2): estimate 10% higher from now on.
+        The calibration ratio is raised (a later report from the server still pulls it back, and `samples` is left alone)."""
+        self.calibrator.raise_by(0.10)

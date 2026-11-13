@@ -26,6 +26,7 @@ from harness.context.compact import (
 )
 from harness.context.tokens import ContextBudget, estimate_tokens, message_tokens
 from harness.messages import Message, Reply, ToolCall, Usage
+from harness.providers.base import ProviderError
 from harness.providers.fake import ScriptedProvider, text, tool_calls
 from harness.security.taint import Taint
 from harness.session import Session
@@ -482,3 +483,104 @@ def test_a_manual_compact_still_tries_after_the_automatic_ones_gave_up():
     agent, _, _ = make_agent([text("Done: x")], conversation(8))
     agent.compact_failures = 3
     assert agent.compact() is not None
+
+
+# --- the provider says the prompt is too long (upgrade U2) -----------------------------------
+
+class Overflowing:
+    """Raises an overflow error `times` times, then answers from the script."""
+    model = "scripted"
+
+    def __init__(self, times: int, script: list):
+        self.times, self.inner = times, ScriptedProvider(script)
+        self.requests = self.inner.requests
+
+    def chat(self, messages, tools):
+        if self.times > 0:
+            self.times -= 1
+            raise ProviderError("HTTP 400: prompt is too long: 210000 tokens > 200000", status=400, overflow=True)
+        return self.inner.chat(messages, tools)
+
+
+def overflow_agent(times, script, tools=(), **kw):
+    events = []
+    agent = Agent(Overflowing(times, script), list(tools), "system", stream=False, context=ContextBudget(8_192, 2_048),
+                  on_event=lambda k, d: events.append(k), **kw)
+    agent.messages[:] = conversation(8)
+    return agent, events
+
+
+def test_an_overflow_makes_room_and_the_call_is_tried_again():
+    agent, events = overflow_agent(1, [text("Request: fix the cart.\nDone: reads."), text("the answer")], auto_compact=True)
+    assert agent.run("go") == "the answer" and agent.stop_reason == "completed"
+    assert agent.compactions == 1 and "overflow_retry" in events and agent.context.calibrator.ratio > 1.0
+
+
+def test_an_overflow_with_microcompact_alone_clears_and_retries(tmp_path):
+    from harness.tools import default_tools
+    agent, events = overflow_agent(1, [text("the answer")], default_tools(Workspace(tmp_path)), microcompact=True)
+    assert agent.run("go") == "the answer" and "overflow_retry" in events and agent.compactions == 0
+
+
+def test_an_overflow_is_an_error_when_nothing_may_be_freed():
+    agent, events = overflow_agent(1, [text("never")])
+    with pytest.raises(ProviderError) as e:
+        agent.run("go")
+    assert e.value.overflow and "overflow_retry" not in events
+
+
+def test_a_second_overflow_in_the_same_step_is_an_error():
+    agent, events = overflow_agent(2, [text("Done: x"), text("never")], auto_compact=True)
+    with pytest.raises(ProviderError) as e:
+        agent.run("go")
+    assert e.value.overflow and events.count("overflow_retry") == 1 and agent.stop_reason == "error"
+
+
+def test_an_error_that_is_not_an_overflow_is_not_retried():
+    class Broken:
+        model = "x"
+
+        def chat(self, messages, tools):
+            raise ProviderError("HTTP 400: roles must alternate", status=400)
+    agent = Agent(Broken(), [], "system", stream=False, context=ContextBudget(8_192, 2_048), auto_compact=True)
+    with pytest.raises(ProviderError, match="alternate"):
+        agent.run("go")
+
+
+class StreamOverflowing:
+    """A streaming provider whose stream overflows before yielding anything, `times` times."""
+    model = "scripted"
+
+    def __init__(self, times, script, summary_fails=False):
+        self.times, self.inner, self.summary_fails = times, ScriptedProvider(script), summary_fails
+        self.summary_calls = 0
+
+    def chat(self, messages, tools):
+        if self.summary_fails:
+            self.summary_calls += 1
+            raise ProviderError("HTTP 500: summary failed", status=500)
+        return self.inner.chat(messages, tools)
+
+    def stream(self, messages, tools):
+        if self.times > 0:
+            self.times -= 1
+            raise ProviderError("HTTP 400: prompt is too long", status=400, overflow=True)
+        yield self.inner.chat(messages, tools)
+
+
+def test_an_overflow_while_streaming_makes_room_and_is_tried_again():
+    events = []
+    provider = StreamOverflowing(1, [text("Request: fix the cart.\nDone: reads."), text("the answer")])
+    agent = Agent(provider, [], "system", stream=True, context=ContextBudget(8_192, 2_048),
+                  on_event=lambda k, d: events.append(k), auto_compact=True)
+    agent.messages[:] = conversation(8)
+    assert agent.run("go") == "the answer" and agent.compactions == 1 and "overflow_retry" in events
+
+
+def test_an_overflow_whose_summary_also_fails_raises_the_original_error():
+    provider = StreamOverflowing(5, [], summary_fails=True)
+    agent = Agent(provider, [], "system", stream=True, context=ContextBudget(8_192, 2_048), auto_compact=True)
+    agent.messages[:] = conversation(8)
+    with pytest.raises(ProviderError, match="too long") as e:
+        agent.run("go")
+    assert e.value.overflow and agent.compact_failures == 1 and agent.compactions == 0

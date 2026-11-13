@@ -26,8 +26,12 @@ Tools the model can call. Paths are relative to the workspace root.
 | `update_progress` | no | no | no | Write one section of the project's progress journal (unless `journal` is `off`). |
 | `mcp__<server>__<tool>` | no | no | no | A tool of an MCP server in your settings. Always asks (a server's `readOnlyHint` is ignored); deferrable; its results are untrusted content unless the server is `trusted` ([MCP servers](../user-guide/mcp.md)). |
 
-Results longer than a tool's limit (8,000 characters by default) are shortened: the agent
-keeps the first 80% and the last 20% and says how much was cut in the middle.
+Results longer than a tool's limit (8,000 characters by default) are not lost. The whole
+result is saved in `.harness/tool-results/` in the workspace (secrets redacted, files older than a day
+deleted at the start of a session), and the agent sees the first 80% of the limit and the path, so it
+can read the rest with `read_file(path, offset=N)` or search it with `grep`. `read_file` pages itself, so
+its result is cut instead: the first 80% and the last 20%, with a note on how much was cut.
+If the file can't be written, the result is cut that way too.
 
 *Read-only* tools never change anything and run without approval. *Parallel-safe* tools may
 run at the same time as other parallel-safe calls. *Clearable* tools return something the model can get again by calling

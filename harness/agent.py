@@ -39,11 +39,14 @@ EventHandler = Callable[[str, Any], None]
 # approve(call, tool[, decision]) -> True to run the call, False to refuse it, or "always" to run
 # it and add `decision.remember` as a session rule. Asked only when the permissions say "ask"
 # (Lesson 29). An approver that accepts a `decision` argument gets the reason it is being asked.
-Approver = Callable[..., bool | str]
+# It may also return ("no", "why"): a refusal that tells the model why (upgrade U11).
+Approver = Callable[..., bool | str | tuple[str, str]]
 
 DENIED = ("The user denied this tool call, so it did not run. Do not try it again. "
           "Ask the user what they want to do instead.")
-MAX_NUDGES = 2     # a model that finishes with work open is sent back at most this many times per request (Lesson 44)
+REASON_CHARS = 500  # of the reason a "no" carries (upgrade U11)
+MAX_NUDGES = 2    # a model that finishes with work open is sent back at most this many times per request (Lesson 44)
+MAX_CONTINUES = 2  # a reply cut off by the output limit is continued at most this many times per request (upgrade U3)
 MAX_PARALLEL = 8   # concurrency-safe calls run on up to this many threads (Lesson 14)
 HOOK_REFUSAL = "a hook refused it:"
 NO_APPROVER = ("Error: this tool call can change things and needs the user's approval, "
@@ -101,7 +104,9 @@ class Agent:
         self.compact_error: str | None = None     # why the last compact() did nothing, when the model was the problem
         self.turn_start = 1          # where this turn's messages begin, for rolling it back after an error
         self.pending_notes: list[str] = []      # told to the model with the next request, then forgotten
+        self.continues = 0           # times this request's reply was cut off by the output limit and continued (at most MAX_CONTINUES, upgrade U3)
         self.nudges = 0              # times this request was sent back to work because finish_check found something open (at most MAX_NUDGES)
+        self.changes_started = False # see run()
         self.denied = False          # the user said no to a call in this request: nobody pushes the model to carry on after that
 
     def run(self, user_input: str) -> str:
@@ -119,7 +124,9 @@ class Agent:
         if extra:
             user_input = f"{user_input}\n\n[Note from the harness: {extra}]"
         self.turn_start = len(self.messages)
-        self.nudges, self.denied = 0, False
+        self.nudges, self.continues, self.denied = 0, 0, False
+        parts: list[str] = []                    # the text of replies that were cut off, in order (upgrade U3)
+        self.changes_started = False     # a call that changes things has begun in this request: an interruption must not forget it (upgrade B2)
         self.add(Message.user(user_input, checkpoint=secrets.token_hex(4)))
         self.stop_reason = None
         seen: dict[str, tuple[str, int]] = {}   # call → (result, times seen), for note_repeats
@@ -152,7 +159,11 @@ class Agent:
                         self.stop_reason = "context_full"
                         return (f"(stopped: the conversation is about {status.estimated:,} tokens and the model's window "
                                 f"leaves room for {status.limit:,}. /context shows where they go; /reset starts a new chat)")
-                reply = self.call_model(schemas)
+                try:
+                    reply = self.call_model(schemas)
+                except ProviderError as e:        # the prompt was longer than we estimated: make room, ask once more (upgrade U2)
+                    status = self.make_room(e, schemas)
+                    reply = self.call_model(schemas)      # a second overflow is not caught: it ends the request
                 self.calls_since_compact += 1
                 if status:
                     self.context.observe(status, reply.usage.input_tokens)
@@ -161,18 +172,29 @@ class Agent:
                 self.on_event("model_reply", reply)
 
                 if not reply.message.tool_calls:  # stop condition #1: no tools wanted = final answer
+                    # ponytail: only a text cut-off is continued; a tool call cut off mid-JSON arrives with `_unparsed`
+                    # arguments (no provider raises), the tool fails with a clear error and the model tries again
+                    if reply.stop_reason == "max_tokens" and self.continues < MAX_CONTINUES:
+                        parts.append(reply.message.content)       # carry on exactly where it stopped (upgrade U3)
+                        self.continues += 1
+                        self.add(Message.user("[Note from the harness: your reply was cut off by the output limit. "
+                                              "Continue exactly where it stopped: no recap, no repeated text.]"))
+                        self.on_event("continue", self.continues)
+                        continue
                     if reply.stop_reason == "max_tokens":
                         self.stop_reason = "max_tokens"
-                        return reply.message.content + "\n\n(reply cut off: output token limit reached)"
+                        return "".join(parts) + reply.message.content + "\n\n(reply cut off: output token limit reached)"
                     note = self.open_work()
                     if note:                      # it wants to finish with items still open: say so, once or twice (Lesson 44)
                         self.nudges += 1
                         self.add(Message.user(note))
                         self.on_event("nudge", note)
+                        parts.clear()                 # that answer was finished; the one after the nudge is the answer (upgrade U3)
                         continue
                     self.stop_reason = "completed"
-                    return reply.message.content
+                    return "".join(parts) + reply.message.content
 
+                parts.clear()                         # a continued reply that ends in tool calls was a preamble, not the answer (upgrade U3)
                 for batch in self.batches(reply.message.tool_calls):
                     for call in batch:
                         self.on_event("tool_call", call)
@@ -188,12 +210,33 @@ class Agent:
             self.stop_reason = "max_steps"
             return f"(stopped: reached the limit of {self.max_steps} steps without a final answer)"
         except BaseException as e:
-            # Error or Ctrl+C mid-turn: roll back this turn so the history stays consistent
-            # (e.g. no assistant tool_calls left without their results).
-            del self.messages[self.turn_start:]
-            self.on_event("rolled_back", len(self.messages) - 1)    # a saved chat undoes the same messages (Lesson 40)
+            # Error or Ctrl+C mid-turn. Nothing changed: roll the turn back so the history stays consistent
+            # (no assistant tool_calls left without their results). Something may have: keep what happened,
+            # answer the open calls, and say so (upgrade B2).
             self.stop_reason = "cancelled" if isinstance(e, KeyboardInterrupt) else "error"
+            if self.changes_started:
+                why = "interrupted by the user" if isinstance(e, KeyboardInterrupt) else f"the request failed ({type(e).__name__})"
+                n = self.close_open_calls(why)
+                self.add(Message.user("[Note from the harness: the last request was stopped part-way. Some tool calls had already run, "
+                                      "so files may be changed: the results above say which calls finished.]"))
+                self.on_event("interrupted", n)
+            else:
+                del self.messages[self.turn_start:]
+                self.on_event("rolled_back", len(self.messages) - 1)    # a saved chat undoes the same messages (Lesson 40)
             raise
+
+    def close_open_calls(self, why: str) -> int:
+        """Answer every call of this turn's last tool-calling message that has no result yet, so the history stays valid. Returns how many."""
+        last = max((i for i in range(self.turn_start, len(self.messages)) if self.messages[i].role == "assistant" and self.messages[i].tool_calls),
+                   default=None)
+        if last is None:
+            return 0
+        answered = {m.tool_call_id for m in self.messages[last + 1:] if m.role == "tool"}
+        open_calls = [c for c in self.messages[last].tool_calls if c.id not in answered]
+        for c in open_calls:
+            self.add(Message.tool_result(c, f"Error: {why} before this call's result came back. "
+                                            "It may or may not have run: check the files before you assume either way."))
+        return len(open_calls)
 
     def add(self, message: Message) -> None:
         """Add to the conversation, and tell whoever is saving it (Lesson 40)."""
@@ -232,6 +275,24 @@ class Agent:
             self.cleared_tokens += total.saved
             self.on_event("microcompact", total)
         return status
+
+    def make_room(self, error: ProviderError, schemas: list[dict]) -> ContextStatus:
+        """The provider said the prompt is too long (upgrade U2): our estimate was low. Estimate higher from now on, clear
+        and/or summarise, and return the new status. Raises `error` when this can't help: not an overflow, nothing allowed
+        to free space, or nothing got smaller."""
+        if not (error.overflow and self.context and (self.auto_compact or self.microcompact)):
+            raise error
+        before = sum(message_tokens(m) for m in self.messages)
+        self.context.observe_overflow()
+        self.on_event("overflow_retry", str(error))
+        status = self.context.check(self.messages, schemas)
+        if self.microcompact:
+            status = self.free_space(status, schemas, last_resort=True)
+        if self.auto_compact and self.compact_failures < MAX_FAILURES:
+            self.compact()
+        if sum(message_tokens(m) for m in self.messages) >= before:
+            raise error
+        return self.context.check(self.messages, schemas)
 
     def compact(self, focus: str | None = None) -> Compaction | None:
         """Replace all but the newest messages with a model-written summary (Lesson 39). Returns what was done, or None
@@ -352,6 +413,8 @@ class Agent:
         prepared = [self.prepare(call) for call in batch]
         results = [text for _, text in prepared]
         runnable = [(i, tool, call) for i, ((tool, _), call) in enumerate(zip(prepared, batch, strict=True)) if tool]
+        if any(self.acts(call) for _, _, call in runnable):
+            self.changes_started = True      # before they run: an interruption mid-call may already have left its effects (upgrade B2)
         if len(runnable) == 1:
             i, tool, call = runnable[0]
             results[i] = self.tools.invoke(tool, call.arguments)
@@ -395,6 +458,11 @@ class Agent:
             answer = self.ask_user(call, tool, decision)
             if answer is None:
                 return None, NO_APPROVER
+            if isinstance(answer, tuple) and answer[0] == "no":     # a tuple is truthy: unpack before `not answer` (upgrade U11)
+                reason = str(answer[1]).strip()[:REASON_CHARS] if len(answer) > 1 else ""
+                self.denied = True
+                self.on_event("tool_denied", call)
+                return None, DENIED + (f" The user said: {reason}" if reason else "")
             if not answer:
                 self.denied = True
                 self.on_event("tool_denied", call)
