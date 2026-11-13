@@ -71,3 +71,4 @@ Copy [the template](template.md) to `NNNN-short-title.md` with the next number.
 | [0062](0062-the-window-is-measured-against-a-speed-floor-you-choose.md) | The window is measured against a speed floor you choose, and `harness setup` asks the questions | Accepted |
 | [0063](0063-locks-the-system-drops-let-several-terminals-share-one-folder.md) | Locks the operating system drops let several terminals share one folder | Accepted |
 | [0064](0064-web-search-reads-duckduckgos-html-page.md) | Search the web by reading DuckDuckGo's HTML results page, and say so when it can't be read | Accepted |
+| [0065](0065-the-summary-is-written-a-digest-at-a-time-while-you-are-idle.md) | The summary is written a digest at a time while you are idle, and the conversation starts over from it | Accepted |

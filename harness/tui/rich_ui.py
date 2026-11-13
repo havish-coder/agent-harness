@@ -12,15 +12,18 @@ from rich.markdown import Markdown
 from rich.markup import escape
 from rich.padding import Padding
 from rich.panel import Panel
+from rich.segment import Segment
 from rich.syntax import Syntax
 from rich.text import Text
 
+from harness.context.rolling import describe as describe_roll
 from harness.security.permissions import CHANGES
 from harness.tui.latex import render_math
 from harness.tui.plain import PlainApprover
 
 TOOL_RESULT_LINES = 4       # lines of a tool result shown under the call
 RENDER_EVERY = 0.1          # seconds between re-renders of a streaming answer (scale S1)
+QUIET_AFTER = 3             # seconds without text before the "writing…" line appears
 
 
 def short_args(arguments: dict, width: int = 70) -> str:
@@ -35,8 +38,26 @@ def short_args(arguments: dict, width: int = 70) -> str:
     return text if len(text) <= width else text[: width - 1] + "…"
 
 
+class Tail:
+    """The last lines of a renderable that fit the terminal: a live region taller than the screen
+    re-prints itself into the scrollback on every refresh, so the stream shows only its tail.
+    `quiet` is called on every refresh (10 per second) and returns a dim line shown under the tail, or ""."""
+
+    def __init__(self, renderable, quiet=lambda: ""):
+        self.renderable, self.quiet = renderable, quiet
+
+    def __rich_console__(self, console, options):
+        quiet = self.quiet()
+        lines = console.render_lines(self.renderable, options, pad=False)
+        for line in lines[-max(console.height - 2 - bool(quiet), 1):]:
+            yield from line
+            yield Segment.line()
+        if quiet:
+            yield Text(quiet, style="dim")
+
+
 class RichUI:
-    def __init__(self, console: Console | None = None, spinner: bool = True):
+    def __init__(self, console: Console | None = None, spinner: bool = True, clock=time.monotonic):
         self.console = console or Console(highlight=False)
         self.spinner = spinner               # off for recordings and screenshots
         self.live: Live | None = None        # the answer being streamed, rendered as Markdown
@@ -45,6 +66,15 @@ class RichUI:
         self.last_streamed = ""
         self.thinking = False
         self.last_render = 0.0
+        self.clock = clock                   # a fake in tests
+        self.last_text = 0.0                 # when the last text arrived
+
+    def quiet(self) -> str:
+        """Ollama sends a tool call's arguments only when complete: minutes of silence that look like a crash."""
+        s = int(self.clock() - self.last_text)
+        if s < QUIET_AFTER:
+            return ""
+        return f"writing… {f'{s // 60}m ' if s >= 60 else ''}{s % 60}s (a tool call's arguments aren't shown until it's complete)"
 
     @staticmethod
     def markdown(text: str) -> Markdown:
@@ -65,8 +95,10 @@ class RichUI:
 
     def stop_live(self):
         if self.live is not None:
-            self.live.stop()
+            self.live.stop()                         # transient: the tail vanishes ...
             self.live = None
+            self.console.print(self.markdown(self.current))   # ... and the full answer is printed once
+            self.current = ""
 
     def end_thinking(self):
         if self.thinking:
@@ -87,21 +119,21 @@ class RichUI:
             self.stop_spinner()
             self.end_thinking()
             self.current += data
+            self.last_text = self.clock()
             if self.live is None:
                 self.console.print()                 # a blank line before the answer
-                self.live = Live(self.markdown(self.current), console=self.console, refresh_per_second=10,
-                                 vertical_overflow="visible", transient=False)
+                self.live = Live(Tail(self.markdown(self.current), self.quiet), console=self.console, refresh_per_second=10,
+                                 vertical_overflow="crop", transient=True)
                 self.live.start()
-            elif time.monotonic() - self.last_render >= RENDER_EVERY:
-                self.live.update(self.markdown(self.current))    # per-token re-rendering is quadratic; model_reply renders the rest
-                self.last_render = time.monotonic()
+            elif self.last_text - self.last_render >= RENDER_EVERY:
+                self.live.update(Tail(self.markdown(self.current), self.quiet))    # per-token re-rendering is quadratic; model_reply renders the rest
+                self.last_render = self.last_text
         elif kind == "model_reply":
             self.stop_spinner()
             self.end_thinking()
-            if self.live is not None:
-                self.live.update(self.markdown(self.current))
-                self.stop_live()
-            self.last_streamed, self.current = self.current, ""
+            streamed = self.current
+            self.stop_live()                         # prints the full answer once
+            self.last_streamed, self.current = streamed, ""
         elif kind == "tool_call":
             self.stop_spinner()
             self.stop_live()
@@ -148,6 +180,8 @@ class RichUI:
             self.stop_spinner()
             self.stop_live()
             self.console.print(Text("  ↺ stopped part-way: kept the calls that ran, files may be changed", style="dim"))
+        elif kind == "rolling":
+            self.console.print(Text(f"  ↺ {describe_roll(data)}", style="dim"))      # may come from the digest thread, between turns
         elif kind == "microcompact":
             self.stop_spinner()
             self.stop_live()

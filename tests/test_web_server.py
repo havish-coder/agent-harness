@@ -711,3 +711,9 @@ def test_a_slash_command_is_refused_while_busy_and_leaves_the_queue_alone(web):
     w.events()
     idle(w)
     assert w.client.get("/api/state").json()["queue"] == ["keep me"]          # Stop keeps the queue; the refused /reset never ran
+
+
+def test_a_run_counts_as_busy_from_the_moment_its_thread_exists(web):
+    app = web([]).server.app
+    app.ui.turn = threading.Thread(target=lambda: None)          # made but not started: start_run's gap between the two lines
+    assert app.busy

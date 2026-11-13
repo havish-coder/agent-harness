@@ -23,6 +23,7 @@ from harness.context.compact import (
     summarise,
 )
 from harness.context.micro import TARGET_SHARE, MicroResult, clear_old_results
+from harness.context.rolling import Roll
 from harness.context.tokens import ContextBudget, ContextStatus, message_tokens
 from harness.hooks import Hooks
 from harness.messages import Message, Reply, ToolCall, Usage
@@ -85,6 +86,7 @@ class Agent:
         self.on_request = on_request       # looks at a new request and may add a note to it (the todo list from numbered items, Lesson 44)
         self.notices = notices             # things that happened while the model was busy (a background task ended), said between steps (Lesson 48)
         self.carry = carry                 # state to repeat in a summary, so compaction doesn't lose it: the todo list (Lesson 44)
+        self.rolling = None        # the rolling summary: digests written in the background, a rollover when they are ready (scale S4)
         self.hooks = hooks          # the user's scripts at fixed points (Lesson 33)
         self.fence_untrusted = fence_untrusted   # wrap outside content in <untrusted> tags (Lesson 31)
         self.usage = Usage()
@@ -123,6 +125,10 @@ class Agent:
         extra = self.on_request(user_input) if self.on_request else None
         if extra:
             user_input = f"{user_input}\n\n[Note from the harness: {extra}]"
+        if self.rolling:
+            for roll in self.rolling.drain():
+                self.on_event("rolling", roll)     # what the background job did while you were away
+            self.roll_over()                   # long conversation, digests ready: start from them, not the whole history (scale S4)
         self.turn_start = len(self.messages)
         self.nudges, self.continues, self.denied = 0, 0, False
         parts: list[str] = []                    # the text of replies that were cut off, in order (upgrade U3)
@@ -318,19 +324,35 @@ class Agent:
             self.on_event("compact_failed", self.compact_error)
             return None
         self.compact_failures = 0
+        return self.replace_head(head, tail, summary, current_request(head, tail), reply.stop_reason == "max_tokens")
+
+    def roll_over(self) -> Compaction | None:
+        """The rolling summary is ready (scale S4): replace everything before the last exchange by the digests, without a model call.
+        Returns what was done, or None when the conversation isn't long enough or the digests don't reach the last exchange yet."""
+        cut = self.rolling.ready()
+        if cut is None:
+            return None
+        done = self.replace_head(self.messages[1:cut], self.messages[cut:], self.rolling.text(), None)
+        self.on_event("rolling", Roll("rolled", done.after, self.rolling.tokens(), self.rolling.cap()))
+        return done
+
+    def replace_head(self, head: list[Message], tail: list[Message], summary: str, request: str | None, cut: bool = False) -> Compaction:
+        """Put `summary` in place of `head` (what compact() and roll_over() share): rebuild, bookkeeping, and the `compact` event."""
         taint = getattr(self.permissions, "taint", None)
         untrusted = bool(self.fence_untrusted and taint is not None and taint.active)
         before = sum(message_tokens(m) for m in self.messages)
-        cut = len(self.messages) - len(tail)
-        rebuilt = rebuild(self.messages[0], summary, current_request(head, tail), tail, untrusted, self.carry() if self.carry else "")
+        start = len(self.messages) - len(tail)
+        rebuilt = rebuild(self.messages[0], summary, request, tail, untrusted, self.carry() if self.carry else "")
         # the kept messages now start at index 2 (after the system prompt and the summary); a turn that began in the
         # summarised part is rolled back to just after the summary
-        self.turn_start = 2 + self.turn_start - cut if self.turn_start >= cut else 2
+        self.turn_start = 2 + self.turn_start - start if self.turn_start >= start else 2
         self.messages[:] = rebuilt
         self.archive.extend(head)
         self.compactions += 1
         self.calls_since_compact = 0
-        done = Compaction(summary, len(head), before, sum(message_tokens(m) for m in rebuilt), head, untrusted, reply.stop_reason == "max_tokens")
+        if self.rolling:
+            self.rolling.reset(rebuilt[1], summary)      # the digests are used up; what they said lives on in the summary
+        done = Compaction(summary, len(head), before, sum(message_tokens(m) for m in rebuilt), head, untrusted, cut)
         self.on_event("compact", done)
         return done
 

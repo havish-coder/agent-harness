@@ -5,10 +5,14 @@ Used when output isn't a terminal (pipes, logs, tests), when `rich` isn't instal
 an approver and a few messages.
 """
 import os
+import threading
 from contextlib import nullcontext
 
+from harness.context.rolling import describe as describe_roll
 from harness.security.permissions import CHANGES
 from harness.tui.latex import render_math
+
+QUIET_AFTER = 10   # seconds without text before one "still writing" line is printed (no animation: this output may be a log)
 
 DIM, CYAN, BOLD, YELLOW, RESET = "\033[2m", "\033[36m", "\033[1m", "\033[33m", "\033[0m"
 
@@ -27,6 +31,11 @@ class PlainUI:
         self.last_streamed = ""    # text streamed for the last complete reply
         self.line = ""             # streamed text of the unfinished line: math is rendered per whole line (scale S1)
         self.fenced = False        # inside a ``` code block, where text is left alone
+        self.timer = None          # fires once if the stream goes quiet (a tool call's arguments aren't streamed)
+
+    def quiet(self):
+        self.end_line()
+        print(f"{DIM}  (still writing… a tool call's arguments aren't shown until it's complete){RESET}", flush=True)
 
     def show_line(self, line: str, end: str):
         fence = line.lstrip().startswith("```")
@@ -35,6 +44,9 @@ class PlainUI:
 
     # --- events -----------------------------------------------------------------------------
     def end_line(self):
+        if self.timer:                                  # every event that ends or interrupts a stream comes through here
+            self.timer.cancel()
+            self.timer = None
         if self.line:                                   # flush the remainder
             self.show_line(self.line, "")
             self.line, self.mid_line = "", True
@@ -57,6 +69,11 @@ class PlainUI:
             for line in done:
                 self.show_line(line, "\n")
             self.mid_line = True
+            if self.timer:
+                self.timer.cancel()
+            self.timer = threading.Timer(QUIET_AFTER, self.quiet)      # restarted by every delta
+            self.timer.daemon = True
+            self.timer.start()
         elif kind == "model_reply":
             self.end_line()
             self.fenced = False
@@ -94,6 +111,8 @@ class PlainUI:
         elif kind == "interrupted":
             self.end_line()
             print(f"{DIM}  (stopped part-way: kept the calls that ran, files may be changed){RESET}")
+        elif kind == "rolling":
+            print(f"{DIM}  ({describe_roll(data)}){RESET}")
         elif kind == "microcompact":
             self.end_line()
             print(f"{DIM}  (the window is filling: cleared {len(data.cleared)} old result"

@@ -77,6 +77,9 @@ class Settings:
     microcompact: bool = True                    # replace old tool results by notes when the window fills (Lesson 38)
     microcompact_keep: int = 2                   # ... but always keep the newest this many results
     auto_compact: bool = True                    # summarise the older conversation when it nearly fills the window (Lesson 39)
+    rolling_summary: bool = True                 # write the summary of a long conversation a little at a time while you are idle (scale S4)
+    rolling_threshold: float = 0.6               # ... and start over from it when the conversation uses this share of the room it has
+    rolling_share: float = 0.12                  # ... the summary may use this share of the window
     save_chats: bool = True                      # keep each conversation on disk so it can be resumed (Lesson 40)
     memory: bool = True                          # read HARNESS.md files into the system prompt (Lesson 41)
     auto_memory: str = "ask"                     # notes the agent saves for itself: ask (each one), on (without asking), off (Lesson 42)
@@ -117,7 +120,7 @@ TYPES: dict[str, tuple] = {
     "shell": (str, type(None)), "max_retries": (int,), "prices": (dict,),
     "output_style": (str,), "status_line": (str, type(None)), "additional_directories": (list,),
     "permission_mode": (str,), "permissions": (dict,), "shell_env_keep": (list,), "fence_untrusted": (bool,), "web_fetch": (bool,), "web_search": (bool,), "hooks": (dict,), "audit_log": (bool,), "sandbox": (str,), "sandbox_network": (bool,), "redact_secrets": (bool,),
-    "limits": (dict,), "web_allow_local": (list,), "microcompact": (bool,), "microcompact_keep": (int,), "auto_compact": (bool,), "save_chats": (bool,), "memory": (bool,), "auto_memory": (str,), "journal": (str,), "file_history": (bool,), "todo": (bool,), "graph": (bool,), "subagents": (bool,), "background_tasks": (bool,), "skills": (bool,), "tool_search": (str,), "chat_retention_days": (int,),
+    "limits": (dict,), "web_allow_local": (list,), "microcompact": (bool,), "microcompact_keep": (int,), "auto_compact": (bool,), "rolling_summary": (bool,), "rolling_threshold": (int, float), "rolling_share": (int, float), "save_chats": (bool,), "memory": (bool,), "auto_memory": (str,), "journal": (str,), "file_history": (bool,), "todo": (bool,), "graph": (bool,), "subagents": (bool,), "background_tasks": (bool,), "skills": (bool,), "tool_search": (str,), "chat_retention_days": (int,),
     "mcp_servers": (dict,),
 }
 # Settings a project file may not set, and why: a cloned repository could otherwise run its own

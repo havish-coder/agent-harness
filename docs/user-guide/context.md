@@ -322,3 +322,38 @@ word** in that message, because a summary can drop a requirement.
   the harness's own by being summarised. (`/trust` and the [untrusted content](untrusted-content.md) page explain the rule.)
 - **If the summary fails** (the model is unreachable, or writes nothing) the conversation is left as it was and the agent
   carries on, or stops if the window is full.
+
+## Summarising in the background: the rolling summary
+
+Waiting for the window to fill and then asking the model for a summary makes it write a few thousand tokens while you wait. On a
+laptop GPU that decodes about 10 tokens a second, that is minutes. So the harness does the work a little at a time, **while you
+are away from the keyboard** (scale S4).
+
+1. After each turn, once the conversation is more than half-way to the threshold, a background thread asks the model for one short
+   **digest** (about 200 words: what was asked, done, found, still open) of the turns that no digest covers yet. The request is the
+   conversation exactly as it stands plus one appended note, so the model server reuses what it already read and only the new
+   tail is processed again (measured on Ollama: 43 tokens in 0.19 s). A request that changed an early message would be read
+   again from that message on.
+2. When the digests grow past 70% of the summary's allowance, the oldest are **folded** into one longer "chapter" with one more call
+   (also an appended note, so the server's cache still applies), and the summary stays within its share.
+3. When the conversation passes the **threshold** and the digests reach up to the last exchange, your next message is sent as
+   `[system prompt] [summary] [last exchange] [your new message]`, instead of the whole history. Nothing waits for a model call.
+   The chat records it as an ordinary summary (a `compact` event), so saved chats, `/resume` and the audit log treat it like `/compact`.
+
+- **The threshold counts the conversation only**: your messages, the agent's and the tool results, against the room the
+  conversation really has (the limit minus the system prompt and the tool definitions, which are there whatever you say). At an 8K
+  window that room is about 3,300 tokens, so rolling starts at about 2,000 tokens of conversation.
+- **You are never made to wait for a digest.** A new message stops the one being written (the connection to the model is closed, so
+  the server stops generating) and a half-written digest is thrown away; the job starts again after your turn. Digests, turns,
+  `/compact` and the progress journal share one lock, so the model is never asked two things at once.
+- **If the digests aren't ready** (a short pause between turns, a failed call) nothing changes: old results are cleared first and a
+  summary is written when the window is full, as above.
+- **Untrusted content stays untrusted.** A rolled-over summary is wrapped in `<untrusted>` tags under the same rule as `/compact`.
+- **Settings.** `"rolling_summary": false` turns it off. `"rolling_threshold"` (default `0.6`) is the share of the room at which it
+  starts over from the summary; `"rolling_share"` (default `0.12`) is the share of the window the summary may use (about 30,000
+  tokens at 250K). No single digest or chapter is longer than 80% of the reply reserve.
+- **Visible as** one dim line per digest, chapter and rollover (`rolling summary: digest written ...`) in the terminal and on the page. They
+  appear when your next turn starts, never while you are typing.
+- **Limits.** The model server can't be interrupted while it is still reading a very long prompt, so a message sent at that moment
+  waits for the first token of the digest. Providers that can't stream can't be stopped half-way. A digest is the model's own
+  account, like any summary: check it if a detail matters.

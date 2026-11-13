@@ -188,6 +188,11 @@ def announce(session: Session) -> None:
 def handle_line(session: Session, watcher, commands, line: str) -> bool:
     """One line from the user: a request for the agent or a slash command. False for /bye. Shared by the terminal
     and the web server (Lesson 53), so a command behaves the same in both."""
+    with session.exclusive():           # one model call at a time; a background digest stops first (scale S4)
+        return run_line(session, watcher, commands, line)
+
+
+def run_line(session: Session, watcher, commands, line: str) -> bool:
     ui = session.ui
     if line.lstrip().startswith("!"):                   # !command: run it yourself, no model turn (upgrade U14)
         command = line.lstrip()[1:].strip()

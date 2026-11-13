@@ -10,10 +10,11 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 from harness import config
@@ -43,6 +44,7 @@ from harness.automemory import AutoMemory, Note, index_text, make_memory_tools
 from harness.chats import Chat, ChatInfo, ChatStore, Replay, replay, title_from
 from harness.config import Settings, write_local_setting
 from harness.context.prompt import PROMPT_SHARE, Assembly, Section, assemble, environment_text
+from harness.context.rolling import Rolling
 from harness.context.tokens import ContextBudget, estimate_tokens
 from harness.context.windows import resolve_window, scale
 from harness.filehistory import FileHistory, clean_name, listing, outcome_text, plan_text
@@ -133,6 +135,7 @@ class Session:
             settings.output_style = "default"
         self.style = self.styles[settings.output_style]
         self.reported_tokens = 0         # what the model server last said it read
+        self.gpu_lock = threading.RLock()    # one model call at a time: turns, the journal, /compact and the background digests (scale S4)
         self.project = ChatStore(config.USER_DIR, ws.root)          # where this project's saved things live (Lessons 40, 42)
         self.store = self.project if settings.save_chats else None  # saved chats (Lesson 40)
         self.chat: Chat | None = None    # the saved chat this conversation is written to; made on the first message
@@ -234,6 +237,9 @@ class Session:
                            keep_recent=settings.microcompact_keep, auto_compact=settings.auto_compact,
                            call_notes=self.folder_notes, finish_check=self.open_todos if settings.todo else None, carry=self.todo_carry,
                            notices=lambda: self.task_notes() + self.file_notes(), on_request=self.seed_todos if settings.todo else None)
+        if settings.rolling_summary:
+            self.agent.rolling = Rolling(self.agent, self.gpu_lock, settings.rolling_threshold, settings.rolling_share,
+                                         on_reply=lambda reply: (self.account("model_reply", reply), self.record("model_reply", reply)))
         self._status_error_shown = False
         self.apply_tool_search()
         self.audit("session", workspace=str(ws.root), provider=settings.provider, model=self.provider.model,
@@ -329,6 +335,8 @@ class Session:
             self.audit("compact", removed=data.removed, tokens_before=data.before, tokens_after=data.after, fenced=data.fenced)
         elif kind == "compact_failed":
             self.audit("compact_failed", why=data)
+        elif kind == "rolling":
+            self.audit("rolling", what=data.what, tokens=data.tokens, summary_tokens=data.summary)
 
     # --- saved chats (Lesson 40) -----------------------------------------------------------------
     def save_event(self, kind: str, data) -> None:
@@ -942,10 +950,22 @@ class Session:
         if call.name == "run_shell" and self.history is not None:
             self.history.note_command(str(call.arguments.get("command", "")))   # may have changed files; can't be undone
 
+    @contextmanager
+    def exclusive(self):
+        """Use the model: stop a background digest, then wait for the lock (scale S4). Re-entrant, so a turn can call what it needs."""
+        if self.agent.rolling:
+            self.agent.rolling.cancel()
+        with self.gpu_lock:
+            yield
+
     def checkpoint(self, reason: str, focus: str = "") -> bool:
         """Ask the model for the updated journal and write it (Lesson 42b). Returns whether it was written."""
         if self.settings.journal == "off":
             return False
+        with self.gpu_lock:               # (the callers that start a request have cancelled the digest already)
+            return self.write_checkpoint(reason, focus)
+
+    def write_checkpoint(self, reason: str, focus: str) -> bool:
         self.ui.info(f"updating the progress journal ({reason}) ...")
         focus = " ".join(x for x in (focus, self.undo_focus) if x)
         result = update_journal(self.provider, self.journal, self.agent.messages, self.permissions.taint, self.who(),
@@ -963,6 +983,8 @@ class Session:
 
     def after_turn(self, ask=None) -> None:
         """A turn ended. If it changed something: update the journal, or (once) offer to start one. `ask(question, options)` -> key."""
+        if self.agent.rolling:
+            self.agent.rolling.start()          # the digest waits for the lock, which this thread holds until the turn is over (scale S4)
         changed, self.turn_changed = self.turn_changed, False
         mode = self.settings.journal
         if changed:
@@ -985,6 +1007,8 @@ class Session:
 
     def close(self) -> None:
         """The chat is over: update the journal if there is one and things changed, and record the totals."""
+        if self.agent.rolling:
+            self.agent.rolling.cancel()          # a digest must not go on for a session that is over
         if self.unjournaled and self.journal_active():
             self.checkpoint("chat ended")
         cost = self.costs.cost()

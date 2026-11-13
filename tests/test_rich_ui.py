@@ -70,3 +70,60 @@ def test_math_is_rendered_while_streaming():
     r("model_reply", Reply(Message("assistant", "x"), "end", Usage()))
     text = console.export_text()
     assert "∑ᵢ₌₁ⁿ i = (n(n + 1))/2" in text and "$5 is a price" in text and r"\frac" not in text
+
+
+def test_long_stream_taller_than_terminal_is_printed_once():
+    console = Console(file=io.StringIO(), record=True, force_terminal=True, height=10, width=60,
+                      color_system=None, legacy_windows=False)
+    r = RichUI(console, spinner=False)
+    lines = [f"row-{i:03d} text" for i in range(100)]
+    text = "\n\n".join(lines)                       # 100 paragraphs, far taller than 10 rows
+    refreshes = 0
+    for i in range(0, len(text), 7):
+        r("text_delta", text[i:i + 7])
+        r.last_render = 0.0
+        r.live.refresh()                            # a real terminal refreshes while streaming
+        refreshes += 1
+    # a frame taller than the screen cannot be erased: it lands in the scrollback again and again
+    assert len(console.export_text().splitlines()) <= refreshes * console.height   # (this also drops the frames)
+    r("model_reply", Reply(Message("assistant", "x"), "end", Usage()))
+    out = console.export_text()
+    assert all(line in out for line in lines)                    # the final text is complete
+    assert all(out.count(line) == 1 for line in lines[:90])      # printed once (the last frame adds 8 tail rows)
+    r.answer(text)
+    assert console.export_text().count("row-042 text") == 0      # answer() still suppressed
+
+
+def test_a_quiet_stream_shows_how_long_the_tool_call_is_being_written():
+    now = [100.0]
+    console = Console(file=io.StringIO(), record=True, force_terminal=True, width=100, color_system=None, legacy_windows=False)
+    r = RichUI(console, spinner=False, clock=lambda: now[0])
+    r("text_delta", "First, let me create the HTML file...")
+    now[0] += 2
+    r.live.refresh()
+    assert "writing" not in console.export_text(clear=False)          # a short pause is just a pause
+    now[0] += 78                                                       # 80 s of silence
+    r.live.refresh()
+    assert "writing… 1m 20s (a tool call's arguments aren't shown until it's complete)" in console.export_text(clear=False)
+    now[0] += 1
+    r.live.refresh()
+    assert "writing… 1m 21s" in console.export_text(clear=False)       # the time moves with no new text
+    r("tool_call", ToolCall("1", "write_file", {"path": "a.html"}))
+    out = console.export_text()
+    assert r.live is None and "write_file" in out
+    assert out.split("●")[0].rstrip().endswith("create the HTML file...")      # what stays on screen is the text, not the status (a recording keeps the erased frames above it)
+
+
+def test_plain_ui_says_once_that_it_is_still_writing(monkeypatch, capsys):
+    import time
+
+    from harness.tui import plain
+    monkeypatch.setattr(plain, "QUIET_AFTER", 0.05)
+    ui = plain.PlainUI()
+    ui("text_delta", "First, ")
+    time.sleep(0.4)
+    ui("tool_call", ToolCall("1", "write_file", {"path": "a.html"}))
+    time.sleep(0.2)
+    out = capsys.readouterr().out
+    assert out.count("still writing") == 1 and out.index("still writing") < out.index("write_file")
+    assert ui.timer is None

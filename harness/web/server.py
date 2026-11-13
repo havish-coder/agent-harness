@@ -44,6 +44,7 @@ from harness.chats import ChatLocked, ChatStore
 from harness.cli import announce, handle_line
 from harness.commands import load_commands, resume_text
 from harness.config import ConfigError, describe, load_dotenv, load_settings
+from harness.context.rolling import describe as describe_roll
 from harness.providers.base import ProviderError
 from harness.providers.factory import OPENAI_COMPATIBLE, PROVIDERS
 from harness.security.permissions import CHANGES
@@ -116,6 +117,7 @@ NOTES = {                    # events the page shows as one line
     "compacting": lambda n: f"the window is nearly full: summarising {n} older messages",
     "compact": lambda c: f"summarised {c.removed} messages (~{c.before:,} -> ~{c.after:,} tokens)",
     "compact_failed": lambda why: f"couldn't summarise: {why}",
+    "rolling": describe_roll,
     "microcompact": lambda m: f"cleared {len(m.cleared)} old tool results (~{m.saved:,} tokens)",
     "nudge": lambda _: "the todo list still has open items: asking the agent to carry on",
     "notice": lambda text: text,
@@ -387,7 +389,8 @@ class WebApp:
 
     @property
     def busy(self) -> bool:
-        return self.ui.turn is not None and self.ui.turn.is_alive() and not self.ending
+        turn = self.ui.turn      # a thread made but not yet started (start_run's gap) has no ident and is_alive() is False: still busy
+        return turn is not None and (turn.is_alive() or turn.ident is None) and not self.ending
 
     def start_run(self, text: str, action=None) -> None:
         """Start the worker thread. The caller holds self.lock and has checked nobody is running."""
@@ -455,7 +458,8 @@ class WebApp:
         before = self.shape()
         try:
             if action is not None:
-                action()
+                with self.session.exclusive():       # a command or a project switch uses the model too (scale S4)
+                    action()
             else:
                 self.session.announce_tasks()          # background tasks that ended since the last request (Lesson 48)
                 if not handle_line(self.session, self.keys, self.commands, text):

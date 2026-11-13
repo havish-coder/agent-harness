@@ -50,6 +50,14 @@ is below 1.0, minor releases may contain breaking changes.
   audit log's hash chain stays whole with several writers. ADR 0063.
 - MCP servers start at their first tool call: their tool lists are cached in `~/.harness/cache/mcp/`, and `/mcp` shows a server
   not started yet.
+- Rolling summary: while you are idle, the harness writes short digests of a long conversation in the background (each request is
+  the conversation plus one appended note, so the model server's cache is reused). Once the conversation passes `rolling_threshold`
+  of the room it has, your next message starts from the system prompt, the summary and the last exchange, with no wait. A new message
+  stops a running digest. Settings `rolling_summary` (default `true`), `rolling_threshold` (`0.6`) and `rolling_share` (`0.12`); a
+  `rolling` event; ADR 0065.
+- While the model writes something that isn't shown as it comes (a tool call's arguments arrive only when complete), the terminal says so:
+  `writing… 1m 20s` after 3 seconds without text (one line after 10 seconds in the plain terminal). Before, a long `write_file` looked like
+  a hang.
 
 ### Changed
 - `web_fetch` is always shown to the model, also in small windows where other tools wait for `tool_search`.
@@ -64,6 +72,8 @@ is below 1.0, minor releases may contain breaking changes.
   home folder or a drive root you get a warning and the code graph doesn't index.
 - The web page uses a free port when 8765 is taken.
 - `.harness/graph/` and `.harness/tool-results/` carry their own `.gitignore`, so they don't show up in `git status`.
+- Model calls (turns, `/compact`, the progress journal, digests) take turns through one lock shared by the terminal and the
+  web page.
 
 ### Fixed
 - A `plugin.json` or `~/.harness/plugins.json` that is valid JSON of the wrong shape (`[]`, a list for `options` or `choices`, an entry
@@ -98,7 +108,10 @@ is below 1.0, minor releases may contain breaking changes.
 - The rich terminal re-renders a streaming answer at most every 100 ms instead of on every token, which made long answers slower
   and slower.
 - Two terminals refreshing the code graph at once: the second skips its refresh instead of failing with "database is locked".
-- A web-server test that depended on timing (a queued `!` command) no longer fails under load.
+- A streamed answer taller than the terminal no longer repeats in the scrollback: while it streams, only the last screenful is
+  shown, and the whole answer is printed once when it ends.
+- The web page briefly counted a new run as not busy (between creating its thread and starting it), so a message queued in that moment
+  could be handled out of order.
 
 ## [0.9.0] - 2026-10-13
 
