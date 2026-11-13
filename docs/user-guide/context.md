@@ -39,7 +39,7 @@ use the whole window (minus a quarter kept for the reply), the agent stops and s
 ```
 
 What fills a window fastest: whole-file reads and long command output (the results of `run_shell` are
-capped at about 7,000 characters, a read at 300 lines). To keep room, ask for the part of a file you
+capped at about 7,000 characters, a read at 300 lines; both limits grow with the window: 2x at 16K, 4x from 32K. To keep room, ask for the part of a file you
 need, use `grep` before `read_file`, and start a new chat (`/reset`) for a new task.
 
 A bigger window costs memory and speed: see [a bigger window](#a-bigger-window) below.

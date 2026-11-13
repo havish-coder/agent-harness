@@ -23,10 +23,10 @@ import httpx
 
 from harness import __version__
 from harness.security.netguard import Blocked, Resolver, Target, split_url, vet
-from harness.tools.base import Tool, tool
+from harness.tools.base import Tool, scaled, tool
 
 MAX_BYTES = 2_000_000          # bytes read from the network, however long the page claims to be
-DEFAULT_CHARS = 8_000          # characters returned to the model by default
+DEFAULT_CHARS = 8_000          # characters returned to the model by default (times the window's scale, S1)
 MAX_CHARS = 30_000
 MAX_REDIRECTS = 5
 TIMEOUT = 15.0
@@ -34,8 +34,11 @@ TEXT_TYPES = ("text/", "application/json", "application/xml", "application/xhtml
               "application/atom+xml", "application/javascript", "application/x-yaml", "application/yaml")
 USER_AGENT = f"agent-harness/{__version__} (+https://github.com/havish-coder/agent-harness)"
 SKIP_TAGS = {"script", "style", "noscript", "template", "svg"}
+# Page chrome is skipped so the character budget goes to the content (scale S1); `header` except inside an article, where it holds the
+# title. Not `form`: some sites wrap the whole page in one.
+CHROME_TAGS = {"nav", "footer", "aside", "header"}
 PARAGRAPH_TAGS = {"p", "h1", "h2", "h3", "h4", "h5", "h6", "pre", "table", "ul", "ol", "blockquote", "section",
-                  "article", "main", "header", "footer", "nav", "form"}
+                  "article", "main", "header", "footer", "nav", "aside", "form"}
 LINE_TAGS = {"div", "br", "li", "tr", "hr", "dt", "dd"}
 
 
@@ -44,10 +47,11 @@ class TextExtractor(HTMLParser):
     item, links kept as `text (url)`. Line breaks are written only when text follows, so tags with
     nothing inside them leave no gaps."""
 
-    def __init__(self, base: str):
+    def __init__(self, base: str, chrome: bool = True):
         super().__init__(convert_charrefs=True)
+        self.chrome, self.hidden = chrome, []          # `hidden`: for each open chrome tag, whether it was skipped
         self.base, self.out, self.skip, self.href, self.pending = base, [], 0, None, 0
-        self.title, self.in_title, self.in_head = "", False, False
+        self.title, self.in_title, self.in_head, self.in_article = "", False, False, 0
 
     def break_before_next_text(self, lines: int) -> None:
         self.pending = max(self.pending, lines)
@@ -63,8 +67,13 @@ class TextExtractor(HTMLParser):
             self.in_title = True
         elif tag == "head":
             self.in_head = True
+        elif tag in ("article", "main"):
+            self.in_article += 1
         elif tag in SKIP_TAGS:
             self.skip += 1
+        elif tag in CHROME_TAGS and self.chrome:
+            self.hidden.append(not (tag == "header" and self.in_article))
+            self.skip += self.hidden[-1]
         if tag in PARAGRAPH_TAGS:
             self.break_before_next_text(2)
         elif tag in LINE_TAGS:
@@ -79,8 +88,12 @@ class TextExtractor(HTMLParser):
             self.in_title = False
         elif tag == "head":
             self.in_head = False
+        elif tag in ("article", "main"):
+            self.in_article = max(0, self.in_article - 1)
         elif tag in SKIP_TAGS and self.skip:
             self.skip -= 1
+        elif tag in CHROME_TAGS and self.hidden:
+            self.skip -= self.hidden.pop()
         if tag in PARAGRAPH_TAGS:
             self.break_before_next_text(2)
         elif tag in LINE_TAGS:
@@ -108,10 +121,18 @@ class TextExtractor(HTMLParser):
 
 def html_to_text(html: str, base: str) -> tuple[str, str]:
     """(title, text) of an HTML page."""
-    parser = TextExtractor(base)
-    parser.feed(html)
-    parser.close()
-    return " ".join(parser.title.split()), parser.text()
+    def run(chrome: bool) -> tuple[str, str]:
+        parser = TextExtractor(base, chrome)
+        parser.feed(html)
+        parser.close()
+        return " ".join(parser.title.split()), parser.text()
+
+    title, text = run(True)
+    if len(text) < 200:                    # a page whose content sits inside nav/aside/header: better all of it than nothing
+        full = run(False)
+        if len(full[1]) > 2 * len(text):
+            return full
+    return title, text
 
 
 def connect_args(target: Target) -> tuple[str, dict]:
@@ -172,8 +193,8 @@ def fetch(url: str, allow_local=(), resolver: Resolver = socket.getaddrinfo, tra
 
 def make_web_tools(allow_local=(), resolver: Resolver = socket.getaddrinfo, transport=None) -> list[Tool]:
 
-    @tool(deferrable=True, read_only=False, concurrency_safe=True, max_result_chars=MAX_CHARS + 1_000, content_kind="web", clearable=True)
-    def web_fetch(url: str, max_chars: int = DEFAULT_CHARS) -> str:
+    @tool(read_only=False, concurrency_safe=True, max_result_chars=MAX_CHARS + 1_000, content_kind="web", clearable=True)
+    def web_fetch(url: str, max_chars: int | None = None) -> str:
         # The wording is measured (Lesson 32): a description that listed what the tool can't reach made
         # qwen3:4b-instruct answer "I cannot fetch web pages" instead of calling it. The limits are
         # enforced in code and explained in the error message when one is hit.
@@ -182,9 +203,9 @@ def make_web_tools(allow_local=(), resolver: Resolver = socket.getaddrinfo, tran
 
         Args:
             url: The full address, e.g. https://docs.python.org/3/library/pathlib.html
-            max_chars: How many characters of the page to return (default 8000).
+            max_chars: How many characters of the page to return (default 8000 in a small window, more in a big one).
         """
-        max_chars = max(500, min(max_chars, MAX_CHARS))
+        max_chars = max(500, min(max_chars or scaled(DEFAULT_CHARS), MAX_CHARS))
         try:
             response, body, final = fetch(url, allow_local, resolver, transport)
         except Blocked as e:

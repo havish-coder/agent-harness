@@ -50,8 +50,9 @@ CATALOG = [
 # --- the search --------------------------------------------------------------------------------------------------------------
 
 def test_words_are_lower_case_stemmed_and_split_on_underscores():
-    assert words("Create_Event: creating events") == ["create", "event", "creat", "event"]
+    assert words("Create_Event: creating events") == ["creat", "event", "creat", "event"]   # create and creating now match
     assert stem("fetching") == "fetch" and stem("tickets") == "ticket" and stem("is") == "is" and stem("bus") == "bus"
+    assert stem("estimate") == stem("estimated") == stem("estimates") and stem("file") == stem("files")
 
 
 def test_a_name_match_beats_a_description_match():
@@ -195,15 +196,22 @@ def names(s):
 def test_the_rarely_used_tools_are_the_deferrable_ones(tmp_path, monkeypatch):
     s = make_session(tmp_path, monkeypatch, tool_search="off")
     deferrable = {t.name for t in s.agent.tools if t.deferrable}
-    assert {"remember", "recall", "forget", "web_fetch", "task_output", "task_stop"} <= deferrable
-    assert not deferrable & {"read_file", "edit_file", "run_shell", "grep", "delegate", "ask_user", "todo_write"}
+    assert {"remember", "recall", "forget", "task_output", "task_stop"} <= deferrable
+    assert not deferrable & {"read_file", "edit_file", "run_shell", "grep", "delegate", "ask_user", "todo_write", "web_fetch"}
 
 
 def test_auto_holds_tools_back_in_a_small_window(tmp_path, monkeypatch):
     s = make_session(tmp_path, monkeypatch, web_fetch=True)               # 8,192: the definitions are well over 15%
     assert schema_tokens([t for t in s.agent.tools if t.is_enabled()]) > TOOL_SHARE * s.context.window
-    assert {"remember", "web_fetch", "task_output"} <= s.agent.tools.deferred
+    assert {"remember", "task_output"} <= s.agent.tools.deferred
     assert "remember" not in names(s) and "tool_search" in names(s) and "read_file" in names(s)
+
+
+def test_web_fetch_is_always_shown_even_in_a_small_window(tmp_path, monkeypatch):
+    """A model told only its name used curl instead (scale S1)."""
+    for mode in ("auto", "on"):
+        s = make_session(tmp_path / mode, monkeypatch, web_fetch=True, tool_search=mode)
+        assert "web_fetch" in names(s) and "web_fetch" not in s.agent.tools.deferred
 
 
 def test_auto_does_nothing_in_a_big_window(tmp_path, monkeypatch):

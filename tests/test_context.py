@@ -25,6 +25,18 @@ from harness.tools import default_tools
 from harness.tui.plain import PlainApprover, PlainUI
 from harness.workspace import Workspace
 
+
+def test_the_cached_estimate_matches_the_plain_one_and_a_repeat_check_hits_the_cache():
+    msgs = [Message.user(f"line {n}: abc 123, def!\n" * 50) for n in range(5)]
+    assert all(estimate_tokens(m.content) == estimate_tokens.__wrapped__(m.content) for m in msgs)
+    budget = ContextBudget(window=100_000)
+    first = budget.check(msgs).raw
+    hits = estimate_tokens.cache_info().hits
+    assert budget.check(msgs).raw == first and estimate_tokens.cache_info().hits >= hits + len(msgs)
+    msgs[0] = Message.user("edited")                                  # a changed message is counted afresh
+    assert budget.check(msgs).raw != first
+
+
 # --- the estimate --------------------------------------------------------------------------
 
 def test_empty_text_costs_nothing():

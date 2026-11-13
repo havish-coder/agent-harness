@@ -30,6 +30,22 @@ harness [--provider NAME] [--model MODEL] [--base-url URL] [--fallback-model MOD
 | `--max-cost USD` | the `limits.cost` setting | Stop when this chat has cost this much (the [cost limit](../user-guide/audit-and-limits.md), for this run). |
 | `--think` | off | For thinking models (e.g. `qwen3:4b`): ask for reasoning in a separate field and show it dimmed. |
 
+## `harness graph`
+
+```text
+harness graph build [--workspace PATH]
+harness graph query "TEXT" [-n N] [--workspace PATH]
+harness graph serve [--workspace PATH]
+```
+
+The [code graph](../user-guide/code-graph.md) without the agent. `--workspace` defaults to `workspace`, like `harness` itself, and goes after the action.
+
+| Action | Description |
+|---|---|
+| `build` | Create or update the index in `<workspace>/.harness/graph/index.sqlite`, and print the number of files and symbols, how many files were read again, and the time. Incremental: a second run reads only what changed. |
+| `query "TEXT"` | Print what `context_for` would answer: the `-n` (default 8) files most relevant to `TEXT`, each with its line ranges. |
+| `serve` | Answer the five graph questions as an MCP server on stdin and stdout (logs go to stderr), for another agent or an editor. |
+
 Flags override settings files and `HARNESS_*` environment variables; see
 [configuration](configuration.md).
 

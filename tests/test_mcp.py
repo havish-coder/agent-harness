@@ -324,7 +324,7 @@ def test_closing_the_session_stops_its_servers(session):
 
 def test_a_servers_few_tools_are_shown_even_when_ours_are_held_back(session):
     s = session(tool_search="auto")                              # 8 tools, 385 tokens: under 15% of 8,192, though our own tools are over it
-    assert "web_fetch" in s.agent.tools.deferred
+    assert "task_output" in s.agent.tools.deferred
     assert "mcp__demo__echo" not in s.agent.tools.deferred and "mcp__demo__echo" in [t["name"] for t in s.agent.tools.schemas()]
 
 

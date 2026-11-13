@@ -13,7 +13,7 @@ from pathlib import Path
 
 from harness.messages import ToolCall
 from harness.security.redact import redact
-from harness.tools.base import Tool
+from harness.tools.base import Tool, scaled
 
 RESULTS_DIR = ".harness/tool-results"   # under the workspace root, so read_file and grep reach it (upgrade U1)
 NO_SPILL = {"read_file"}                  # tools whose long output is cut, never saved: they page themselves
@@ -98,7 +98,7 @@ class ToolRegistry:
         # read_file pages itself (offset/limit), and spilling its output would only send the model back to it: never spilled.
         # grep shares its content_kind but not its paging, so the name decides.
         spill = self.spill if self.results_dir is not None and tool.name not in NO_SPILL else None
-        return truncate(result, tool.max_result_chars, spill)
+        return truncate(result, scaled(tool.max_result_chars), spill)      # grows with the window (scale S1)
 
     def spill(self, text: str) -> str:
         """Save a whole result in the workspace and return its path (upgrade U1). Secrets are redacted: the file stays on disk."""

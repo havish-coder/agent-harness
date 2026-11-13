@@ -34,6 +34,8 @@ TEXT_CAP = 1_500             # characters of one user or agent message shown to 
 REQUEST_CAP = 1_500          # characters of the user's current request kept verbatim
 FALLBACK_BUDGET = 6_000      # tokens of transcript when the agent has no context budget
 
+CUT_MARKER = "[summary cut off at the output limit]"
+
 CONTINUE_NOTE = "Carry on from here. When you answer, cover the whole request, including what the summary says was found."
 
 SUMMARIZER_SYSTEM = "You write short, accurate summaries of work in progress for a coding agent that will continue it."
@@ -61,6 +63,7 @@ class Compaction:
     after: int
     archived: list[Message] = field(default_factory=list, repr=False)   # the messages that were removed
     fenced: bool = False          # the summary was wrapped as untrusted
+    cut: bool = False             # the model hit its output limit, so the summary was clipped and marked
 
     @property
     def saved(self) -> int:
@@ -126,9 +129,10 @@ def render(head: list[Message], budget: int) -> tuple[str, int]:
     return ("[earlier messages left out to fit]\n" if omitted else "") + "\n".join(items), omitted
 
 
-def summary_budget(limit: int) -> int:
-    """The most tokens the summary may use."""
-    return max(MIN_SUMMARY_TOKENS, int(limit * SUMMARY_SHARE))
+def summary_budget(limit: int, reserve: int = 0) -> int:
+    """The most tokens the summary may use: a share of the limit, but never more than the model can write in one reply (scale S1)."""
+    share = int(limit * SUMMARY_SHARE)
+    return max(MIN_SUMMARY_TOKENS, min(share, int(0.8 * reserve)) if reserve else share)
 
 
 def build_prompt(transcript: str, cap_tokens: int, focus: str | None = None) -> str:
@@ -147,13 +151,19 @@ def clip_to_tokens(text: str, cap: int) -> str:
     return "\n".join(lines) if lines else text[:cap * 3]
 
 
-def summarise(provider: Provider, head: list[Message], limit: int, focus: str | None = None) -> tuple[str, Reply]:
-    """Ask the model for the summary. Returns (text, the Reply); a failed call raises ProviderError."""
-    cap = summary_budget(limit)
+def summarise(provider: Provider, head: list[Message], limit: int, focus: str | None = None, reserve: int = 0) -> tuple[str, Reply]:
+    """Ask the model for the summary. Returns (text, the Reply); a failed call raises ProviderError.
+    A reply cut off at the output limit loses its unfinished last line and ends with CUT_MARKER."""
+    cap = summary_budget(limit, reserve)
     room = limit - cap - estimate_tokens(SUMMARY_PROMPT) - estimate_tokens(SUMMARIZER_SYSTEM) - 50
     transcript, _ = render(head, max(300, room))
     reply = provider.chat([Message.system(SUMMARIZER_SYSTEM), Message.user(build_prompt(transcript, cap, focus))], [])
-    return clip_to_tokens(reply.message.content.strip(), cap), reply
+    text = clip_to_tokens(reply.message.content.strip(), cap)
+    if text and reply.stop_reason == "max_tokens":       # marker added after clipping so it can't be clipped off
+        lines = text.splitlines()
+        lines = lines[:-1] if len(lines) > 1 else [text.rsplit(" ", 1)[0]]    # a lone line keeps its text, minus the last word
+        text = "\n".join([*lines, CUT_MARKER])
+    return text, reply
 
 
 # --- putting the conversation back together --------------------------------------------------------

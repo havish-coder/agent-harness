@@ -14,6 +14,7 @@ common "characters / 4" rule was 6% low on average and 63% low on digit-heavy ou
 """
 import json
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 from harness.messages import Message
 
@@ -22,6 +23,7 @@ MESSAGE_OVERHEAD = 4                                   # role markers and separa
 CALL_OVERHEAD = 8                                      # a tool call's id and wrapper, beyond its name and arguments
 
 
+@lru_cache(maxsize=4096)       # keyed on the text, so an edited or stubbed message just misses (scale S1)
 def estimate_tokens(text: str) -> int:
     """Tokens in `text`, estimated from the kinds of characters in it."""
     if not text:

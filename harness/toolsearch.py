@@ -5,7 +5,7 @@ A server that adds forty tools (Lesson 51) would take the rest. But a model does
 
 The fix is two-sided:
   * a tool that can wait is marked `deferrable`. While tool search is active (always, or when the definitions take more than 15% of the window), the model is not shown such a tool's definition. The prompt gives
-    it only the names ("More tools, found with tool_search: web_fetch, remember, recall ...");
+    it only the names ("More tools, found with tool_search: remember, recall ...");
   * the model calls `tool_search(query)`. The harness matches the query against the names and descriptions of the tools being held back, returns the best few with a line each and their signatures, and **loads**
     them: from the next request on, their definitions are included. Calling a held-back tool that hasn't been loaded is an error that says to search first.
 
@@ -30,8 +30,9 @@ WORD = re.compile(r"[a-z0-9]+")
 def stem(word: str) -> str:
     for suffix in ("ing", "ed", "es", "s"):
         if len(word) > len(suffix) + 3 and word.endswith(suffix):
-            return word[:-len(suffix)]
-    return word
+            word = word[:-len(suffix)]
+            break
+    return word[:-1] if word.endswith("e") and len(word) > 3 else word   # estimate, estimated, estimates share a stem
 
 
 def words(text: str) -> list[str]:

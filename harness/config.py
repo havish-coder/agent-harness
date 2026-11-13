@@ -50,6 +50,7 @@ class Settings:
     max_steps: int = 20
     stream: bool = True
     think: bool = False
+    keep_alive: str = "30m"             # how long Ollama keeps the model loaded when idle; its own default is 5m (scale S1)
     shell: str | None = None            # bash, pwsh or powershell (see run_shell)
     max_retries: int = 4
     prices: dict = field(default_factory=dict)   # model prefix → {"input", "output", ...} $/M tokens
@@ -82,6 +83,7 @@ class Settings:
     skills: bool = True                          # skills: instructions the agent loads when a task matches (Lesson 49)
     background_tasks: bool = True                # let commands run in the background (`run_shell` with background=true, task_output, task_stop) (Lesson 48)
     subagents: bool = True                       # give the agent `delegate`, to hand jobs to sub-agents with conversations of their own (Lesson 47)
+    graph: bool = True                           # give the agent the code-graph tools (context_for, find_symbol, ...) and the prompt sentence about them (scale S3)
     todo: bool = True                            # give the agent a todo list tool (Lesson 44)
     file_history: bool = True                    # keep a copy of each file before the agent changes it, for /undo and /rewind (Lesson 43)
     chat_retention_days: int = 30                # delete saved chats of a project not used for this many days (0: keep them)
@@ -109,11 +111,11 @@ def layer_files(workspace: Path) -> list[tuple[str, Path]]:
 TYPES: dict[str, tuple] = {
     "provider": (str,), "model": (str, type(None)), "base_url": (str, type(None)),
     "fallback_model": (str, type(None)), "temperature": (int, float, type(None)),
-    "context_window": (int, str), "max_output_tokens": (int,), "max_steps": (int,), "stream": (bool,), "think": (bool,),
+    "context_window": (int, str), "max_output_tokens": (int,), "max_steps": (int,), "stream": (bool,), "think": (bool,), "keep_alive": (str,),
     "shell": (str, type(None)), "max_retries": (int,), "prices": (dict,),
     "output_style": (str,), "status_line": (str, type(None)), "additional_directories": (list,),
     "permission_mode": (str,), "permissions": (dict,), "shell_env_keep": (list,), "fence_untrusted": (bool,), "web_fetch": (bool,), "hooks": (dict,), "audit_log": (bool,), "sandbox": (str,), "sandbox_network": (bool,), "redact_secrets": (bool,),
-    "limits": (dict,), "web_allow_local": (list,), "microcompact": (bool,), "microcompact_keep": (int,), "auto_compact": (bool,), "save_chats": (bool,), "memory": (bool,), "auto_memory": (str,), "journal": (str,), "file_history": (bool,), "todo": (bool,), "subagents": (bool,), "background_tasks": (bool,), "skills": (bool,), "tool_search": (str,), "chat_retention_days": (int,),
+    "limits": (dict,), "web_allow_local": (list,), "microcompact": (bool,), "microcompact_keep": (int,), "auto_compact": (bool,), "save_chats": (bool,), "memory": (bool,), "auto_memory": (str,), "journal": (str,), "file_history": (bool,), "todo": (bool,), "graph": (bool,), "subagents": (bool,), "background_tasks": (bool,), "skills": (bool,), "tool_search": (str,), "chat_retention_days": (int,),
     "mcp_servers": (dict,),
 }
 # Settings a project file may not set, and why: a cloned repository could otherwise run its own

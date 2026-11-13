@@ -271,7 +271,7 @@ function show(e, live = true) {
       if (stream) { stream.box.classList.remove("streaming"); lastStreamed = stream; }
       stream = null;
       thinking = null;
-      logLine("dim", `reply: ${e.input_tokens.toLocaleString()} in · ${e.output_tokens.toLocaleString()} out`, live);
+      logLine("dim", `reply: ${e.input_tokens.toLocaleString()} in · ${e.output_tokens.toLocaleString()} out${e.speed || ""}`, live);
       break;
     case "answer": {
       const target = lastStreamed && lastStreamed.text.trim() === e.text.trim() ? lastStreamed : agentBubble();

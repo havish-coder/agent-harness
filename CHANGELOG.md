@@ -24,6 +24,27 @@ is below 1.0, minor releases may contain breaking changes.
   The model reads the reason.
 - On the web page you can keep typing while the agent works: messages wait in a queue (up to five, each removable) and run in order;
   Stop keeps the queue without starting it.
+- `keep_alive` setting (default `30m`) keeps the Ollama model loaded between turns, so the next request doesn't wait for a reload.
+- Output speed in tokens per second after each reply, in the terminal and on the web page (Ollama).
+- Tool size limits grow with the context window: tool results, `read_file`'s default lines, shell output, `web_fetch`'s default
+  characters and the workspace listing are up to 4x larger at 32K and above. An 8K window is unchanged.
+- A code graph: the agent gets `context_for`, `find_symbol`, `read_symbol`, `related` and `repo_map`, which answer
+  "where is it" from a SQLite index in `.harness/graph/` (Python by `ast`, other languages by regex), so it reads a few line
+  ranges instead of whole files. The index is updated incrementally (only changed files are read; this repository: 375 files in
+  1.3 s cold, 0.1 s warm) and honours `.gitignore` and `.git/info/exclude`. `context_for` ranks files by rare words in names,
+  paths and docstrings, ignoring filler words. The `graph` setting (default on) turns the tools and a prompt sentence on or off.
+- `harness graph build|query "TEXT"|serve`: build the index, ask it from the command line, or offer the same five tools
+  to another agent as an MCP server.
+
+### Changed
+- `web_fetch` is always shown to the model, also in small windows where other tools wait for `tool_search`. A small model
+  no longer falls back to `curl` in the shell.
+- `web_fetch` leaves out menus, banners, footers and sidebars (`nav`, page-level `header`, `footer`, `aside`), so the character
+  budget goes to the page's content. A page that has almost nothing outside them is returned whole.
+- `grep`, `glob` and the file listing in the system prompt skip what your `.gitignore` files list (read without git).
+- The system prompt asks for LaTeX only in mathematical formulas; the plain terminal now shows math as Unicode too.
+- `grep`, `glob` and the file listing also honour `.git/info/exclude`; `tool_search` matches word forms better
+  ("estimated" finds `estimate`).
 
 ### Fixed
 - A `plugin.json` or `~/.harness/plugins.json` that is valid JSON of the wrong shape (`[]`, a list for `options` or `choices`, an entry
@@ -51,6 +72,12 @@ is below 1.0, minor releases may contain breaking changes.
 - `web_fetch`'s user agent now names the real version.
 - A sub-agent's reads are its own: the main agent can no longer edit a file only a sub-agent read without reading it first, and
   isn't told about changes to files it never saw.
+- Compaction asks for a summary no longer than the model can write in one reply (80% of the output limit). A summary cut off at that
+  limit is marked as cut instead of being accepted silently. Before, a large window asked for a summary of tens of thousands of tokens.
+- Token estimates are cached, so a long conversation is no longer re-counted character by character on every step (about 105 ms
+  down to under 1 ms for a repeat check of 1.5M characters).
+- The rich terminal re-renders a streaming answer at most every 100 ms instead of on every token, which made long answers slower
+  and slower.
 
 ## [0.9.0] - 2026-10-13
 

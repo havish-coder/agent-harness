@@ -20,6 +20,11 @@ WINDOWS = [                           # (model name prefix, tokens), most specif
 ]
 
 
+def scale(window: int) -> float:
+    """How much bigger than the 8K baseline the tools' size limits may be: 1 at 8K, 4 at 32K and above (scale S1)."""
+    return min(max(window / 8192, 1), 4)
+
+
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 

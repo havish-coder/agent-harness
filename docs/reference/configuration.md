@@ -25,11 +25,13 @@ variable `HARNESS_<NAME>` (upper case) and most as a flag. How the layers combin
 | `skills` | boolean | `true` | | Read skills: their list in the prompt, `use_skill`, and the commands ([skills](../user-guide/skills.md)). A project may set it. |
 | `tool_search` | string | `"auto"` | | Hold back the definitions of rarely used tools until the model finds them with `tool_search`: `auto` (when the definitions take more than 15% of the window; an MCP server's tools when they alone take more than 15%), `on`, `off` ([tool search](../user-guide/tool-search.md)). A project may set it. |
 | `todo` | boolean | `true` | | Give the agent the `todo_write` tool, the prompt sentence that says when to use it, and the nudge when it tries to finish with items open ([todo](../user-guide/todo.md)). A project may set it. |
+| `graph` | boolean | `true` | | Give the agent the code-graph tools (`context_for`, `find_symbol`, `read_symbol`, `related`, `repo_map`) and the prompt sentence that says to use them before reading whole files ([code graph](../user-guide/code-graph.md)). The index is kept in `.harness/graph/`. A project may set it. |
 | `file_history` | boolean | `true` | | Keep a copy of each file before `edit_file` or `write_file` changes it, for `/undo` and `/rewind` ([undo](../user-guide/undo.md)). Not accepted from project settings. |
 | `max_output_tokens` | integer | `4096` | | Longest reply the model may write, in tokens. Stops a model that keeps repeating itself; a reply cut off here ends with a note. |
 | `max_steps` | integer | `20` | `--max-steps` | Maximum model calls per request. |
 | `stream` | boolean | `true` | `--no-stream` | Show answers as they are generated. |
 | `think` | boolean | `false` | `--think` | Ask thinking models for separate reasoning. |
+| `keep_alive` | string | `"30m"` | | How long Ollama keeps the model loaded while idle (`"30m"`, `"2h"`, `"-1"` = forever). Ollama's own default, 5 minutes, makes a long pause cost a slow reload. Ollama only. |
 | `shell` | string or null | `null` (auto) | | `bash`, `pwsh` or `powershell` for `run_shell`. |
 | `max_retries` | integer | `4` | | Retries for temporary model-server failures. |
 | `output_style` | string | `"default"` | | The [output style](../user-guide/styles-and-status.md) to start with. |

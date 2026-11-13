@@ -11,7 +11,7 @@ agent = Agent(provider, tools, system_prompt, on_event=on_event)
 |---|---|---|
 | `text_delta` | `str` | a piece of the model's answer arrived (streaming providers only) |
 | `thinking_delta` | `str` | a piece of a thinking model's reasoning arrived (with `--think`) |
-| `model_reply` | `Reply` | the model's message is complete (with or without tool calls); `Reply.usage` has the token counts, including `cache_read_tokens` and `cache_write_tokens`, and `Reply.model` the model that answered |
+| `model_reply` | `Reply` | the model's message is complete (with or without tool calls); `Reply.usage` has the token counts, including `cache_read_tokens`, `cache_write_tokens` and `output_seconds` (generation time; 0 unless the provider reports it, as Ollama does), and `Reply.model` the model that answered |
 | `model_call` | `int` | right before each model call; the number of messages being sent |
 | `tool_call` | `ToolCall` | the model asked for this call (emitted before it is checked or run) |
 | `permission` | `(ToolCall, Decision)` | the permission decision for a call: `Decision.action` is `allow`, `ask` or `deny`, `Decision.reason` says why ([permissions](../user-guide/permissions.md)) |
@@ -22,7 +22,7 @@ agent = Agent(provider, tools, system_prompt, on_event=on_event)
 | `context` | `ContextStatus` | before each model call: the estimated size of the conversation, the limit, and `level` (`ok`, `warn`, `critical`, `full`) |
 | `microcompact` | `MicroResult` | the window was filling and old tool results were replaced by notes; `.cleared` lists them and `.saved` is the estimated tokens given back ([context](../user-guide/context.md#when-the-window-fills-clearing-old-results)) |
 | `compacting` | `int` | the harness is about to ask the model to summarise this many older messages ([context](../user-guide/context.md#summarising-the-conversation-compact)) |
-| `compact` | `Compaction` | the older messages were replaced by a summary; `.removed`, `.before` and `.after` (estimated tokens), `.fenced` (marked untrusted) |
+| `compact` | `Compaction` | the older messages were replaced by a summary; `.removed`, `.before` and `.after` (estimated tokens), `.fenced` (marked untrusted), `.cut` (the model hit its output limit: the summary was clipped at a line and ends with a marker) |
 | `compact_failed` | `str` | the model could not write a summary (an error, or an empty one); the conversation is unchanged |
 | `message` | `Message` | a message was added to the conversation (your request, the model's reply, a tool result), after it was added; a saved chat writes it down ([chats](../user-guide/chats.md)) |
 | `todos` | `list[{content, status}]` | the agent wrote its todo list; the whole list, for an interface that shows it ([todo](../user-guide/todo.md)) |

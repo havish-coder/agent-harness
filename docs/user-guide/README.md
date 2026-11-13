@@ -18,6 +18,7 @@ you haven't installed it yet.
 - [Skills](skills.md): instructions loaded when they are needed, started by name
 - [Plugins](plugins.md): someone's commands, skills, agents and styles in one step, set up with your options
 - [Tool search](tool-search.md): rarely used tools are described only when the agent asks for them
+- [The code graph](code-graph.md): the agent finds the files and line ranges it needs instead of reading whole files; also an MCP server for other agents
 - [MCP servers](mcp.md): tools from other programs; what they may do, and why their results are untrusted
 - [Worktrees](worktrees.md): a separate checkout for each session, so two can change one project at once
 - [Undo and rewind](undo.md): put back what the agent changed, or go back to before a request

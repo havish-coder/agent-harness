@@ -19,14 +19,14 @@ from pathlib import Path
 
 from harness.security.sandbox import Sandbox
 from harness.security.secrets import scrub_env
-from harness.tools.base import Tool, tool
+from harness.tools.base import Tool, scaled, tool
 from harness.workspace import Workspace
 
 DEFAULT_TIMEOUT = 60
 MAX_TIMEOUT = 600
 DEFAULT_LIMIT = 1_800       # seconds a background task may run (Lesson 48)
 TAIL_LINES = 40            # lines task_output shows by default
-OUTPUT_BUDGET = 7_000      # characters of output returned to the model
+OUTPUT_BUDGET = 7_000      # characters of output returned to the model (times the window's scale, S1)
 KEEP_BYTES = OUTPUT_BUDGET * 4   # bytes read back from the start and from the end of a command's output; the middle is never loaded
 DROPPED = "... [{:,} bytes of output not read] ..."
 HEAD_SHARE = 0.3           # keep 30% from the start, 70% from the end (summaries are at the end)
@@ -208,9 +208,9 @@ def make_shell_tools(ws: Workspace, shell: Shell | None = None, env_keep=(), san
         parts = [f"{status} · {seconds:.1f} s · in {ws.display(folder)}"]
         out, err = out.strip("\n"), err.strip("\n")
         if out:
-            parts.append("--- stdout ---\n" + clip(out, OUTPUT_BUDGET if not err else OUTPUT_BUDGET * 2 // 3))
+            parts.append("--- stdout ---\n" + clip(out, scaled(OUTPUT_BUDGET) if not err else scaled(OUTPUT_BUDGET) * 2 // 3))
         if err:
-            parts.append("--- stderr ---\n" + clip(err, OUTPUT_BUDGET if not out else OUTPUT_BUDGET // 3))
+            parts.append("--- stderr ---\n" + clip(err, scaled(OUTPUT_BUDGET) if not out else scaled(OUTPUT_BUDGET) // 3))
         if not out and not err:
             parts.append("(no output)")
         return "\n".join(parts)

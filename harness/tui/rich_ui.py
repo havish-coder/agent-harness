@@ -4,6 +4,8 @@ compact tool lines, and a spinner while the model is thinking.
 Built on `rich` (an optional dependency, ADR 0002). Same interface as PlainUI, so the app
 doesn't care which one it got.
 """
+import time
+
 from rich.console import Console
 from rich.live import Live
 from rich.markdown import Markdown
@@ -18,6 +20,7 @@ from harness.tui.latex import render_math
 from harness.tui.plain import PlainApprover
 
 TOOL_RESULT_LINES = 4       # lines of a tool result shown under the call
+RENDER_EVERY = 0.1          # seconds between re-renders of a streaming answer (scale S1)
 
 
 def short_args(arguments: dict, width: int = 70) -> str:
@@ -41,6 +44,7 @@ class RichUI:
         self.current = ""
         self.last_streamed = ""
         self.thinking = False
+        self.last_render = 0.0
 
     @staticmethod
     def markdown(text: str) -> Markdown:
@@ -88,8 +92,9 @@ class RichUI:
                 self.live = Live(self.markdown(self.current), console=self.console, refresh_per_second=10,
                                  vertical_overflow="visible", transient=False)
                 self.live.start()
-            else:
-                self.live.update(self.markdown(self.current))
+            elif time.monotonic() - self.last_render >= RENDER_EVERY:
+                self.live.update(self.markdown(self.current))    # per-token re-rendering is quadratic; model_reply renders the rest
+                self.last_render = time.monotonic()
         elif kind == "model_reply":
             self.stop_spinner()
             self.end_thinking()

@@ -60,7 +60,7 @@ and a `: ping` comment every 15 s when nothing happens. A client that reconnects
 | `model_call` | | the model is being asked |
 | `text_delta` | `text` | a piece of the answer |
 | `thinking_delta` | `text` | a piece of a thinking model's reasoning |
-| `model_reply` | `input_tokens`, `output_tokens` | a reply is complete |
+| `model_reply` | `input_tokens`, `output_tokens`, `speed` (`" · 42 tok/s"`, or `""` when the provider reports no timing) | a reply is complete |
 | `tool_call` | `id`, `name`, `args` | the model asked for a call |
 | `tool_result` | `id`, `name`, `text` (first 4,000 characters), `chars`, `error` | after every call, run or not |
 | `tool_denied`, `tool_refused` | `id`, `reason` | you said no; the permissions refused it |

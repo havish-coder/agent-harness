@@ -49,21 +49,29 @@ class Usage:
     output_tokens: int = 0
     cache_read_tokens: int = 0     # part of input_tokens served from a prompt cache (Lesson 21)
     cache_write_tokens: int = 0    # part of input_tokens stored into a prompt cache
+    output_seconds: float = 0.0    # time spent generating the output; 0 when the provider doesn't say (scale S1)
 
     def __iadd__(self, other: "Usage") -> "Usage":
         self.input_tokens += other.input_tokens
         self.output_tokens += other.output_tokens
         self.cache_read_tokens += other.cache_read_tokens
         self.cache_write_tokens += other.cache_write_tokens
+        self.output_seconds += other.output_seconds
         return self
 
     def __sub__(self, other: "Usage") -> "Usage":
         return Usage(self.input_tokens - other.input_tokens, self.output_tokens - other.output_tokens,
                      self.cache_read_tokens - other.cache_read_tokens,
-                     self.cache_write_tokens - other.cache_write_tokens)
+                     self.cache_write_tokens - other.cache_write_tokens,
+                     self.output_seconds - other.output_seconds)
 
     def copy(self) -> "Usage":
-        return Usage(self.input_tokens, self.output_tokens, self.cache_read_tokens, self.cache_write_tokens)
+        return Usage(self.input_tokens, self.output_tokens, self.cache_read_tokens, self.cache_write_tokens,
+                     self.output_seconds)
+
+    def speed(self) -> str:
+        """' · 42 tok/s' when the time is known, else ''."""
+        return f" · {self.output_tokens / self.output_seconds:.0f} tok/s" if self.output_seconds > 0 else ""
 
 
 @dataclass

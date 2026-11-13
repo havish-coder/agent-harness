@@ -26,7 +26,7 @@ Every run that searched then called the right tool; the seven misses never searc
 ## Decision
 Option 3 (`harness/toolsearch.py`).
 
-- **`Tool.deferrable`** marks a tool that can wait (the notes tools, the journal tool, `web_fetch`, the task tools). **Whether it waits is the session's decision**: `tool_search: "auto"` (default) holds them back only when the definitions take more than 15% of the window; `"on"` always; `"off"` never.
+- **`Tool.deferrable`** marks a tool that can wait (the notes tools, the journal tool, the task tools; not `web_fetch`: a small model told only its name used `curl` instead). **Whether it waits is the session's decision**: `tool_search: "auto"` (default) holds them back only when the definitions take more than 15% of the window; `"on"` always; `"off"` never.
   The tools the prompt's rules name (`todo_write`, `ask_user`, `delegate`, `use_skill`) and the core file and shell tools are never deferrable: a rule that says "call X" can't refer to a tool that isn't there.
 - **`tool_search(query)`** (read-only, offered only while something is held back) scores the held-back tools by the words of the query against the **words of the name (worth 3) and of the description (worth 1)**, with a rough stem, returns the best five with their signatures, and **loads** them: their definitions are included from the next request.
   No model call and no embeddings: deterministic, free, readable.

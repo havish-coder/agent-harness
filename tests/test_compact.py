@@ -22,6 +22,7 @@ from harness.context.compact import (
     rebuild,
     render,
     split,
+    summarise,
     summary_budget,
 )
 from harness.context.tokens import ContextBudget, estimate_tokens, message_tokens
@@ -140,6 +141,32 @@ def test_a_summary_that_is_too_long_is_cut_at_a_line():
 
 def test_the_summary_budget_is_a_share_of_the_limit_with_a_floor():
     assert summary_budget(6_144) == 921 and summary_budget(500) == 200
+
+
+def test_the_summary_budget_never_exceeds_what_the_model_can_write():
+    assert summary_budget(250_000) == 37_500 and summary_budget(250_000, 4_096) == 3_276 and summary_budget(250_000, 100) == 200
+    provider = ScriptedProvider([text("Done.")])
+    summarise(provider, conversation(3)[1:], 250_000, reserve=4_096)
+    assert "At most 1965 words" in provider.requests[0][0][1].content          # int(3276 * 0.6)
+
+
+def test_a_summary_cut_off_at_the_output_limit_is_clipped_and_marked():
+    cut = Reply(Message("assistant", "Request: x\nDone: read a.py and then re"), "max_tokens", Usage())
+    out, _ = summarise(ScriptedProvider([cut]), conversation(3)[1:], 6_144)
+    assert out == "Request: x\n[summary cut off at the output limit]"
+    agent, _, _ = make_agent([cut], conversation(8))
+    assert agent.compact().cut and "[summary cut off" in agent.messages[1].content
+    agent, _, _ = make_agent([text("Done: all of it.")], conversation(8))
+    assert not agent.compact().cut
+
+
+def test_a_cut_summary_is_never_only_the_marker_and_never_loses_it():
+    one_line = Reply(Message("assistant", "Done: read a.py and b.py and then re"), "max_tokens", Usage())
+    out, _ = summarise(ScriptedProvider([one_line]), conversation(3)[1:], 6_144)
+    assert out == "Done: read a.py and b.py and then\n[summary cut off at the output limit]"
+    long = Reply(Message("assistant", "\n".join(f"line {i} of the summary with some words" for i in range(200))), "max_tokens", Usage())
+    out, _ = summarise(ScriptedProvider([long]), conversation(3)[1:], 6_144)
+    assert out.endswith("[summary cut off at the output limit]") and out.startswith("line 0")
 
 
 # --- putting it back together ---------------------------------------------------------------

@@ -139,7 +139,8 @@ def event_json(kind: str, data) -> dict | None:
     if kind == "model_call":
         return {"type": kind}
     if kind == "model_reply":
-        return {"type": kind, "input_tokens": data.usage.input_tokens, "output_tokens": data.usage.output_tokens}
+        return {"type": kind, "input_tokens": data.usage.input_tokens, "output_tokens": data.usage.output_tokens,
+                "speed": data.usage.speed()}
     if kind == "context":
         return {"type": kind, "tokens": data.estimated, "window": data.window, "level": data.level}
     if kind == "todos":

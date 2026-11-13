@@ -67,3 +67,4 @@ Copy [the template](template.md) to `NNNN-short-title.md` with the next number.
 | [0058](0058-the-context-window-fits-your-gpu-unless-you-say.md) | The context window is sized for your GPU unless you set it, and can change while you work | Accepted |
 | [0059](0059-the-run-graph-places-each-node-once.md) | The run graph places each node once, on rings around its request, and never moves it | Accepted |
 | [0060](0060-plugins-are-text-with-options-installed-for-you.md) | Plugins are text with options, installed for you, and yours win every clash | Accepted |
+| [0061](0061-a-code-graph-in-sqlite-answers-where-things-are.md) | A code graph in SQLite answers "where is it" before the model reads whole files | Accepted |

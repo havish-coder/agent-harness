@@ -304,7 +304,7 @@ class Agent:
             return None
         self.on_event("compacting", len(head))
         try:
-            summary, reply = summarise(self.provider, head, limit, focus)
+            summary, reply = summarise(self.provider, head, limit, focus, self.context.reserve if self.context else 0)
         except ProviderError as e:
             self.compact_failures += 1
             self.compact_error = str(e)
@@ -330,7 +330,7 @@ class Agent:
         self.archive.extend(head)
         self.compactions += 1
         self.calls_since_compact = 0
-        done = Compaction(summary, len(head), before, sum(message_tokens(m) for m in rebuilt), head, untrusted)
+        done = Compaction(summary, len(head), before, sum(message_tokens(m) for m in rebuilt), head, untrusted, reply.stop_reason == "max_tokens")
         self.on_event("compact", done)
         return done
 

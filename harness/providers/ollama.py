@@ -20,8 +20,10 @@ LEAKED_THINKING = re.compile(r"^.*?</think>\s*", re.DOTALL)
 class OllamaProvider:
     def __init__(self, model="qwen3:4b-instruct", url="http://localhost:11434",
                  num_ctx=8192, temperature=None, timeout=300, think: bool | None = None,
-                 num_predict: int | None = None, transport: httpx.BaseTransport | None = None):
+                 num_predict: int | None = None, keep_alive: str | None = None,
+                 transport: httpx.BaseTransport | None = None):
         self.model = model
+        self.keep_alive = keep_alive   # Ollama unloads an idle model after 5 minutes unless told otherwise (scale S1)
         self.url = url
         self.options = {"num_ctx": num_ctx}
         if num_predict:
@@ -45,6 +47,8 @@ class OllamaProvider:
             body["tools"] = [{"type": "function", "function": t} for t in tools]
         if self.think is not None:
             body["think"] = self.think
+        if self.keep_alive:
+            body["keep_alive"] = self.keep_alive    # top level, not in options
         return body
 
     def chat(self, messages: list[Message], tools: list[dict]) -> Reply:
@@ -137,5 +141,6 @@ def from_ollama(data: dict) -> Reply:
         stop = "tool_calls" if calls else "end"
     # prompt_eval_cached_count: prompt tokens Ollama reused from its cache of the previous request
     usage = Usage(data.get("prompt_eval_count", 0), data.get("eval_count", 0),
-                  cache_read_tokens=data.get("prompt_eval_cached_count", 0))
+                  cache_read_tokens=data.get("prompt_eval_cached_count", 0),
+                  output_seconds=data.get("eval_duration", 0) / 1e9)    # nanoseconds spent generating (scale S1)
     return Reply(Message("assistant", content, tool_calls=calls), stop, usage, model=data.get("model"))

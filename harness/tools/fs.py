@@ -7,12 +7,13 @@ import hashlib
 from itertools import islice
 from pathlib import Path
 
-from harness.tools.base import Tool, tool
+from harness.ignore import Ignore
+from harness.tools.base import Tool, scaled, tool
 from harness.workspace import IGNORED_DIRS, Workspace
 
 READ_LIMIT = 300          # lines per read_file call by default
 MAX_LINE_CHARS = 500      # longer lines are cut (minified files, data blobs)
-READ_BUDGET_CHARS = 7_000 # stop adding lines past this, just under the registry's 8,000 cap
+READ_BUDGET_CHARS = 7_000 # stop adding lines past this, just under the registry's 8,000 cap (both grow with the window, scale S1)
 BINARY_SNIFF = 8_192      # a NUL byte in the first 8 KB means "binary"
 MAX_READ_BYTES = 10_000_000   # bigger files are read line by line, never loaded whole
 
@@ -29,12 +30,13 @@ def workspace_snapshot(workspace: Path | Workspace, depth: int = 2, limit: int =
     ws = as_workspace(workspace)
     root = ws.root
     lines = []
+    ignore = Ignore(root)
 
     def walk(folder: Path, indent: str, level: int):
         for p in sorted(folder.iterdir(), key=lambda p: (p.is_file(), p.name.lower())):
             if len(lines) >= limit:
                 return
-            if p.is_dir() and p.name in IGNORED_DIRS:
+            if p.is_dir() and p.name in IGNORED_DIRS or ignore.match(p.relative_to(root).as_posix(), p.is_dir()):
                 continue
             if ws.leads_outside(p):            # a link out of the workspace: name it, don't enter
                 lines.append(f"{indent}{p.name}  (link outside the workspace)")
@@ -79,7 +81,7 @@ def file_digest(p: Path) -> str:
     return h.hexdigest()
 
 
-def read_lines(ws: Workspace, path: str, offset: int = 1, limit: int = READ_LIMIT) -> str:
+def read_lines(ws: Workspace, path: str, offset: int = 1, limit: int | None = None) -> str:
     """The body of read_file, shared with other tools that show files."""
     p = ws.path(path)
     name = ws.display(p)
@@ -87,6 +89,7 @@ def read_lines(ws: Workspace, path: str, offset: int = 1, limit: int = READ_LIMI
         raise FileNotFoundError(f"no file named '{name}'.{ws.suggest(p)}")
     if p.is_dir():
         raise IsADirectoryError(f"'{name}' is a folder; use list_dir to see what's inside")
+    limit = scaled(READ_LIMIT) if limit is None else limit
     if limit < 1:
         raise ValueError("limit must be at least 1")
 
@@ -146,7 +149,7 @@ def read_lines(ws: Workspace, path: str, offset: int = 1, limit: int = READ_LIMI
         if len(line) > MAX_LINE_CHARS:
             line = line[:MAX_LINE_CHARS] + f"… [line cut: {len(line):,} chars]"
         row = f"{n:>6}\t{line}"
-        if out and used + len(row) > READ_BUDGET_CHARS:
+        if out and used + len(row) > scaled(READ_BUDGET_CHARS):
             break
         out.append(row)
         used += len(row) + 1
@@ -179,7 +182,7 @@ def make_fs_tools(workspace: Path | Workspace) -> list[Tool]:
         return "\n".join(lines) or "(empty folder)"
 
     @tool(read_only=True, concurrency_safe=True, content_kind="file", clearable=True)
-    def read_file(path: str, offset: int = 1, limit: int = READ_LIMIT) -> str:
+    def read_file(path: str, offset: int = 1, limit: int | None = None) -> str:
         """Read a text file from the workspace. Lines come back numbered, like `cat -n`.
 
         Long files are returned in parts: the first line of the result says which lines you
@@ -189,7 +192,7 @@ def make_fs_tools(workspace: Path | Workspace) -> list[Tool]:
         Args:
             path: File path relative to the workspace root, e.g. "notes.txt".
             offset: First line to return. 1 is the first line; negative counts from the end (-1 is the last line).
-            limit: Maximum number of lines to return.
+            limit: Maximum number of lines to return (300 in a small window, more in a big one).
         """
         return read_lines(ws, path, offset, limit)
 

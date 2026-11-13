@@ -144,7 +144,7 @@ def run_turn(session: Session, watcher: KeyWatcher, message: str) -> None:
     info = session.status()
     window = info["context_window"]
     context = f" · context ~{100 * info['context_tokens'] // window}%" if window else ""
-    ui.usage_line(f"{turn.input_tokens:,} input{cached} + {turn.output_tokens:,} output tokens · {money}{context}")
+    ui.usage_line(f"{turn.input_tokens:,} input{cached} + {turn.output_tokens:,} output tokens{turn.speed()} · {money}{context}")
     session.after_turn(getattr(ui, "ask_choice", None))        # keep the progress journal up to date, or offer one (Lesson 42b)
     follow = session.after_plan(answer)                         # a plan written as an answer: accept and implement, or revise (Lesson 58)
     if follow:
@@ -211,6 +211,10 @@ def handle_line(session: Session, watcher, commands, line: str) -> bool:
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["graph"]:                                  # scale S3: `harness graph build|query|serve`, no agent involved
+        from harness.graph.cli import main as graph_main
+        sys.exit(graph_main(argv[1:]))
     args = parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
     headless = args.print is not None

@@ -23,10 +23,15 @@ Tools the model can call. Paths are relative to the workspace root.
 | `todo_write` | yes | no | no | Replace the agent's todo list (unless `todo` is `false`). Changes nothing outside the harness, so it never asks. |
 | `ask_user` | yes | no | no | Ask the user a question, with up to four choices; offered only where the interface can ask. |
 | `exit_plan_mode` | yes | no | no | Show the user a plan to approve; offered **only in plan mode**. Only the user's answer changes the mode. |
+| `context_for` | yes | yes | yes | The files and line ranges most relevant to a task described in words, best first; read just those with `read_file` (unless `graph` is `false`; [code graph](../user-guide/code-graph.md)). Its output quotes your files, so it is fenced as untrusted content. |
+| `find_symbol` | yes | yes | yes | Where a function, class or method is defined: `path:line`, kind and signature; exact names first, then partial matches (unless `graph` is `false`). |
+| `read_symbol` | yes | yes | yes | One definition's own numbered lines, without the rest of its file; the same reader as `read_file`, so the workspace boundary applies. Deferrable. |
+| `related` | yes | yes | yes | What a file imports, which files import it, and which files use the names it defines. Deferrable. |
+| `repo_map` | yes | yes | yes | The files others depend on most, each with its top-level signatures, within `budget_tokens` (1,500 by default). Deferrable. |
 | `update_progress` | no | no | no | Write one section of the project's progress journal (unless `journal` is `off`). |
 | `mcp__<server>__<tool>` | no | no | no | A tool of an MCP server in your settings. Always asks (a server's `readOnlyHint` is ignored); deferrable; its results are untrusted content unless the server is `trusted` ([MCP servers](../user-guide/mcp.md)). |
 
-Results longer than a tool's limit (8,000 characters by default) are not lost. The whole
+Results longer than a tool's limit (8,000 characters by default; 2x at 16K, 4x at 32K and above) are not lost. The whole
 result is saved in `.harness/tool-results/` in the workspace (secrets redacted, files older than a day
 deleted at the start of a session), and the agent sees the first 80% of the limit and the path, so it
 can read the rest with `read_file(path, offset=N)` or search it with `grep`. `read_file` pages itself, so
@@ -53,7 +58,7 @@ hint (`use read_file`, `Did you mean: ...?`).
 |---|---|---|---|---|
 | `path` | string | yes | | File to read. |
 | `offset` | integer | no | `1` | First line. `0` is treated as `1`; negative counts from the end (`-1` = last line). |
-| `limit` | integer | no | `300` | Maximum lines to return. |
+| `limit` | integer | no | `300` | Maximum lines to return. The default (and the 7,000-character budget) grows with the context window: 300 lines up to 8K, 1,200 at 32K and above. |
 
 Result: a header line, then numbered lines (`cat -n` style, number and a tab):
 ```text
@@ -82,7 +87,7 @@ continue); lines longer than 500 characters are cut with a marker.
 | `path` | string | no | `.` | Folder to search. |
 
 Result: matching file paths, most recently modified first, at most 100 (then
-`... and N more`). Folders such as `.git`, `.venv` and `node_modules` are skipped.
+`... and N more`). Folders such as `.git`, `.venv` and `node_modules`, and files your `.gitignore` files list, are skipped (`grep` too).
 
 ## `grep`
 | Argument | Type | Required | Default | Description |
@@ -171,10 +176,10 @@ a site asks ([Reading web pages](../user-guide/web.md)).
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `url` | string | yes | | The full address, `http://` or `https://`. |
-| `max_chars` | integer | no | `8000` | Characters of the page to return; at most 30,000. |
+| `max_chars` | integer | no | `8000` | Characters of the page to return; at most 30,000. The default grows with the context window (4x at 32K, up to the maximum). |
 
 Result: a header (`HTTP 200 · text/html · https://example.com/page`, the title, and `redirected from ...` when
-it followed redirects within the site), a blank line, then the page as text: scripts and styles removed, a blank
+it followed redirects within the site), a blank line, then the page as text: scripts, styles, menus, banners and footers removed (`nav`, `header` outside an article, `aside`, `footer`; if that leaves almost nothing, the whole page is used), a blank
 line between paragraphs, `- ` before list items, links as `text (url)`. Long pages end with how many characters
 were cut. Images, archives and other non-text types return `Not shown: this is a ... file, not text.`
 

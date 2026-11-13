@@ -1,7 +1,8 @@
 """Lesson 11: finding things. `glob` finds files by name, `grep` finds text inside files.
 
-Both are pure Python (pathlib, os.walk, re), skip folders like .git and node_modules, skip
-binary files, and cap their output with a note saying how to narrow the search.
+Both are pure Python (pathlib, os.walk, re), skip folders like .git and node_modules and whatever
+`.gitignore` files list (harness/ignore.py), skip binary files, and cap their output with a note
+saying how to narrow the search.
 """
 import fnmatch
 import os
@@ -9,6 +10,7 @@ import re
 from pathlib import Path
 from typing import Literal
 
+from harness.ignore import Ignore
 from harness.tools.base import Tool, tool
 from harness.workspace import IGNORED_DIRS, Workspace
 
@@ -24,12 +26,16 @@ def walk_files(root: Path, ws: Workspace | None = None):
     symlinked folders, but on Windows it does walk into junctions, and a file symlink can point
     anywhere.
     """
+    top = ws.root if ws and root.is_relative_to(ws.root) else root
+    ignore = Ignore(top)                       # .gitignore rules, read without git (scale S1)
     for folder, dirs, files in os.walk(root):
-        dirs[:] = sorted(d for d in dirs if d not in IGNORED_DIRS
+        rel = Path(folder).relative_to(top).as_posix()
+        rel = "" if rel == "." else rel + "/"
+        dirs[:] = sorted(d for d in dirs if d not in IGNORED_DIRS and not ignore.match(rel + d, True)
                          and not (ws and ws.leads_outside(Path(folder) / d)))
         for name in sorted(files):
             p = Path(folder) / name
-            if ws and p.is_symlink() and ws.leads_outside(p):
+            if ignore.match(rel + name) or (ws and p.is_symlink() and ws.leads_outside(p)):
                 continue
             yield p
 

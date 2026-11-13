@@ -44,7 +44,7 @@ from harness.chats import Chat, ChatInfo, ChatStore, Replay, replay, title_from
 from harness.config import Settings, write_local_setting
 from harness.context.prompt import PROMPT_SHARE, Assembly, Section, assemble, environment_text
 from harness.context.tokens import ContextBudget, estimate_tokens
-from harness.context.windows import resolve_window
+from harness.context.windows import resolve_window, scale
 from harness.filehistory import FileHistory, clean_name, listing, outcome_text, plan_text
 from harness.hooks import Hooks, from_entries
 from harness.journal import Journal, JournalFile, make_journal_tools
@@ -79,6 +79,7 @@ from harness.styles import BUILTIN, Style
 from harness.tasks import TaskManager
 from harness.todo import TodoList, from_messages, make_todo_tools, nudge_text, numbered_items
 from harness.tools import default_tools
+from harness.tools.base import scaled, set_scale
 from harness.tools.edit import unified_diff
 from harness.tools.fs import workspace_snapshot
 from harness.tools.registry import RESULTS_DIR, ToolRegistry, sweep_results
@@ -106,6 +107,11 @@ CLEARING_RULE = ("When the window fills, old tool results are replaced by a note
 # Said only when the todo tool is on (Lesson 44). Measured: with the tool's own description alone, a 4B model never called it.
 TODO_RULE = ("When a request has several parts, first call todo_write with one item per part. Then do the items one at a time, and mark each "
              "completed as soon as it is done. Do not give your final answer while an item is still pending.")
+# One line so plain-text answers stay plain and math is typeset (scale S1); left out under the latex style, which says more.
+MATH_RULE = "Write plain text. Use LaTeX ($...$, or $$...$$ on its own line) only for mathematical formulas."
+# Said only when the graph tools are on (scale S3): look up where things are before reading whole files.
+GRAPH_RULE = ("To find where something is, call context_for or find_symbol before reading whole files; "
+              "then read only the line ranges they give.")
 SYSTEM_PROMPT = ROLE + "\n\n" + WORKSPACE_HEADER + "\n{snapshot}\n\n" + LAST_WORD   # the whole prompt in one string: for scripts and recordings
 
 
@@ -154,6 +160,7 @@ class Session:
                 self.history.sweep({i.id for i in self.store.infos()})
         # the window before the provider: a local model's num_ctx is the window (Lesson 59: "auto" measures the GPU and the model)
         self.window, self.window_reason = resolve_window(settings.provider, settings.model, settings.context_window, settings.base_url)
+        set_scale(scale(self.window))             # tool limits grow with the window (scale S1)
         self.provider = RetryingProvider(self.make_provider(settings.model), max_retries=settings.max_retries,
                                          fallback=self.make_provider(settings.fallback_model)
                                          if settings.fallback_model else None,
@@ -180,7 +187,8 @@ class Session:
             self.tasks = TaskManager(folder)
         tools = default_tools(ws, shell=settings.shell, env_keep=settings.shell_env_keep, web=settings.web_fetch,
                               web_allow_local=settings.web_allow_local, sandbox=self.sandbox,
-                              sandbox_network=settings.sandbox_network, sandbox_required=required, history=self.history, tasks=self.tasks)
+                              sandbox_network=settings.sandbox_network, sandbox_required=required, history=self.history, tasks=self.tasks,
+                              graph=settings.graph)
         if self.automemory is not None:
             tools = tools + make_memory_tools(self.automemory, self.permissions.taint)
         tools = tools + make_ask_tools(self.ask_question, self.can_ask)
@@ -237,7 +245,7 @@ class Session:
         s = self.settings
         return make_provider(s.provider, model, s.base_url, temperature=s.temperature,
                              think=True if s.think else None, context_window=self.window,
-                             max_output_tokens=s.max_output_tokens)
+                             max_output_tokens=s.max_output_tokens, keep_alive=s.keep_alive)
 
     def account(self, kind, data) -> None:
         """What every event changes in the session, whichever agent it came from: cost, limits, which calls ran, what changed."""
@@ -997,12 +1005,14 @@ class Session:
     def build_prompt(self) -> Assembly:
         """The system prompt from its sections, most stable first, within a share of the window (Lesson 37)."""
         ws = self.ws
-        files = f"{WORKSPACE_HEADER}\n{workspace_snapshot(ws, limit=LISTING_LINES)}"
+        files = f"{WORKSPACE_HEADER}\n{workspace_snapshot(ws, limit=scaled(LISTING_LINES))}"
         per_line = max(1.0, estimate_tokens(files) / max(1, files.count("\n")))    # long names cost more per line
 
         def listing(max_tokens: int) -> str:
             return f"{WORKSPACE_HEADER}\n{workspace_snapshot(ws, limit=max(5, int(max_tokens / per_line)))}"
         sections = [Section("role", ROLE, 0)]
+        if self.style.name != "latex":
+            sections.append(Section("math rule", MATH_RULE, 1, required=False, priority=2))
         if self.settings.fence_untrusted:
             sections.append(Section("untrusted content", SYSTEM_RULE, 1))
         if self.settings.microcompact:
@@ -1016,6 +1026,8 @@ class Session:
         if self.skills and listing_text(self.skills):
             sections.append(Section("skills", listing_text(self.skills), 1, required=False, priority=1,
                                     shrink=lambda tokens: listing_text(self.skills, max(80, tokens))))
+        if self.settings.graph:
+            sections.append(Section("graph rule", GRAPH_RULE, 1, required=False, priority=2))
         if self.settings.subagents and SUBAGENT_RULE:
             sections.append(Section("sub-agent rule", SUBAGENT_RULE, 1, required=False, priority=2))
         if self.can_ask() and ASK_RULE:
@@ -1171,6 +1183,7 @@ class Session:
         s = self.settings
         s.context_window, s.sources["context_window"] = value, "command"
         self.window, self.window_reason = resolve_window(s.provider, self.provider.model, value, s.base_url)
+        set_scale(scale(self.window))
         self.provider.inner = self.make_provider(self.provider.model)
         if self.provider.fallback is not None:
             self.provider.fallback = self.make_provider(s.fallback_model)

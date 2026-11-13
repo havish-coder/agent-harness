@@ -8,6 +8,7 @@ import os
 from contextlib import nullcontext
 
 from harness.security.permissions import CHANGES
+from harness.tui.latex import render_math
 
 DIM, CYAN, BOLD, YELLOW, RESET = "\033[2m", "\033[36m", "\033[1m", "\033[33m", "\033[0m"
 
@@ -24,9 +25,19 @@ class PlainUI:
         self.mid_line = False      # inside a streamed line that hasn't ended yet
         self.current = ""          # text streamed for the reply in progress
         self.last_streamed = ""    # text streamed for the last complete reply
+        self.line = ""             # streamed text of the unfinished line: math is rendered per whole line (scale S1)
+        self.fenced = False        # inside a ``` code block, where text is left alone
+
+    def show_line(self, line: str, end: str):
+        fence = line.lstrip().startswith("```")
+        self.fenced ^= fence
+        print(line if fence or self.fenced else render_math(line), end=end, flush=True)
 
     # --- events -----------------------------------------------------------------------------
     def end_line(self):
+        if self.line:                                   # flush the remainder
+            self.show_line(self.line, "")
+            self.line, self.mid_line = "", True
         if self.mid_line:
             print()
             self.mid_line = False
@@ -41,11 +52,14 @@ class PlainUI:
             if not self.current:
                 self.end_line()
                 print(f"\n{BOLD}agent>{RESET} ", end="")
-            print(data, end="", flush=True)
             self.current += data
+            *done, self.line = (self.line + data).split("\n")
+            for line in done:
+                self.show_line(line, "\n")
             self.mid_line = True
         elif kind == "model_reply":
             self.end_line()
+            self.fenced = False
             self.last_streamed, self.current = self.current, ""
         elif kind == "tool_call":
             self.end_line()

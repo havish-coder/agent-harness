@@ -5,7 +5,7 @@ from harness.workspace import Workspace
 
 def default_tools(ws: Workspace, shell: str | None = None, env_keep=(), web: bool = False,
                   web_allow_local=(), sandbox=None, sandbox_network: bool = True,
-                  sandbox_required: bool = False, history=None, tasks=None) -> list[Tool]:
+                  sandbox_required: bool = False, history=None, tasks=None, graph: bool = False) -> list[Tool]:
     from harness.tools.edit import make_edit_tools
     from harness.tools.fs import make_fs_tools
     from harness.tools.search import make_search_tools
@@ -14,4 +14,7 @@ def default_tools(ws: Workspace, shell: str | None = None, env_keep=(), web: boo
     if web:
         from harness.tools.web import make_web_tools
         tools += make_web_tools(web_allow_local)
+    if graph:                                  # the code graph (scale S3)
+        from harness.graph.tools import make_graph_tools
+        tools += make_graph_tools(ws)
     return tools

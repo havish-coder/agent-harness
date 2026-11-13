@@ -17,6 +17,19 @@ Flag = bool | Callable[[dict], bool]
 
 DEFAULT_MAX_RESULT_CHARS = 8_000   # ~2-3K tokens: a quarter of an 8K context (Lesson 09)
 
+# The size limits above and in the tools are tuned for 8K; the session sets this from the window and tools read it
+# when they run, not at import, so a bigger window gets bigger limits (scale S1).
+SCALE = 1.0
+
+
+def set_scale(value: float) -> None:
+    global SCALE
+    SCALE = value
+
+
+def scaled(n: int) -> int:
+    return int(n * SCALE)
+
 
 @dataclass
 class Tool:
