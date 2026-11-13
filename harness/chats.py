@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+from harness import lockfile
 from harness.context.micro import is_stub, make_stub
 from harness.messages import Message, message_from_dict, message_to_dict
 from harness.security.redact import redacted
@@ -55,6 +56,10 @@ def project_id(root: Path | str) -> str:
     resolved = str(Path(root).resolve())
     key = resolved.lower() if os.name == "nt" else resolved          # Windows paths ignore case
     return f"{slug(Path(resolved).name)}-{hashlib.sha1(key.encode('utf-8')).hexdigest()[:8]}"
+
+
+class ChatLocked(Exception):
+    """The chat is open in another terminal (scale S5): two writers would interleave its log."""
 
 
 def scrub(value):
@@ -106,18 +111,36 @@ class ChatInfo:
     def age(self) -> str:
         return ago(time.time() - self.updated)
 
+    def locked(self) -> bool:
+        return lockfile.is_locked(self.path.with_suffix(".lock"))
+
 
 class Chat:
     """The open end of one chat file: lines are only ever added to it."""
 
     def __init__(self, path: Path, id: str, model: str, parent: str | None = None, title: str = ""):
         self.path, self.id, self.model, self.parent, self.title = path, id, model, parent, title
+        self.holds = False
+
+    def hold(self) -> bool:
+        """Lock the chat for this terminal (scale S5): an OS lock on `<chat>.lock`, gone when the process dies. False: it is open elsewhere."""
+        self.holds = self.holds or lockfile.acquire(self.path.with_suffix(".lock"))
+        return self.holds
+
+    def release(self) -> None:
+        if self.holds:
+            self.holds = False
+            lockfile.release(self.path.with_suffix(".lock"))
+
+    def __del__(self):                                  # a chat left behind (/reset, /fork) is free for other terminals again
+        self.release()
 
     def write(self, entry: dict) -> None:
         new = not self.path.exists()
         if new:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             private(self.path.parent, 0o700)
+        self.hold()                                     # ponytail: a failed hold is ignored here; `open` is where a chat is refused
         with self.path.open("a", encoding="utf-8") as f:
             if new:
                 header = {"t": "chat", "v": FORMAT, "id": self.id, "created": now(), "model": self.model, "parent": self.parent}
@@ -263,7 +286,7 @@ class ChatStore:
 
     def new(self, model: str, parent: str | None = None, title: str = "") -> Chat:
         """A chat that doesn't exist on disk until something is written to it."""
-        id = f"{datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(2)}"
+        id = f"{datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(3)}"
         return Chat(self.chats_dir / f"{id}.jsonl", id, model, parent, title)
 
     def infos(self) -> list[ChatInfo]:
@@ -274,26 +297,30 @@ class ChatStore:
         return sorted(found, key=lambda i: i.updated, reverse=True)
 
     def find(self, ref: str) -> ChatInfo | None:
-        """A chat by its number in `infos()` (1 is the newest), by the start of its id, or by a word in its title."""
+        """A chat by its number in `infos()` (1 is the newest), by the start of its id, or by a word in its title.
+        Raises ChatLocked when it is the one open in another terminal (scale S5)."""
         ref = ref.strip()
         if not ref:
             return None
         infos = self.infos()
-        if ref.isdigit() and 1 <= int(ref) <= len(infos):
-            return infos[int(ref) - 1]
         by_id = [i for i in infos if i.id.startswith(ref)]
-        if len(by_id) == 1:
-            return by_id[0]
         by_title = [i for i in infos if ref.lower() in i.title.lower()]
-        return by_title[0] if len(by_title) == 1 else None
+        found = (infos[int(ref) - 1] if ref.isdigit() and 1 <= int(ref) <= len(infos)
+                 else by_id[0] if len(by_id) == 1 else by_title[0] if len(by_title) == 1 else None)
+        if found is not None and found.locked():
+            raise ChatLocked(f"the chat '{found.title or found.id}' is open in another terminal")
+        return found
 
     def latest(self) -> ChatInfo | None:
-        infos = self.infos()
-        return infos[0] if infos else None
+        """The most recently used chat that isn't open in another terminal (scale S5)."""
+        return next((i for i in self.infos() if not i.locked()), None)
 
     def open(self, info: ChatInfo) -> Chat:
         """Go on writing to a chat that already exists."""
-        return Chat(info.path, info.id, info.model, info.parent, info.title)
+        chat = Chat(info.path, info.id, info.model, info.parent, info.title)
+        if not chat.hold():
+            raise ChatLocked(f"the chat '{info.title or info.id}' is open in another terminal")
+        return chat
 
     def fork(self, chat: Chat, model: str, title: str) -> Chat:
         """A new chat that starts as a copy of `chat`, remembering where it came from."""
@@ -315,10 +342,14 @@ class ChatStore:
             return 0
         cutoff, removed = time.time() - days * 86_400, 0
         for info in self.infos():
-            if info.updated < cutoff and info.id not in keep:
+            if info.updated < cutoff and info.id not in keep and not info.locked():
                 try:
                     info.path.unlink()
                     removed += 1
+                except OSError:
+                    continue
+                try:
+                    info.path.with_suffix(".lock").unlink(missing_ok=True)      # (Windows: not while this process still has it open)
                 except OSError:
                     pass
         return removed

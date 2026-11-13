@@ -34,6 +34,8 @@ CREATE INDEX IF NOT EXISTS refs_path ON refs(path);
 def connect(root: Path) -> sqlite3.Connection:
     folder = Path(root) / ".harness" / "graph"
     folder.mkdir(parents=True, exist_ok=True)
+    if not (folder / ".gitignore").exists():
+        (folder / ".gitignore").write_text("*\n", encoding="utf-8")   # scale S5: generated data stays out of the project's git status
     con = sqlite3.connect(folder / "index.sqlite", timeout=10)     # waits up to 10 s for another writer (busy_timeout)
     con.execute("PRAGMA journal_mode=WAL")
     con.executescript(SCHEMA)
@@ -44,12 +46,29 @@ def language(rel: str) -> str:
     return "py" if rel.endswith(".py") else other.EXT.get(Path(rel).suffix.lower(), "")
 
 
-def update(root: Path) -> dict:
-    """Bring the index up to date with the files under `root`. Returns counts: files, parsed, removed, symbols."""
+def too_broad(root: Path) -> bool:
+    """The home folder or a drive root: too much to walk on every question (scale S5)."""
     root = Path(root).resolve()
+    return root == Path.home().resolve() or root == Path(root.anchor)
+
+
+def update(root: Path) -> dict:
+    """Bring the index up to date with the files under `root`. Returns counts: files, parsed, removed, symbols.
+    When another process is already refreshing it (scale S5), does nothing and returns {"skipped": True}: the old index is still good
+    to query. Raises ValueError for the home folder or a drive root, before anything is created there."""
+    root = Path(root).resolve()
+    if too_broad(root):
+        raise ValueError(f"{root} is the home folder or a drive root: too big to index. Start in a project folder.")
     ws = Workspace(root)
     con = connect(root)
     try:
+        con.execute("PRAGMA busy_timeout=0")                    # not the 10 s of `connect`: the loser of a race leaves at once
+        try:
+            con.execute("BEGIN IMMEDIATE")                      # the write lock, taken before the walk, not half way through it
+        except sqlite3.OperationalError as e:
+            if "locked" not in str(e):
+                raise
+            return {"skipped": True}
         with con:
             known = {r[0]: r[1:] for r in con.execute("SELECT path, mtime, size, sha1 FROM files")}
             seen, parsed = set(), set()

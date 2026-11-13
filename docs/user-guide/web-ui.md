@@ -8,7 +8,7 @@ with the answer streamed into a page.
 harness --web
 ```
 
-The server starts on port 8765, prints an address and opens it in your browser:
+The server starts on port 8765 (a free one, if another terminal already has 8765; the address printed is always the real one), prints an address and opens it in your browser:
 
 ```text
 Agent harness in your browser: http://127.0.0.1:8765/?key=1Qe8...
@@ -20,8 +20,8 @@ Every other flag works as in the terminal: `harness --web --workspace ~/code/sho
 
 | Flag | |
 |---|---|
-| `--web` | serve on port 8765 |
-| `--web 9000` | another port; `--web 0` picks a free one |
+| `--web` | serve on port 8765, or on a free port when that is taken (`--web 8765` is the same) |
+| `--web 9000` | another port; it is an error if it is taken. `--web 0` picks a free one |
 | `--no-browser` | print the address, don't open a browser |
 
 Stop the server with **Ctrl+C** in its terminal. The session ends as it does in the terminal: the progress journal is

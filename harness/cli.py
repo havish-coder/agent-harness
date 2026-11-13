@@ -12,8 +12,10 @@ import sys
 from pathlib import Path
 
 from harness import worktree
+from harness.chats import ChatLocked
 from harness.commands import Send, load_commands, resume_text
 from harness.config import USER_DIR, ConfigError, describe, load_dotenv, load_settings
+from harness.graph.index import too_broad
 from harness.headless import HeadlessUI, run_print
 from harness.mentions import expand_mentions
 from harness.providers.base import ProviderError
@@ -50,7 +52,7 @@ def parse_args(argv=None):
     p.add_argument("--base-url", default=None, help="override the provider's server address")
     p.add_argument("--fallback-model", default=None,
                    help="a model (same provider) to try when the main one keeps failing")
-    p.add_argument("--workspace", default="workspace", help="folder the agent works in")
+    p.add_argument("--workspace", default=".", help="folder the agent works in (default: the current folder)")
     p.add_argument("--max-steps", type=int, default=None)
     p.add_argument("--context-window", type=window_arg, default=None, metavar="TOKENS|auto",
                    help="the model's window in tokens (Ollama's num_ctx), or auto (the default): the largest that fits your GPU")
@@ -63,7 +65,7 @@ def parse_args(argv=None):
     p.add_argument("--plain", action="store_true", help="plain text output (no colours, Markdown or spinners)")
     p.add_argument("--show-config", action="store_true", help="print the effective settings and where each came from")
     p.add_argument("-c", "--continue", dest="continue_chat", action="store_true",
-                   help="carry on with the most recent chat in this folder")
+                   help="carry on with the most recent chat in this folder that isn't open in another terminal")
     p.add_argument("-r", "--resume", nargs="?", const="", default=None, metavar="CHAT",
                    help="carry on with a saved chat: its number in /chats, a word from its title, or the start of its id "
                         "(with no value: choose from a list)")
@@ -73,7 +75,7 @@ def parse_args(argv=None):
                    help="work in a git worktree of your own: .harness/worktrees/NAME on branch harness/NAME, made or resumed; "
                         "removed at the end if nothing in it changed")
     p.add_argument("--web", nargs="?", type=int, const=DEFAULT_PORT, default=None, metavar="PORT",
-                   help=f"open the agent in your browser instead of the terminal (port {DEFAULT_PORT} unless you give one; 0 picks a free one)")
+                   help=f"open the agent in your browser instead of the terminal (port {DEFAULT_PORT}, or a free one if that is taken; a port you give must be free; 0 picks a free one)")
     p.add_argument("--no-browser", action="store_true", help="with --web: print the address, don't open a browser")
     # Headless mode (upgrade U10)
     p.add_argument("-p", "--print", default=None, metavar="PROMPT",
@@ -100,10 +102,14 @@ def choose_chat(session: Session, ref: str | None, latest: bool, ui):
     if latest:
         info = store.latest()
         if info is None:
-            ui.info("no earlier chat in this folder; starting a new one")
+            ui.info("no earlier chat in this folder" + (" that isn't open in another terminal" if store.infos() else "") + "; starting a new one")
         return info
     if ref:
-        info = store.find(ref)
+        try:
+            info = store.find(ref)
+        except ChatLocked as e:                                   # scale S5
+            ui.warn(f"{e}; starting a new one")
+            return None
         if info is None:
             ui.warn(f"no single saved chat matches '{ref}'; starting a new one. /chats lists them")
         return info
@@ -117,7 +123,11 @@ def choose_chat(session: Session, ref: str | None, latest: bool, ui):
         picked = input("resume which chat? (number, or Enter for a new one) ").strip()
     except EOFError:
         return None
-    return store.find(picked) if picked else None
+    try:
+        return store.find(picked) if picked else None
+    except ChatLocked as e:
+        ui.warn(f"{e}; starting a new one")
+        return None
 
 
 def run_turn(session: Session, watcher: KeyWatcher, message: str) -> None:
@@ -215,6 +225,9 @@ def main(argv=None):
     if argv[:1] == ["graph"]:                                  # scale S3: `harness graph build|query|serve`, no agent involved
         from harness.graph.cli import main as graph_main
         sys.exit(graph_main(argv[1:]))
+    if argv[:1] == ["setup"]:                                  # scale S2: `harness setup`, a few questions, no agent involved
+        from harness.setup import main as setup_main
+        sys.exit(setup_main())
     args = parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
     headless = args.print is not None
@@ -223,6 +236,9 @@ def main(argv=None):
     workspace = Path(args.workspace).resolve()
     if not workspace.is_dir():
         sys.exit(f"workspace folder not found: {workspace}")
+    if too_broad(workspace):                                   # scale S5: any folder opens, but not this one quietly
+        ui.warn(f"warning: {workspace} is your home folder or a drive root: the agent can reach everything in it, and the code graph "
+                "won't index it. Start in a project folder.")
 
     flags = {"provider": args.provider, "model": args.model, "base_url": args.base_url,
              "fallback_model": args.fallback_model, "max_steps": args.max_steps, "context_window": args.context_window,
@@ -275,6 +291,8 @@ def main(argv=None):
     stop_keys = "Esc or Ctrl+C stops a running task" if watcher.available else "Ctrl+C stops a running task"
     ui.banner("Agent harness", f"{settings.provider} · {session.provider.model} · {workspace}")
     ui.info(f"/help commands · @file attaches a file · {stop_keys}")
+    if not (USER_DIR / "settings.json").exists():
+        ui.info("first time here? `harness setup` picks a model and a context window for this computer")
     if wt is not None:
         ui.info(f"worktree {wt.name} ({'new' if wt.created else 'resumed'}), branch {wt.branch}: your own checkout is not changed")
     announce(session)

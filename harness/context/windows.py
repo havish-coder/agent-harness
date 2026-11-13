@@ -7,6 +7,7 @@ a model not listed gets a cautious default, and the `context_window` setting ove
 import os
 from urllib.parse import urlsplit
 
+from harness.context import bench
 from harness.context.hardware import FLOOR, auto_window, model_facts, usable_memory
 
 UNKNOWN_CLOUD_WINDOW = 32_000        # unknown model: assume little, so that we compact early rather than overflow
@@ -28,17 +29,33 @@ def scale(window: int) -> float:
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
-def resolve_window(provider: str, model: str | None, setting, base_url: str | None = None) -> tuple[int, str]:
-    """(window, why), Lesson 59. A number is the user's; "auto" (the default) measures for a local Ollama model (harness/context/hardware.py)
-    and uses the table for a cloud model."""
+def kv_cache_type() -> str:
+    """The KV cache type this process's environment names: Ollama uses a quantized one only with flash attention on."""
+    flash = os.environ.get("OLLAMA_FLASH_ATTENTION", "").strip().lower() in ("1", "true")
+    return os.environ.get("OLLAMA_KV_CACHE_TYPE", "f16").strip().lower() if flash else "f16"
+
+
+def resolve_window(provider: str, model: str | None, setting, base_url: str | None = None, min_speed: float = 25.0,
+                   fresh: bool = False) -> tuple[int, str]:
+    """(window, why), Lesson 59. A number is the user's; "auto" (the default) uses, for a local Ollama model, the saved benchmark
+    (harness/context/bench.py, scale S2) or else an estimate from the GPU's memory (harness/context/hardware.py), and the table for a
+    cloud model. `fresh` measures again instead of using the saved answer."""
     if setting != "auto":
         return setting, f"set to {setting:,}"
     if provider == "ollama":
         if urlsplit(base_url or "http://localhost").hostname not in LOCAL_HOSTS:
             return FLOOR, "auto: 8,192 (the Ollama server is on another computer: its GPU can't be measured from here)"
-        flash = os.environ.get("OLLAMA_FLASH_ATTENTION", "").strip().lower() in ("1", "true")      # a quantized cache needs it on
-        cache = os.environ.get("OLLAMA_KV_CACHE_TYPE", "f16").strip().lower() if flash else "f16"
-        return auto_window(model_facts(model or "qwen3:4b-instruct", base_url), usable_memory(base_url), cache)
+        model = model or "qwen3:4b-instruct"
+        saved = bench.lookup(model, base_url, min_speed)
+        if saved and not fresh:
+            speed = f" at {saved['tok_s']:g} tokens a second" if saved.get("tok_s") else ""
+            return saved["window"], f"auto: {saved['window']:,}, measured on {saved.get('measured', '?')}{speed} ({saved.get('cache_type', 'f16')} cache)"
+        cache = (saved or {}).get("cache_type") or kv_cache_type()      # what the server runs with, not this process's environment
+        if fresh:
+            window, why, _ = bench.tune(model, base_url, min_speed, cache)
+            return window, why
+        window, why = auto_window(model_facts(model, base_url), usable_memory(base_url), cache)
+        return window, why + "; an estimate: /window auto measures it"
     if provider in ("lmstudio", "ollama-openai"):
         return FLOOR, "auto: 8,192 (this server doesn't say how big its model is)"
     size = window_for(provider, model, FLOOR, False)

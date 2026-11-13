@@ -12,8 +12,12 @@ of buffers that is 4.1 GB at 8K: what `ollama ps` reported (4.13 GB) and what th
 whole model stays on the GPU, which is what keeps answers fast. Never below 8,192 (what a small GPU always ran, partly on the CPU), never
 above the model's own limit or 131,072. Anything it can't find out (no NVIDIA GPU or Apple silicon, a remote server, an unknown
 model) gives 8,192. The size is a starting point: `/window` changes it, and a number in the settings always wins.
+
+That is the estimate, and it is cautious: it never lets the model spill into system RAM. harness/context/bench.py measures instead (scale S2):
+it lets the model spill as far as the user's `min_speed` (tokens a second) allows, so a bigger window can be chosen.
 """
 import platform
+import re
 import subprocess
 from dataclasses import dataclass
 
@@ -34,9 +38,10 @@ class ModelFacts:
     kv_heads: int
     head_size: int
     weights: int               # bytes
+    kv_total: int = 0          # KV heads summed over the layers, when /api/show lists them per layer (hybrid models); else 0
 
     def per_token(self, cache_type: str = "f16") -> float:
-        return 2 * self.layers * self.kv_heads * self.head_size * BYTES.get(cache_type, 2)
+        return 2 * (self.kv_total or self.layers * self.kv_heads) * self.head_size * BYTES.get(cache_type, 2)
 
 
 def gb(n: float) -> str:
@@ -66,6 +71,29 @@ def gpu_memory() -> tuple[int, int] | None:
     return None
 
 
+def free_ram() -> int | None:
+    """Bytes of system memory free for a model's spill-over; None when this system doesn't say. Standard library only."""
+    system = platform.system()
+    try:
+        if system == "Windows":
+            import ctypes
+
+            class Status(ctypes.Structure):
+                _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong)] + [
+                    (name, ctypes.c_ulonglong) for name in ("total", "ullAvailPhys", "pf", "pfa", "virt", "virta", "ext")]
+            status = Status()
+            status.dwLength = ctypes.sizeof(status)          # the call returns 0 unless this is set
+            return int(status.ullAvailPhys) if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)) else None
+        if system == "Linux":
+            with open("/proc/meminfo", encoding="ascii") as f:
+                return int(re.search(r"MemAvailable:\s+(\d+) kB", f.read()).group(1)) * 1024
+        if system == "Darwin":
+            return int(run("sysctl", "-n", "hw.memsize").strip()) // 2     # ponytail: half of it; vm_stat's "free" undercounts what macOS gives back
+    except (OSError, ValueError, AttributeError):
+        pass
+    return None
+
+
 def ollama(base_url: str | None, path: str, body: dict | None = None) -> dict:
     url = (base_url or "http://localhost:11434").rstrip("/") + path
     try:
@@ -83,6 +111,10 @@ def model_facts(model: str, base_url: str | None = None) -> ModelFacts | None:
         value = next((v for k, v in info.items() if k.endswith(suffix)), None)
         return max(value) if isinstance(value, list) and value else value          # some models list a value per layer
     layers, kv_heads, max_window = find(".block_count"), find(".attention.head_count_kv"), find(".context_length")
+    # Hybrid-attention models (some layers without a KV cache) list the heads per layer, 0 where there is none. Their cache is the SUM, not
+    # layers × heads. ponytail: unverified against a real hybrid model; it only seeds the candidate windows and the RAM guard, the benchmark decides.
+    per_layer = next((v for k, v in info.items() if k.endswith(".attention.head_count_kv")), None)
+    kv_total = sum(h for h in per_layer if h) if isinstance(per_layer, list) else 0
     head_size = find(".attention.key_length")
     if head_size is None and find(".embedding_length") and find(".attention.head_count"):
         head_size = find(".embedding_length") // find(".attention.head_count")
@@ -90,7 +122,7 @@ def model_facts(model: str, base_url: str | None = None) -> ModelFacts | None:
     weights = next((m.get("size") for m in ollama(base_url, "/api/tags").get("models", []) if m.get("name") in names), None)
     if not all(isinstance(v, int) and v > 0 for v in (layers, kv_heads, max_window, head_size, weights)):
         return None
-    return ModelFacts(model, max_window, layers, kv_heads, head_size, weights)
+    return ModelFacts(model, max_window, layers, kv_heads, head_size, weights, kv_total)
 
 
 def usable_memory(base_url: str | None = None) -> tuple[int, int] | None:

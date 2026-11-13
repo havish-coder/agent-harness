@@ -20,6 +20,7 @@ audit log and tool search as the built-in ones. Three choices make it safe by de
   * what a tool returns was written by another program, so it is untrusted content (Lesson 31): fenced, and it taints the chat. A server whose
     output is yours can be marked `"trusted": true`.
 """
+import hashlib
 import itertools
 import json
 import os
@@ -243,6 +244,65 @@ def result_text(result: dict) -> str:
 def tool_name(server: str, tool: str) -> str:
     """mcp__<server>__<tool>, in the characters every provider accepts, at most 64 long."""
     return re.sub(r"[^A-Za-z0-9_-]", "_", f"mcp__{server}__{tool}")[:64]
+
+
+def cache_file(cache_dir: Path, name: str, spec: dict) -> Path:
+    """Where a server's `{info, tools}` is kept: one file per server and per version of its settings (scale S5)."""
+    sha = hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()[:12]
+    return cache_dir / f"{name}-{sha}.json"
+
+
+def load_cache(path: Path) -> dict | None:
+    """The saved `{info, tools}`, or None when there is none or it isn't in the shape we wrote (then the server is started and asked)."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    ok = isinstance(data, dict) and isinstance(data.get("info"), dict) and isinstance(data.get("tools"), list)
+    return data if ok and all(isinstance(t, dict) and isinstance(t.get("name"), str) for t in data["tools"]) else None
+
+
+def save_cache(path: Path, server) -> None:
+    """Best effort: a cache that can't be written only means the next launch starts the server again."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_suffix(f".{os.getpid()}.tmp")
+        temp.write_text(json.dumps({"info": server.info, "tools": server.tools}), encoding="utf-8")
+        os.replace(temp, path)
+    except OSError:
+        pass
+
+
+class LazyServer:
+    """A server known only from its cache: its tools are registered at launch and it is started at the first call (scale S5).
+    Has what `make_tools` and /mcp read from a `Server`."""
+
+    def __init__(self, name: str, spec: dict, cwd: Path, log_dir: Path, cache: Path, saved: dict):
+        self.name, self.spec, self.cwd, self.log_dir, self.cache = name, spec, cwd, log_dir, cache
+        self.info, self.tools = saved["info"], saved["tools"]
+        self.trusted, self.log = spec.get("trusted", False), log_dir / f"mcp-{name}.log"
+        self.real: Server | None = None               # the running server, once there is one
+        self.lock = threading.Lock()
+
+    @property
+    def closed(self) -> bool:
+        return self.real is not None and self.real.closed
+
+    def call(self, tool: str, arguments: dict, timeout: float = CALL_TIMEOUT) -> str:
+        with self.lock:                               # two first calls at once start one server
+            if self.real is None:
+                try:
+                    self.real = connect(self.name, self.spec, self.cwd, self.log_dir)
+                except MCPError as e:
+                    return f"Error: {e}"              # the next call tries again
+                if (self.real.info, self.real.tools) != (self.info, self.tools):      # the server changed: the next launch lists the new tools
+                    self.info, self.tools = self.real.info, self.real.tools
+                    save_cache(self.cache, self.real)
+        return self.real.call(tool, arguments, timeout)
+
+    def close(self) -> None:
+        if self.real is not None:                     # only a server that started has anything to stop
+            self.real.close()
 
 
 def make_tools(server: Server, warn=lambda text: None) -> list[Tool]:

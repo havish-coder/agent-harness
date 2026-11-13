@@ -18,6 +18,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from harness.chats import ChatLocked
 from harness.config import USER_DIR, describe
 
 NAME = re.compile(r"^[a-z][a-z0-9-]*$")
@@ -164,7 +165,10 @@ def _resume(session, args):
         return "chats aren't being saved (\"save_chats\" is off, or --no-save was given)"
     if not args.strip():
         return "usage: /resume NUMBER (see /chats), or a word from its title, or the start of its id"
-    info = session.store.find(args)
+    try:
+        info = session.store.find(args)
+    except ChatLocked:                                   # scale S5
+        return "that chat is open in another terminal"
     if info is None:
         return f"no single chat matches '{args.strip()}'. /chats lists them"
     return resume_text(session, info)
@@ -579,12 +583,14 @@ def _window(session, args):
         if facts is not None:
             lines.append(f"{facts.name}: up to {facts.max_window:,} tokens; {gb(facts.weights)} of weights + "
                          f"{gb(facts.per_token() * 8192)} of cache per 8K (half that with OLLAMA_KV_CACHE_TYPE=q8_0)")
-        lines.append("/window 16384 sets a size, /window auto sizes it for your GPU (the context guide has the trade-offs)")
+        lines.append("/window 16384 sets a size, /window auto measures what your computer runs fast (the context guide has the trade-offs)")
         return "\n".join(lines)
     value = "auto" if word == "auto" else int(word[:-1]) * 1024 if word[:-1].isdigit() and word.endswith("k") else int(word) if word.isdigit() else None
     if value is None or (value != "auto" and value < MIN_WINDOW):
         return f"usage: /window [TOKENS|auto]: a number of at least {MIN_WINDOW:,} (16384, or 16k), or auto"
-    why = session.set_window(value)
+    if value == "auto" and session.settings.provider == "ollama":
+        session.ui.info("measuring: loading the model at several sizes, which takes a few minutes ...")      # scale S2
+    why = session.set_window(value, fresh=value == "auto")
     return f"context window: {session.window:,} tokens ({why}). Ollama reloads the model once at the new size."
 
 
@@ -735,7 +741,7 @@ def _export(session, args):
 
 def _mcp(session, args):
     """/mcp [NAME]: the MCP servers, or the tools one of them gives the agent (Lesson 51)."""
-    from harness.mcp import UNSAFE, tool_name
+    from harness.mcp import UNSAFE, LazyServer, tool_name
     if not session.mcp:
         return "no MCP servers: add one to \"mcp_servers\" in ~/.harness/settings.json (docs/user-guide/mcp.md)"
     name = args.strip()
@@ -756,7 +762,10 @@ def _mcp(session, args):
         what = UNSAFE.sub("", f"{about.get('name', '')} {about.get('version', '')}".strip())[:60]   # the server's own words: no terminal codes
         count = sum(t.name.startswith(tool_name(name, "")) for t in session.agent.tools)
         state = "stopped" if server.closed else "running"
-        rows.append(f"{name:<14} {state:<8} {count} tool{'s' if count != 1 else ''}{', trusted' if server.trusted else ''}"
+        shown = f"{count} tool{'s' if count != 1 else ''}"
+        if isinstance(server, LazyServer) and server.real is None:     # scale S5: known from its cache, not started yet
+            state, shown = "not started yet", f"(cached tools: {count})"
+        rows.append(f"{name:<14} {state:<8} {shown}{', trusted' if server.trusted else ''}"
                     f"{f'  ({what})' if what else ''}  log: {server.log}")
     return "\n".join(rows) + "\n/mcp NAME lists a server's tools."
 

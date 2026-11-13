@@ -157,7 +157,7 @@ def test_a_tool_that_pages_itself_is_never_spilled(tmp_path):
 def test_grep_is_spilled_though_it_reads_files(tmp_path):
     out = spilling(tmp_path, long_search).invoke(long_search, {})
     assert "is in .harness/tool-results/" in out
-    assert len(list((tmp_path / RESULTS_DIR).iterdir())) == 1
+    assert len(list((tmp_path / RESULTS_DIR).glob("*.txt"))) == 1
 
 
 def test_a_secret_is_redacted_in_the_file(tmp_path):

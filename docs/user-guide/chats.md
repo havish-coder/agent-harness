@@ -10,6 +10,10 @@ harness --workspace my-app -r cart    # carry on with the chat whose title has "
 harness --workspace my-app -r         # choose from a list
 ```
 
+Without `--workspace` the project is the folder you are in. You can have several terminals open at once, even in the same project:
+a chat is open in one terminal at a time (a lock the system drops when that terminal ends, however it ends). `-c` carries on with the most
+recent chat that isn't open elsewhere; asking for one that is open elsewhere (`-r`, `/resume`) says so and doesn't open it.
+
 ## In a chat
 | Command | |
 |---|---|

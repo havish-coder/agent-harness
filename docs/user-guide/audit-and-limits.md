@@ -31,7 +31,7 @@ turns it off (a project can't).
 
 ## The audit log
 Every chat leaves a record of what the agent did, in your own settings folder, outside any project:
-`~/.harness/audit/2026-10.jsonl` (one file a month; rotated at 10 MB). One JSON object per line:
+`~/.harness/audit/2026-10.jsonl` (one file a month; rotated at 10 MB; terminals running at the same time share it, taking turns under a lock, so the chain stays unbroken). One JSON object per line:
 
 ```text
 /audit                       the last 15 entries and the file's location

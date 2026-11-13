@@ -68,3 +68,6 @@ Copy [the template](template.md) to `NNNN-short-title.md` with the next number.
 | [0059](0059-the-run-graph-places-each-node-once.md) | The run graph places each node once, on rings around its request, and never moves it | Accepted |
 | [0060](0060-plugins-are-text-with-options-installed-for-you.md) | Plugins are text with options, installed for you, and yours win every clash | Accepted |
 | [0061](0061-a-code-graph-in-sqlite-answers-where-things-are.md) | A code graph in SQLite answers "where is it" before the model reads whole files | Accepted |
+| [0062](0062-the-window-is-measured-against-a-speed-floor-you-choose.md) | The window is measured against a speed floor you choose, and `harness setup` asks the questions | Accepted |
+| [0063](0063-locks-the-system-drops-let-several-terminals-share-one-folder.md) | Locks the operating system drops let several terminals share one folder | Accepted |
+| [0064](0064-web-search-reads-duckduckgos-html-page.md) | Search the web by reading DuckDuckGo's HTML results page, and say so when it can't be read | Accepted |

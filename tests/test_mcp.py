@@ -353,3 +353,77 @@ def test_the_mcp_command_lists_servers_and_their_tools(session):
 def test_with_no_servers_the_command_says_how_to_add_one(session):
     s = session({})
     assert "add one to \"mcp_servers\"" in load_commands(s.ws.root).get("mcp").run(s, "")
+
+
+# --- scale S5: servers start at their first call, from a cached tool list --------------------------------------------------
+
+def counted(monkeypatch):
+    """The servers started so far (a list that grows as Server is made)."""
+    from harness import mcp
+    started = []
+
+    class Counting(mcp.Server):
+        def __init__(self, *args, **kwargs):
+            started.append(args[0])
+            super().__init__(*args, **kwargs)
+    monkeypatch.setattr(mcp, "Server", Counting)
+    return started
+
+
+def test_a_cached_server_starts_only_at_its_first_call(session, monkeypatch):
+    started = counted(monkeypatch)
+    session().close()                                            # the first launch has no cache: it starts the server and saves its tools
+    assert started == ["demo"] and len(list((config.USER_DIR / "cache" / "mcp").glob("demo-*.json"))) == 1
+    s = session()
+    assert started == ["demo"] and "mcp__demo__echo" in s.agent.tools.names()      # registered from the cache: nothing started
+    s.agent.provider = ScriptedProvider([tool_calls(ToolCall("1", "mcp__demo__echo", {"text": "hi"})), text("done")])
+    s.agent.run("say hi")
+    assert started == ["demo", "demo"] and "hi" in results(s)[0]
+    s.close()
+    assert s.mcp["demo"].real.proc.poll() is not None            # the one that started is stopped
+
+
+def test_closing_a_session_that_never_called_its_server_starts_nothing(session, monkeypatch):
+    session().close()
+    started = counted(monkeypatch)
+    session().close()
+    assert started == []
+
+
+def test_the_cache_is_refreshed_when_the_live_tools_differ(session):
+    session().close()
+    (cache,) = (config.USER_DIR / "cache" / "mcp").glob("demo-*.json")
+    saved = json.loads(cache.read_text(encoding="utf-8"))
+    saved["tools"] = saved["tools"][:1]                          # an older server that had fewer tools
+    cache.write_text(json.dumps(saved), encoding="utf-8")
+    s = session()
+    assert len([n for n in s.agent.tools.names() if n.startswith("mcp__demo__")]) == 1
+    s.agent.provider = ScriptedProvider([tool_calls(ToolCall("1", "mcp__demo__echo", {"text": "hi"})), text("done")])
+    s.agent.run("say hi")
+    assert len(json.loads(cache.read_text(encoding="utf-8"))["tools"]) == 9
+
+
+def test_a_changed_config_means_a_live_start_and_its_own_cache_file(session, monkeypatch):
+    session().close()
+    started = counted(monkeypatch)
+    session({"demo": {"command": sys.executable, "args": [SERVER, "--many", "1"]}}).close()
+    assert started == ["demo"] and len(list((config.USER_DIR / "cache" / "mcp").glob("demo-*.json"))) == 2
+
+
+def test_a_damaged_cache_means_a_live_start(session, monkeypatch):
+    session().close()
+    (cache,) = (config.USER_DIR / "cache" / "mcp").glob("demo-*.json")
+    started = counted(monkeypatch)
+    for damage in ("{", '{"info": {}, "tools": [3]}', "[]"):
+        cache.write_text(damage, encoding="utf-8")
+        started.clear()
+        s = session()
+        assert started == ["demo"] and "mcp__demo__echo" in s.agent.tools.names()
+        s.close()
+
+
+def test_the_mcp_command_says_a_cached_server_has_not_started_yet(session):
+    session().close()
+    s = session()
+    run = load_commands(s.ws.root).get("mcp").run
+    assert "demo           not started yet (cached tools: 8)" in run(s, "")

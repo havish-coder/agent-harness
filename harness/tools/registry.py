@@ -103,6 +103,8 @@ class ToolRegistry:
     def spill(self, text: str) -> str:
         """Save a whole result in the workspace and return its path (upgrade U1). Secrets are redacted: the file stays on disk."""
         self.results_dir.mkdir(parents=True, exist_ok=True)
+        if not (self.results_dir / ".gitignore").exists():
+            (self.results_dir / ".gitignore").write_text("*\n", encoding="utf-8")   # scale S5: out of the project's git status; .harness/ itself stays committable
         name = secrets.token_hex(4) + ".txt"
         (self.results_dir / name).write_text(redact(text).text, encoding="utf-8")
         return f"{RESULTS_DIR}/{name}"

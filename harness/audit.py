@@ -23,11 +23,14 @@ import os
 import threading
 from pathlib import Path
 
+from harness import lockfile
 from harness.security.redact import redact
 
 MAX_FIELD = 500                 # characters kept of any one value
 MAX_FILE = 10_000_000           # bytes before the log is rotated
 GENESIS = "0" * 16
+LOCK_WAIT = 5                   # seconds to wait for another process that is writing the same file
+_WRITING = threading.Lock()     # one writer at a time inside this process, whichever AuditLog it is
 
 
 def digest(line: str) -> str:
@@ -49,20 +52,20 @@ def shorten(value, limit: int = MAX_FIELD):
 class AuditLog:
     def __init__(self, path: Path, session: str):
         self.path, self.session = Path(path), session
-        self.lock = threading.Lock()
-        self.last = self._last_hash()
+        self.lock = _WRITING
+        self.last = self._last_hash() or GENESIS
         self.failed = False            # set when the log can't be written; the app says so once
 
-    def _last_hash(self) -> str:
+    def _last_hash(self) -> str | None:
         try:
             with open(self.path, "rb") as f:
                 f.seek(0, os.SEEK_END)
                 size = f.tell()
                 f.seek(max(0, size - 65536))
                 lines = f.read().decode("utf-8", errors="replace").splitlines()
-            return digest(lines[-1]) if lines else GENESIS
+            return digest(lines[-1]) if lines else None
         except OSError:
-            return GENESIS
+            return None
 
     def write(self, kind: str, **fields) -> None:
         """Append one entry. Never raises: a log that can't be written must not stop the agent (but
@@ -70,10 +73,17 @@ class AuditLog:
         entry = {"t": datetime.datetime.now().isoformat(timespec="seconds"), "session": self.session, "kind": kind,
                  **{k: shorten(v) for k, v in fields.items() if v is not None}}
         with self.lock:
+            # Scale S5: another terminal may write this month's file too. Hold its lock (the OS drops it if that process dies), and
+            # take the previous hash from the file itself, not from what this process wrote last. After a rotation the file is empty
+            # and the chain carries on from the cached hash. If the lock can't be had in LOCK_WAIT seconds, write anyway: a log that
+            # can't be written must not stop the agent.
+            held = False
             try:
                 self.path.parent.mkdir(parents=True, exist_ok=True)
+                held = lockfile.acquire(self.path.with_suffix(".lock"), LOCK_WAIT)
                 if self.path.exists() and self.path.stat().st_size > MAX_FILE:
                     self.path.replace(self.path.with_suffix(".jsonl.1"))
+                self.last = self._last_hash() or self.last
                 entry["prev"] = self.last
                 line = json.dumps(entry, ensure_ascii=False)
                 with open(self.path, "a", encoding="utf-8") as f:
@@ -84,6 +94,9 @@ class AuditLog:
                 self.last = digest(line)
             except OSError:
                 self.failed = True
+            finally:
+                if held:
+                    lockfile.release(self.path.with_suffix(".lock"))
 
     def tail(self, n: int = 20) -> list[dict]:
         try:

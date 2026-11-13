@@ -51,7 +51,7 @@ from harness.journal import Journal, JournalFile, make_journal_tools
 from harness.journal import section_text as journal_section
 from harness.journal import update as update_journal
 from harness.limits import Limits
-from harness.mcp import Server, connect, make_tools
+from harness.mcp import LazyServer, Server, cache_file, connect, load_cache, make_tools, save_cache
 from harness.memory import MIN_FILE_TOKENS, MemoryFile, load_memory, nested_files, note_text, section_text
 from harness.plan import (
     CHOICES,
@@ -159,7 +159,7 @@ class Session:
             if removed_chats:
                 self.history.sweep({i.id for i in self.store.infos()})
         # the window before the provider: a local model's num_ctx is the window (Lesson 59: "auto" measures the GPU and the model)
-        self.window, self.window_reason = resolve_window(settings.provider, settings.model, settings.context_window, settings.base_url)
+        self.window, self.window_reason = resolve_window(settings.provider, settings.model, settings.context_window, settings.base_url, settings.min_speed)
         set_scale(scale(self.window))             # tool limits grow with the window (scale S1)
         self.provider = RetryingProvider(self.make_provider(settings.model), max_retries=settings.max_retries,
                                          fallback=self.make_provider(settings.fallback_model)
@@ -185,7 +185,7 @@ class Session:
             else:                                       # chats aren't saved, so neither is what a task printed
                 folder = self.tasks_temp = Path(tempfile.mkdtemp(prefix="harness-tasks-"))
             self.tasks = TaskManager(folder)
-        tools = default_tools(ws, shell=settings.shell, env_keep=settings.shell_env_keep, web=settings.web_fetch,
+        tools = default_tools(ws, shell=settings.shell, env_keep=settings.shell_env_keep, web=settings.web_fetch, web_search=settings.web_search,
                               web_allow_local=settings.web_allow_local, sandbox=self.sandbox,
                               sandbox_network=settings.sandbox_network, sandbox_required=required, history=self.history, tasks=self.tasks,
                               graph=settings.graph)
@@ -206,7 +206,7 @@ class Session:
             tools = tools + make_journal_tools(self.journal, self.permissions.taint, self.who)
             if self.journal.exists() or settings.journal == "on":
                 self.permissions.rules.append(Rule.parse("update_progress", "allow", "journal"))   # blanket: ends with untrusted reading
-        self.mcp: dict[str, Server | str] = {}          # MCP servers (Lesson 51): name -> the running server, or why it didn't start
+        self.mcp: dict[str, Server | LazyServer | str] = {}   # MCP servers (Lesson 51): name -> the server (or its cache, started at its first call), or why it didn't start
         tools = tools + self.start_mcp()
         for warning in self.permissions.unknown_tools([t.name for t in tools]):
             ui.warn(f"warning: {warning}")
@@ -430,11 +430,18 @@ class Session:
     # --- MCP servers (Lesson 51) -------------------------------------------------------------------------
     def start_mcp(self) -> list:
         """Start the servers in the settings, all at once (a slow one doesn't hold up the rest), and make their tools. One that fails is reported
-        and left out: the session works without it."""
+        and left out: the session works without it. A server seen before isn't started at all (scale S5): its saved tool list is used and
+        it starts at its first call."""
         def start(item):
             name, spec = item
+            cache = cache_file(config.USER_DIR / "cache" / "mcp", name, spec)
             try:
-                return name, connect(name, spec, self.ws.root, config.USER_DIR / "logs")
+                saved = load_cache(cache)
+                if saved is not None:
+                    return name, LazyServer(name, spec, self.ws.root, config.USER_DIR / "logs", cache, saved)
+                server = connect(name, spec, self.ws.root, config.USER_DIR / "logs")
+                save_cache(cache, server)
+                return name, server
             except Exception as e:                   # it didn't start, didn't answer, or speaks another version
                 return name, str(e) or type(e).__name__
         servers = self.settings.mcp_servers
@@ -990,6 +997,8 @@ class Session:
         for server in self.mcp.values():                # a server never outlives the session either
             if not isinstance(server, str):
                 server.close()
+        if self.chat is not None:
+            self.chat.release()                         # scale S5: the chat is free for other terminals now
         if self.tasks_temp is not None:
             shutil.rmtree(self.tasks_temp, ignore_errors=True)
         if self.history_temp is not None:               # chats aren't saved, so neither is what could undo them
@@ -1177,12 +1186,13 @@ class Session:
                 self._status_error_shown = True
             return None
 
-    def set_window(self, value) -> str:
-        """Change the context window while the chat goes on (Lesson 59): `value` is a number of tokens or "auto". The model server is asked
+    def set_window(self, value, fresh: bool = False) -> str:
+        """Change the context window while the chat goes on (Lesson 59): `value` is a number of tokens or "auto" (`fresh`: measure again,
+        scale S2; it takes minutes). The model server is asked
         for the new size (Ollama reloads the model once), the budget and the system prompt follow. Returns why it is this size."""
         s = self.settings
         s.context_window, s.sources["context_window"] = value, "command"
-        self.window, self.window_reason = resolve_window(s.provider, self.provider.model, value, s.base_url)
+        self.window, self.window_reason = resolve_window(s.provider, self.provider.model, value, s.base_url, s.min_speed, fresh)
         set_scale(scale(self.window))
         self.provider.inner = self.make_provider(self.provider.model)
         if self.provider.fallback is not None:

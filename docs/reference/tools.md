@@ -12,6 +12,7 @@ Tools the model can call. Paths are relative to the workspace root.
 | `write_file` | no | no | no | Create a file, or replace a whole file the model has read. A copy of an existing file is kept first ([undo](../user-guide/undo.md)). |
 | `run_shell` | no | no | yes | Run a shell command; returns the exit code and output, or with `background` starts it and returns an id ([background tasks](../user-guide/background-tasks.md)). |
 | `web_fetch` | no | yes | yes | Fetch one web page and return its text. |
+| `web_search` | no | yes | yes | Search the web (DuckDuckGo) and return result titles, links and snippets. |
 | `remember` | no | no | no | Save a note for later chats in this project (unless `auto_memory` is `off`). |
 | `recall` | yes | yes | yes | Show a saved note, or list them. |
 | `forget` | no | no | no | Delete a saved note. |
@@ -168,6 +169,24 @@ Result: a status line (`exit code 0 (success) · 1.2 s · in .`, or `TIMED OUT a
 then `--- stdout ---` and `--- stderr ---` sections, or `(no output)`. Long output keeps the
 first 30% and the last 70% of about 7,000 characters, because summaries (test results,
 errors) are usually at the end.
+
+## `web_search`
+Available unless `web_search` is `false` in the [settings](configuration.md). Not read-only: the search asks
+the first time (`always` allows the tool for the session, or write a rule such as `web_search(python*)`; the
+pattern is matched against the query). Never held back behind `tool_search`.
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `query` | string | yes | | What to search for. |
+| `max_results` | integer | no | `8` | How many results to return; at most 20. |
+
+Result: a header line, then numbered results, each a title, the real address (DuckDuckGo's redirect link is
+unwrapped; ads are left out) and a snippet. Read a result with `web_fetch`. The request goes through the same
+guard as `web_fetch` (public servers, 15 seconds, byte limit) to `https://html.duckduckgo.com/html/`, and the
+result is [untrusted content](../user-guide/untrusted-content.md): fenced, and it taints the chat. The query is
+sent to DuckDuckGo. Failures are one `Error:` line: an HTTP error, no results, or DuckDuckGo refusing the
+automated search (it sometimes shows a "slow down" page); none of them is worth repeating at once. The page is
+meant for browsers and its markup can change ([ADR 0064](../adr/0064-web-search-reads-duckduckgos-html-page.md)).
 
 ## `web_fetch`
 Available unless `web_fetch` is `false` in the [settings](configuration.md). Not read-only: the first fetch from

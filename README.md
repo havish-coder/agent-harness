@@ -98,7 +98,7 @@ cd agent-harness
 python -m venv .venv
 .venv\Scripts\activate            # Windows; on macOS/Linux: source .venv/bin/activate
 pip install -e ".[tui,dev]"
-harness --workspace workspace
+harness --workspace workspace      # the sample folder; with no --workspace the agent works in the folder you are in
 ```
 
 Prefer a browser? `harness --web --workspace workspace` opens the same agent as a dashboard

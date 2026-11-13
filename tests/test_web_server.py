@@ -39,8 +39,8 @@ class Streamer:
     """A model that streams its scripted replies a few characters at a time, `delay` seconds apart."""
     model = "streamer"
 
-    def __init__(self, replies, delay=0.0):
-        self.replies, self.delay = list(replies), delay
+    def __init__(self, replies, delay=0.0, gate=None):
+        self.replies, self.delay, self.gate = list(replies), delay, gate      # gate: an Event the first reply waits for
 
     def chat(self, messages, tools):
         return self.replies.pop(0)
@@ -48,6 +48,8 @@ class Streamer:
     def stream(self, messages, tools):
         reply = self.replies.pop(0)
         text = reply.message.content
+        if self.gate is not None:
+            self.gate.wait(10)
         for i in range(0, len(text), 3):
             time.sleep(self.delay)
             yield TextDelta(text[i:i + 3])
@@ -92,14 +94,14 @@ class Web:
 def web(tmp_path, monkeypatch):
     servers = []
 
-    def make(replies, delay=0.0, approver=True, **settings):
+    def make(replies, delay=0.0, approver=True, gate=None, **settings):
         monkeypatch.setattr(config, "USER_DIR", tmp_path / "home")
         root = tmp_path / "proj"
         root.mkdir(exist_ok=True)
         base = {"save_chats": False, "auto_memory": "off", "journal": "off", "file_history": False, "todo": False}
         ui = WebUI(Hub())
         session = Session(Settings(**(base | settings)), Workspace(root), ui, WebApprover(ui) if approver else None, interface="web")
-        session.agent.provider = Streamer(replies, delay)
+        session.agent.provider = Streamer(replies, delay, gate)
         server = start(session, load_commands(root), port=0)
         threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
         servers.append(server)
@@ -684,10 +686,14 @@ def test_a_send_after_the_last_queue_check_starts_its_own_run(web, monkeypatch):
 
 
 def test_a_queued_bang_command_waits_and_then_runs_through_handle_line(web):
-    w = web([answer("x" * 150)], delay=0.01)
-    w.send("first")
-    assert w.send("!echo banged-out").json() == {"ok": True, "queued": 1}
-    assert w.client.get("/api/state").json()["queue"] == ["!echo banged-out"]
+    gate = threading.Event()                                                     # the first turn is held until the queue has been checked
+    w = web([answer("x" * 150)], gate=gate)
+    try:
+        w.send("first")
+        assert w.send("!echo banged-out").json() == {"ok": True, "queued": 1}
+        assert w.client.get("/api/state").json()["queue"] == ["!echo banged-out"]
+    finally:
+        gate.set()
     w.events(until=lambda e: e["type"] == "queue" and e["items"] == [])
     idle(w)
     assert any("banged-out" in n for n in w.session.agent.pending_notes)        # no model turn: the agent sees the output with the next message

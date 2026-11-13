@@ -1,6 +1,6 @@
 # Reading web pages
 
-The agent has one web tool, `web_fetch`: it downloads **one page** (HTML, plain text, JSON, XML) and
+The agent's web tools are `web_fetch` and, to find pages, `web_search` (below). `web_fetch`: it downloads **one page** (HTML, plain text, JSON, XML) and
 returns its text. It's meant for documentation and for pages you point it to:
 
 ```text
@@ -13,6 +13,18 @@ you> Read https://docs.python.org/3/library/pathlib.html and tell me how to list
 
 It never runs scripts, submits forms, logs in, or downloads files: a page comes back as text, with
 scripts and styles removed and links kept as `text (url)`.
+
+## Searching
+`web_search` finds the page to read: give it a query and it returns numbered titles, addresses and snippets
+from DuckDuckGo's free HTML results page (no account or key). The agent then reads one with `web_fetch`.
+
+- It asks the first time, like `web_fetch`. `a` allows searching for the session; for good, add `web_search`
+  to your allow rules, or narrow it by query: `web_search(python*)`. After a page has been read, a blanket allow (`a`, or
+  `web_search` with no pattern) pauses and the search asks again, because the query is text that leaves your machine.
+- The query is sent to DuckDuckGo. Results are fenced as [untrusted content](untrusted-content.md).
+- DuckDuckGo may refuse automated searches for a while (a "slow down" page), and its page layout can change.
+  The tool says so in one line instead of guessing; give the agent a URL for `web_fetch` meanwhile.
+- `"web_search": false` removes it.
 
 ## Permissions
 `web_fetch` isn't a read-only tool: a request tells a server something, even if only the address.
@@ -80,7 +92,7 @@ blocked. You're still asked about each site as usual.
 through commands you approve.
 
 ## What this isn't
-It's not a search engine (the agent needs a URL) and not a browser (no JavaScript: pages that build
+It's not a browser (no JavaScript: pages that build
 their content in the browser come back mostly empty). It isn't a guarantee either: it keeps the
 agent off your private network and puts the page in a fence, but a page you allow can still mislead
 the model. Treat the answer as you would any web page's content.

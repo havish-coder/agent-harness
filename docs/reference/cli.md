@@ -10,7 +10,7 @@ harness [--provider NAME] [--model MODEL] [--base-url URL] [--fallback-model MOD
 | `--model` | `qwen3:4b-instruct` for Ollama | Model name. Must support tool calling. Required for cloud providers. |
 | `--base-url` | the provider's | Another server address, e.g. any OpenAI-compatible server. |
 | `--fallback-model` | none | A second model on the same provider, used when the main one keeps failing with temporary errors. |
-| `--workspace` | `workspace` | Folder the agent works in. Must exist. |
+| `--workspace` | the current folder | Folder the agent works in. Must exist. The home folder or a drive root is allowed, with a warning, and the code graph won't index it. |
 | `--max-steps` | `20` | Maximum model calls per request before the agent stops. |
 | `--context-window` | `auto` | The model's window in tokens: what the harness plans for, and Ollama's `num_ctx`. `auto`: the largest that keeps a local Ollama model on your GPU (8,192 when it can't tell), a cloud model's own window. A number (at least 4,096) is used as it is. `/window` changes it while you work ([a bigger window](../user-guide/context.md#a-bigger-window)). |
 | `--mode` | `default` | Permission mode: `default`, `accept-edits`, `plan` or `bypass`. See [permissions](../user-guide/permissions.md). |
@@ -18,17 +18,29 @@ harness [--provider NAME] [--model MODEL] [--base-url URL] [--fallback-model MOD
 | `--no-stream` | off | Wait for each complete reply instead of showing text as it is generated. |
 | `--plain` | off | Plain text: no colours, Markdown rendering or spinner. Automatic when output isn't a terminal, or when `NO_COLOR` is set. |
 | `--show-config` | | Print the effective settings and which layer each came from, then exit. |
-| `-c`, `--continue` | off | Carry on with the most recent chat in this folder ([chats](../user-guide/chats.md)). |
+| `-c`, `--continue` | off | Carry on with the most recent chat in this folder that isn't open in another terminal ([chats](../user-guide/chats.md)). |
 | `-r`, `--resume [CHAT]` | | Carry on with a saved chat: its number in `/chats`, a word from its title, or the start of its id. With no value, choose from a list. |
 | `--fresh` | off | Don't read the project's progress journal this time ([journal](../user-guide/journal.md)). |
 | `--no-save` | off | Don't save this conversation (the `save_chats` setting, for one run). |
 | `--worktree NAME` | | Work in a git worktree of your own: `<repository>/.harness/worktrees/NAME` on branch `harness/NAME`, made from the commit checked out now, or resumed. Removed when you leave if nothing in it changed; otherwise kept, with the commands to carry on, merge or remove it ([worktrees](../user-guide/worktrees.md)). |
-| `--web [PORT]` | | Open the agent in your browser instead of the terminal: a server on `127.0.0.1`, port 8765 unless you give one (`0` picks a free one). Prints the address with its key and opens it ([web UI](../user-guide/web-ui.md)). |
+| `--web [PORT]` | | Open the agent in your browser instead of the terminal: a server on `127.0.0.1`, port 8765, or a free one when another terminal has it (`--web 8765` is the same as `--web`); any other port you give must be free, or it is an error (`0` picks a free one). Prints the address with its key and opens it ([web UI](../user-guide/web-ui.md)). |
 | `--no-browser` | off | With `--web`: print the address, don't open a browser. |
 | `-p`, `--print PROMPT` | | Headless: run one request, print the answer, exit. `-` reads the prompt from stdin. No one can be asked, so a call that needs approval is refused; allow changes with `--mode accept-edits` or `--yes` ([headless mode](../user-guide/headless.md)). |
 | `--output-format` | `text` | With `-p`: `text`, `json` or `stream-json`. An error without `-p`. |
 | `--max-cost USD` | the `limits.cost` setting | Stop when this chat has cost this much (the [cost limit](../user-guide/audit-and-limits.md), for this run). |
 | `--think` | off | For thinking models (e.g. `qwen3:4b`): ask for reasoning in a separate field and show it dimmed. |
+
+## `harness setup`
+
+```text
+harness setup
+```
+
+Asks a few questions and writes `~/.harness/settings.json` (other keys kept): the provider and the model, and for Ollama the slowest
+speed you accept (`min_speed`, default 25 tokens a second), an offer to switch Ollama to a quantized KV cache (on Windows it runs `setx`
+for `OLLAMA_FLASH_ATTENTION` and `OLLAMA_KV_CACHE_TYPE`, restarts the Ollama app and waits for it; elsewhere it prints the commands), then a
+benchmark that saves `context_window` and `min_speed`. A cloud model the harness has no window for gets a question for its window and
+reply limit. No agent runs. See [measured windows](../user-guide/context.md#measured-the-biggest-window-that-is-still-fast-enough).
 
 ## `harness graph`
 
@@ -38,7 +50,7 @@ harness graph query "TEXT" [-n N] [--workspace PATH]
 harness graph serve [--workspace PATH]
 ```
 
-The [code graph](../user-guide/code-graph.md) without the agent. `--workspace` defaults to `workspace`, like `harness` itself, and goes after the action.
+The [code graph](../user-guide/code-graph.md) without the agent. `--workspace` defaults to the current folder, like `harness` itself, and goes after the action. In the home folder or a drive root it refuses (too big to index). If another terminal is refreshing the index at that moment, the command says so and uses the index as it is.
 
 | Action | Description |
 |---|---|

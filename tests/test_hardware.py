@@ -86,8 +86,10 @@ def test_what_cant_be_found_out_gives_8k():
 
 # --- the window in a session (Lesson 59) -------------------------------------------------------------------------------
 
-def test_resolve_window_by_provider(monkeypatch):
+def test_resolve_window_by_provider(monkeypatch, tmp_path):
+    from harness import config
     from harness.context import windows
+    monkeypatch.setattr(config, "USER_DIR", tmp_path)                  # no saved measurement of a real model may answer instead
     assert windows.resolve_window("ollama", "m", 20_000) == (20_000, "set to 20,000")                     # a number always wins
     assert windows.resolve_window("ollama", "m", "auto", "http://gpu-box.lan:11434")[0] == FLOOR          # another computer: not measured
     assert windows.resolve_window("anthropic", "claude-sonnet-5-5", "auto") == (200_000, "auto: 200,000 (the model's window)")
@@ -108,6 +110,7 @@ def test_the_window_changes_while_the_chat_goes_on(tmp_path, monkeypatch):
     from harness import config
     from harness.commands import load_commands
     from harness.config import Settings
+    from harness.context import windows
     from harness.context.prompt import PROMPT_SHARE
     from harness.session import Session
     from harness.tui.plain import PlainUI
@@ -125,6 +128,7 @@ def test_the_window_changes_while_the_chat_goes_on(tmp_path, monkeypatch):
     assert "16,384 tokens (set to 16,384)" in said and s.settings.context_window == 16_384 and s.settings.sources["context_window"] == "command"
     assert s.status()["context_window"] == 16_384 and s.prompt.budget == int(16_384 * PROMPT_SHARE)    # the prompt's share grew too
     assert "usage" in run("/window 100") and "usage" in run("/window lots") and s.window == 16_384
+    monkeypatch.setattr(windows.bench, "tune", lambda *a: (8192, "auto: 8,192", []))       # /window auto measures: not on a real server here
     assert "8,192 tokens" in run("/window auto") and s.window == 8192
     assert "context window: 8,192 tokens" in run("/window") and "window: auto" in run("/context")
 
@@ -155,3 +159,23 @@ def test_a_smaller_window_mid_chat_clears_old_results_instead_of_stopping(tmp_pa
     assert before.level == "ok" and after.level == "full" and after.limit == 8_192 - 2_048
     assert s.agent.run("what was in part0?") == "still here"
     assert s.agent.cleared_results > 0 and s.context.check(s.agent.messages, schemas).level != "full"
+
+
+# --- scale S2: hybrid cache, free RAM -----------------------------------------------------------------------------------
+
+def test_a_hybrid_model_lists_kv_heads_per_layer_and_the_sum_is_the_cache(monkeypatch):
+    info = {"hy.block_count": 4, "hy.attention.head_count_kv": [8, 0, 8, 0], "hy.attention.key_length": 128, "hy.context_length": 131_072}
+    monkeypatch.setattr(hardware, "ollama", fake_ollama(info, [{"name": "hy:1b", "size": 1_000_000_000}]))
+    facts = model_facts("hy:1b")
+    assert facts.kv_total == 16 and facts.per_token() == 2 * 16 * 128 * 2        # the sum replaces layers x heads, not multiplied by layers again
+    assert QWEN.per_token() == 2 * 36 * 8 * 128 * 2 and QWEN.kv_total == 0
+
+
+def test_free_ram_is_a_number_or_none(monkeypatch):
+    ram = hardware.free_ram()
+    assert ram is None or (isinstance(ram, int) and ram > 0)
+    monkeypatch.setattr(hardware.platform, "system", lambda: "Plan9")
+    assert hardware.free_ram() is None
+    monkeypatch.setattr(hardware.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(hardware, "run", lambda *c: "17179869184\n")
+    assert hardware.free_ram() == 8 * GIB

@@ -5,7 +5,15 @@ import subprocess
 import pytest
 
 from harness import config
-from harness.config import ConfigError, load_dotenv, load_settings, parse_dotenv, write_local_setting
+from harness.config import (
+    ConfigError,
+    check_layer,
+    load_dotenv,
+    load_settings,
+    parse_dotenv,
+    write_local_setting,
+    write_setting,
+)
 from harness.security.trust import set_trusted
 
 
@@ -154,3 +162,14 @@ def test_dotenv_not_ignored_by_git_warns(home, ws):
     assert warnings and "not ignored by git" in warnings[0]
     write(ws / ".gitignore", ".env\n")
     assert load_dotenv(ws, environ={})[1] == []
+
+
+def test_write_setting_keeps_other_keys_and_min_speed_must_be_positive(tmp_path):
+    path = tmp_path / "sub" / "settings.json"
+    write_setting(path, "think", True)
+    write_setting(path, "min_speed", 30)
+    assert json.loads(path.read_text()) == {"think": True, "min_speed": 30}
+    assert check_layer({"min_speed": 12.5}, "t") == []
+    for bad in (0, -1, True, "fast"):
+        with pytest.raises(ConfigError):
+            check_layer({"min_speed": bad}, "t")

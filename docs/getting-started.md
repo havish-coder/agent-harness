@@ -91,7 +91,9 @@ changes until you accept ([plan mode](user-guide/plan-mode.md)).
 
 ## 6. Point it at your own folder
 ```bash
-harness --workspace C:\path\to\a\project
+cd C:\path\to\a\project
+harness                                   # the folder you are in is the default
+harness --workspace C:\path\to\a\project  # or name it
 ```
 
 > **Safety:** the file tools only reach the workspace folder (and folders you add), and anything that

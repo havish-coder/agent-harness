@@ -35,16 +35,35 @@ is below 1.0, minor releases may contain breaking changes.
   paths and docstrings, ignoring filler words. The `graph` setting (default on) turns the tools and a prompt sentence on or off.
 - `harness graph build|query "TEXT"|serve`: build the index, ask it from the command line, or offer the same five tools
   to another agent as an MCP server.
+- `harness setup`: a wizard that picks the provider and model, offers to switch Ollama to a quantized KV cache (flash attention
+  plus `q8_0`, or `q4_0` when needed; on Windows with `setx` and an Ollama restart, elsewhere as printed commands), benchmarks
+  window sizes and saves the largest one that still writes at least `min_speed` tokens a second (new setting, default 25). For
+  a cloud model it doesn't know, it asks for the window and output limit. ADR 0062.
+- The measured window is cached in `~/.harness/cache/hardware.json` (keyed by Ollama's version, the model's digest, the GPU and
+  `min_speed`) and used by `context_window: "auto"` at start; `/window auto` measures again. Models whose layers don't all keep
+  a KV cache are sized per layer.
+- `web_search` (setting `web_search`, default on): searches DuckDuckGo's HTML results page, no key needed, and returns titles,
+  links and snippets for `web_fetch` to read. Fetched like `web_fetch` (public addresses only, size and time limits), results
+  fenced as untrusted, asked first by the permission rules. ADR 0064.
+- Several terminals in one folder: a chat open in one terminal is locked (an operating-system lock, released if the process
+  dies), `-c` resumes the newest chat that isn't open elsewhere, and `/resume` says when a chat is open in another terminal. The
+  audit log's hash chain stays whole with several writers. ADR 0063.
+- MCP servers start at their first tool call: their tool lists are cached in `~/.harness/cache/mcp/`, and `/mcp` shows a server
+  not started yet.
 
 ### Changed
-- `web_fetch` is always shown to the model, also in small windows where other tools wait for `tool_search`. A small model
-  no longer falls back to `curl` in the shell.
+- `web_fetch` is always shown to the model, also in small windows where other tools wait for `tool_search`.
+  Before, a small model saw only its name and had to find it with `tool_search` first.
 - `web_fetch` leaves out menus, banners, footers and sidebars (`nav`, page-level `header`, `footer`, `aside`), so the character
   budget goes to the page's content. A page that has almost nothing outside them is returned whole.
 - `grep`, `glob` and the file listing in the system prompt skip what your `.gitignore` files list (read without git).
 - The system prompt asks for LaTeX only in mathematical formulas; the plain terminal now shows math as Unicode too.
 - `grep`, `glob` and the file listing also honour `.git/info/exclude`; `tool_search` matches word forms better
   ("estimated" finds `estimate`).
+- The workspace is the current folder by default (`--workspace` was `workspace`), for `harness` and `harness graph` alike. In your
+  home folder or a drive root you get a warning and the code graph doesn't index.
+- The web page uses a free port when 8765 is taken.
+- `.harness/graph/` and `.harness/tool-results/` carry their own `.gitignore`, so they don't show up in `git status`.
 
 ### Fixed
 - A `plugin.json` or `~/.harness/plugins.json` that is valid JSON of the wrong shape (`[]`, a list for `options` or `choices`, an entry
@@ -78,6 +97,8 @@ is below 1.0, minor releases may contain breaking changes.
   down to under 1 ms for a repeat check of 1.5M characters).
 - The rich terminal re-renders a streaming answer at most every 100 ms instead of on every token, which made long answers slower
   and slower.
+- Two terminals refreshing the code graph at once: the second skips its refresh instead of failing with "database is locked".
+- A web-server test that depended on timing (a queued `!` command) no longer fails under load.
 
 ## [0.9.0] - 2026-10-13
 

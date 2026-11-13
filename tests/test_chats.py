@@ -616,3 +616,26 @@ def test_a_continued_reply_replays_with_the_continue_note_and_both_parts(tmp_pat
         ("user", "write a long thing"), ("assistant", "Part one, "),
         ("user", "[Note from the harness: your r"), ("assistant", "part two.")]
     assert logged(s) == live(s)
+
+
+def test_closing_the_session_frees_its_chat_for_other_terminals(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+    from pathlib import Path
+    s = make_session(tmp_path, monkeypatch)
+    s.agent.provider = Script([text("hi")])
+    s.agent.run("hello")
+    lock = s.chat.path.with_suffix(".lock")
+    probe = [sys.executable, "-c", "import sys; from pathlib import Path; from harness import lockfile; sys.exit(lockfile.is_locked(Path(sys.argv[1])))", str(lock)]
+    root = str(Path(__file__).resolve().parent.parent)
+    assert subprocess.run(probe, cwd=root).returncode == 1          # open here: locked for others
+    s.close()                                                        # `s` is still referenced: only close can free it
+    assert subprocess.run(probe, cwd=root).returncode == 0
+
+
+def test_resume_of_a_chat_open_in_another_terminal_says_so_plainly(tmp_path, monkeypatch):
+    s = make_session(tmp_path, monkeypatch)
+    old = fill(s.store, "busy chat")
+    old.release()
+    monkeypatch.setattr("harness.chats.lockfile.is_locked", lambda path: True)       # as if another terminal held it
+    assert run(s, "/resume busy") == "that chat is open in another terminal"

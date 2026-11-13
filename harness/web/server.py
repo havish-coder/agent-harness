@@ -40,7 +40,7 @@ import httpx
 
 from harness import config, plugins
 from harness.agent import REASON_CHARS
-from harness.chats import ChatStore
+from harness.chats import ChatLocked, ChatStore
 from harness.cli import announce, handle_line
 from harness.commands import load_commands, resume_text
 from harness.config import ConfigError, describe, load_dotenv, load_settings
@@ -483,7 +483,11 @@ class WebApp:
         self.session, self.commands = session, commands
         self.flags |= overrides
         self.notes = [e for i, data in self.ui.hub.events if i > first and (e := json.loads(data))["type"] in ("info", "warn")]
-        info = session.store.find(resume) if resume and session.store is not None else None
+        try:
+            info = session.store.find(resume) if resume and session.store is not None else None
+        except ChatLocked as e:                                  # scale S5: open in another terminal
+            self.ui.warn(f"{e}; this one stays as it is")
+            info = None
         if info is not None:
             self.ui.info(resume_text(session, info))
 
@@ -723,6 +727,19 @@ def start(session: Session, commands, port: int = DEFAULT_PORT, flags: dict | No
     return Server(WebApp(session, commands, flags), port)
 
 
+def listen(session: Session, commands, port: int, flags: dict | None) -> Server:
+    """`start`, except that the usual port, when another terminal has it, becomes any free one (scale S5). ponytail: `--web 8765` is
+    the same as `--web`, so it falls back too; a port you chose any other way is an error when it is taken."""
+    try:
+        return start(session, commands, port, flags)
+    except OSError:
+        if port != DEFAULT_PORT:
+            raise
+        server = start(session, commands, 0, flags)
+        print(f"port {DEFAULT_PORT} is in use (another terminal?); using {server.server_port} instead", flush=True)
+        return server
+
+
 def open_page(url: str) -> Path:
     """Open the page in the browser without putting its key on a command line, where other users of this computer can read it
     (a process list; /proc on Linux): the browser is given a private file that redirects to the address. Returns the file, which
@@ -740,7 +757,7 @@ def serve(workspace: Path, flags: dict, port: int = DEFAULT_PORT, open_browser: 
     ui = WebUI(Hub())
     session, commands = build_session(workspace, flags, ui, fresh)
     try:
-        server = start(session, commands, port, flags)
+        server = listen(session, commands, port, flags)
     except OSError as e:
         session.close()
         raise OSError(f"can't listen on port {port} ({e.strerror or e}): another program may be using it. Try --web 0 for a free port") from e

@@ -46,6 +46,7 @@ class Settings:
     fallback_model: str | None = None
     temperature: float | None = None
     context_window: int | str = "auto"  # tokens, or "auto": sized from the GPU and the model (Lesson 59); a local model's num_ctx
+    min_speed: float = 25.0             # tokens a second the window may cost: auto picks the largest window that still writes this fast (scale S2)
     max_output_tokens: int = 4096       # per reply; stops a model stuck repeating itself
     max_steps: int = 20
     stream: bool = True
@@ -70,6 +71,7 @@ class Settings:
     redact_secrets: bool = True                  # hide secrets in tool results and exports (Lesson 34)
     limits: dict = field(default_factory=lambda: dict(DEFAULT_LIMITS))   # per chat: tool_calls, cost ($), tokens, minutes
     web_fetch: bool = True                       # give the agent the web_fetch tool (Lesson 32)
+    web_search: bool = True                      # give the agent the web_search tool, backed by DuckDuckGo (scale S1b)
     web_allow_local: list = field(default_factory=list)   # "host" or "host:port" entries web_fetch may reach on this machine
     fence_untrusted: bool = True                 # wrap file text, command output, web pages in <untrusted> tags (Lesson 31)
     microcompact: bool = True                    # replace old tool results by notes when the window fills (Lesson 38)
@@ -111,10 +113,10 @@ def layer_files(workspace: Path) -> list[tuple[str, Path]]:
 TYPES: dict[str, tuple] = {
     "provider": (str,), "model": (str, type(None)), "base_url": (str, type(None)),
     "fallback_model": (str, type(None)), "temperature": (int, float, type(None)),
-    "context_window": (int, str), "max_output_tokens": (int,), "max_steps": (int,), "stream": (bool,), "think": (bool,), "keep_alive": (str,),
+    "context_window": (int, str), "min_speed": (int, float), "max_output_tokens": (int,), "max_steps": (int,), "stream": (bool,), "think": (bool,), "keep_alive": (str,),
     "shell": (str, type(None)), "max_retries": (int,), "prices": (dict,),
     "output_style": (str,), "status_line": (str, type(None)), "additional_directories": (list,),
-    "permission_mode": (str,), "permissions": (dict,), "shell_env_keep": (list,), "fence_untrusted": (bool,), "web_fetch": (bool,), "hooks": (dict,), "audit_log": (bool,), "sandbox": (str,), "sandbox_network": (bool,), "redact_secrets": (bool,),
+    "permission_mode": (str,), "permissions": (dict,), "shell_env_keep": (list,), "fence_untrusted": (bool,), "web_fetch": (bool,), "web_search": (bool,), "hooks": (dict,), "audit_log": (bool,), "sandbox": (str,), "sandbox_network": (bool,), "redact_secrets": (bool,),
     "limits": (dict,), "web_allow_local": (list,), "microcompact": (bool,), "microcompact_keep": (int,), "auto_compact": (bool,), "save_chats": (bool,), "memory": (bool,), "auto_memory": (str,), "journal": (str,), "file_history": (bool,), "todo": (bool,), "graph": (bool,), "subagents": (bool,), "background_tasks": (bool,), "skills": (bool,), "tool_search": (str,), "chat_retention_days": (int,),
     "mcp_servers": (dict,),
 }
@@ -182,6 +184,8 @@ def check_layer(data: dict, where: str) -> list[str]:
         if key == "context_window" and (value != "auto" if isinstance(value, str) else value < MIN_WINDOW):
             raise ConfigError(f"{where}: 'context_window' must be \"auto\" or at least {MIN_WINDOW:,}: the tool definitions and the system prompt alone "
                               "take 2,000 to 3,500 tokens, and a quarter of the window is kept for the reply")
+        if key == "min_speed" and value <= 0:
+            raise ConfigError(f"{where}: 'min_speed' must be above 0 (tokens a second)")
         if key == "tool_search" and value not in TOOL_SEARCH_MODES:
             raise ConfigError(f"{where}: 'tool_search' must be one of {', '.join(TOOL_SEARCH_MODES)}")
         if key == "journal" and value not in AUTO_MEMORY_MODES:
@@ -275,8 +279,12 @@ def env_layer(environ) -> dict:
 
 def write_local_setting(workspace: Path, key: str, value) -> Path:
     """Set one key in <workspace>/.harness/settings.local.json (your own settings for this project), keeping the others."""
+    return write_setting(workspace / ".harness" / "settings.local.json", key, value)
+
+
+def write_setting(path: Path, key: str, value) -> Path:
+    """Set one key in a JSON settings file (made if missing), keeping the others."""
     import tempfile
-    path = workspace / ".harness" / "settings.local.json"
     try:
         data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     except (OSError, ValueError):
