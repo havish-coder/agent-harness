@@ -38,8 +38,10 @@ with a pattern run without asking. /trust if the files are yours.
 
 | Command | Does |
 |---|---|
+| *(start-up)* | the first time you start in a folder you haven't answered about, the terminal asks `Is <folder> your own project? Files and command output here will be treated as yours.` (`[y]` yes, trust it / `[n]` no, treat it as someone else's; Enter means no and asks again next time), and the web page shows the same question as a card with two buttons. Your home folder or a drive root adds a warning and defaults to no. Both answers are remembered in `trusted-folders.json` (`folders` and `untrusted`), so you are asked once per folder. A piped or scripted session, and `-p`, never ask |
+| `harness --trust` | trust the folder for this run only, nothing saved: for `-p` runs and scripts |
 | `/trust` | trust this folder (and the ones below it). Stored in your own settings folder, so a repository can't declare itself trusted |
-| `/untrust` | stop trusting it |
+| `/untrust` | stop trusting it, and remember that you said no (so it isn't asked again) |
 | `/taint` | what untrusted content this chat has read, and whether the folder is trusted |
 | `/taint clear` | "I've looked at it, carry on": broad approvals apply again for this chat |
 | `/reset` | a new conversation has read nothing, so it clears the taint too |

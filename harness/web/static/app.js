@@ -207,6 +207,27 @@ function answered(e) {
   logLine(e.answer === "no" ? "warn" : "dim", `you answered: ${said}`, true);
 }
 
+// --- once per folder: is this your own project? (harness/security/trust.py) ----------------------------------------------------
+function trustCard(t) {
+  const card = el("div", "ask choice"), buttons = el("div", "ask-buttons");
+  card.appendChild(el("div", "ask-title", t.question));
+  if (t.warning) card.appendChild(el("div", "ask-note danger", "! " + t.warning));
+  for (const [key, label] of Object.entries(t.options)) {
+    const b = buttons.appendChild(el("button", "btn " + (key === "y" ? "yes" : "no"), label));
+    b.type = "button";
+    b.addEventListener("click", async () => {
+      const r = await api("/api/trust", { trust: key === "y" });
+      if (r.error) return system("warn", r.error);
+      card.classList.add("done");
+      buttons.querySelectorAll("button").forEach((x) => (x.disabled = true));
+      card.appendChild(el("div", "ask-answer", "→ " + label));
+      refreshState();
+    });
+  }
+  card.appendChild(buttons);
+  chatItem(card);
+}
+
 // --- every event, live or from the saved state, comes through here ---------------------------------------------------------------
 function show(e, live = true) {
   switch (e.type) {
@@ -710,6 +731,7 @@ async function load() {
   lastStreamed = null;
   show({ type: "busy", busy: state.status.busy, status: state.status }, false);
   if (state.question) show(state.question, false);           // the agent was already waiting when this page opened
+  if (state.trust) trustCard(state.trust);
   todos(state.todos);
   tasks(state.tasks);
   showQueue(state.queue);

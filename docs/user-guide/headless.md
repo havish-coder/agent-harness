@@ -6,7 +6,7 @@ run is saved as a chat unless you pass `--no-save`. A slash command works as the
 
 **Nobody can be asked.** There is no approver, so a call that would ask (a file change, a command) is refused and the
 model is told so. Allow changes with `--mode accept-edits`, `--yes` (only in a throwaway folder), or an allow rule in your
-settings. The `ask_user` tool is not offered.
+settings. In a folder you haven't trusted, what the agent reads counts as untrusted content and blocks those blanket approvals after the first read; the refusal says so. Run `/trust` once in that folder (or pass `--trust` for this run only) if it's your own project. The `ask_user` tool is not offered.
 
 ```bash
 harness -p "Summarise README.md"

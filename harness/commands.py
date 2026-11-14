@@ -445,23 +445,28 @@ def _permissions(session, args):
     return f"{verb} {rule} for this session{note}"
 
 
+def apply_trust(session, trusting: bool, save: bool = True) -> str:
+    """Make the session treat its folder as yours (or not), and by default remember it. Shared by /trust, the start-up question and
+    `--trust` (save=False: this run only)."""
+    from harness import config
+    from harness.security.trust import set_trusted
+    if save:
+        set_trusted(session.ws.root, config.USER_DIR, trusting)
+    session.audit("trust", folder=str(session.ws.root), trusted=trusting)
+    session.permissions.taint.trusted = trusting
+    session.refresh_hooks()
+    had_memory = bool(session.memory)
+    session.reload_memory()                       # the folder's HARNESS.md files are yours now (or aren't any more)
+    note = " Its HARNESS.md files are now read as your instructions." if trusting and had_memory else ""
+    if trusting:
+        return (f"trusted: {session.ws.root}. Files you read here no longer count as untrusted content "
+                f"(web pages still do).{note}")
+    return f"no longer trusted: {session.ws.root}. File text and command output now count as untrusted content"
+
+
 def _trust_command(trusting: bool):
     """/trust and /untrust: vouch for this folder (or stop doing so)."""
-    def run(session, args):
-        from harness import config
-        from harness.security.trust import set_trusted
-        set_trusted(session.ws.root, config.USER_DIR, trusting)
-        session.audit("trust", folder=str(session.ws.root), trusted=trusting)
-        session.permissions.taint.trusted = trusting
-        session.refresh_hooks()
-        had_memory = bool(session.memory)
-        session.reload_memory()                       # the folder's HARNESS.md files are yours now (or aren't any more)
-        note = " Its HARNESS.md files are now read as your instructions." if trusting and had_memory else ""
-        if trusting:
-            return (f"trusted: {session.ws.root}. Files you read here no longer count as untrusted content "
-                    f"(web pages still do).{note}")
-        return f"no longer trusted: {session.ws.root}. File text and command output now count as untrusted content"
-    return run
+    return lambda session, args: apply_trust(session, trusting)
 
 
 def _notes_text(session) -> str:

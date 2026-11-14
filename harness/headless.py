@@ -78,6 +78,9 @@ def run_print(args, settings, ws, commands, styles, ui: HeadlessUI) -> int:
         print(f"error: {e}", file=sys.stderr)
         return 1
     session.commands = commands
+    if getattr(args, "trust", False):
+        from harness.commands import apply_trust
+        apply_trust(session, True, save=False)
     try:
         handle_line(session, SimpleNamespace(watching=nullcontext), commands, prompt)
     except KeyboardInterrupt:

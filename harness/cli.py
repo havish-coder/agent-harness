@@ -11,9 +11,9 @@ import atexit
 import sys
 from pathlib import Path
 
-from harness import worktree
+from harness import config, worktree
 from harness.chats import ChatLocked
-from harness.commands import Send, load_commands, resume_text
+from harness.commands import Send, apply_trust, load_commands, resume_text
 from harness.config import USER_DIR, ConfigError, describe, load_dotenv, load_settings
 from harness.graph.index import too_broad
 from harness.headless import HeadlessUI, run_print
@@ -21,7 +21,7 @@ from harness.mentions import expand_mentions
 from harness.providers.base import ProviderError
 from harness.providers.factory import PROVIDERS
 from harness.security.permissions import MODE_HELP, MODES
-from harness.security.trust import is_trusted, set_trusted
+from harness.security.trust import is_answered, is_trusted, set_trusted
 from harness.session import SYSTEM_PROMPT, Session
 from harness.styles import load_styles
 from harness.tui import make_ui
@@ -60,6 +60,8 @@ def parse_args(argv=None):
                    help="permission mode: " + "; ".join(f"{m}: {h}" for m, h in MODE_HELP.items()))
     p.add_argument("--yes", action="store_true",
                    help="same as --mode bypass: run tool calls without asking (only for throwaway folders)")
+    p.add_argument("--trust", action="store_true",
+                   help="treat this folder as your own project for this run only (nothing is saved; /trust saves it)")
     p.add_argument("--no-stream", action="store_true", help="wait for whole replies instead of streaming")
     p.add_argument("--think", action="store_true", help="for thinking models: show their reasoning separately")
     p.add_argument("--plain", action="store_true", help="plain text output (no colours, Markdown or spinners)")
@@ -205,6 +207,31 @@ def announce(session: Session) -> None:
                 "instructions. /trust if you wrote it; /memory shows what was read.")
 
 
+def trust_question(session: Session) -> dict | None:
+    """The once-per-folder question, or None when the folder is trusted or was answered before. Shared by the terminal and the page."""
+    root = session.ws.root
+    if session.permissions.taint.trusted or is_answered(root, config.USER_DIR):
+        return None
+    broad = too_broad(root)
+    warning = f"{root} is your whole home folder or a whole drive: only say yes if everything in it is yours." if broad else ""
+    return {"folder": str(root), "warning": warning,
+            "question": f"Is {root} your own project? Files and command output here will be treated as yours.",
+            "options": {"y": "yes, trust it", "n": "no, treat it as someone else's" + (" (default)" if broad else "")}}
+
+
+def ask_trust(session: Session) -> None:
+    """Terminal start-up: ask once per folder; both answers are saved. Enter or the end of input answers nothing (untrusted, asked again).
+    ponytail: Enter means no for every folder, so the home-folder default needs no special case."""
+    q = trust_question(session)
+    if q is None or not sys.stdin.isatty():
+        return
+    if q["warning"]:
+        session.ui.warn(q["warning"])
+    answer = session.ask_user(q["question"], q["options"])
+    if answer in ("y", "n"):
+        session.ui.info(apply_trust(session, answer == "y"))
+
+
 def handle_line(session: Session, watcher, commands, line: str) -> bool:
     """One line from the user: a request for the agent or a slash command. False for /bye. Shared by the terminal
     and the web server (Lesson 53), so a command behaves the same in both."""
@@ -311,6 +338,8 @@ def main(argv=None):
     except ProviderError as e:
         sys.exit(f"error: {e}")
     session.commands = commands
+    if args.trust:
+        apply_trust(session, True, save=False)
     reader = LineReader(ws, USER_DIR / "history", commands=commands.names(), hud=getattr(ui, "hud", False))
     watcher = KeyWatcher()
     approver.pause = watcher.paused
@@ -325,6 +354,7 @@ def main(argv=None):
         ui.info("first time here? `harness setup` picks a model and a context window for this computer")
     if wt is not None:
         ui.info(f"worktree {wt.name} ({'new' if wt.created else 'resumed'}), branch {wt.branch}: your own checkout is not changed")
+    ask_trust(session)
     announce(session)
     if args.continue_chat or args.resume is not None:
         info = choose_chat(session, args.resume, args.continue_chat, ui)

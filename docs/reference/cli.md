@@ -1,7 +1,7 @@
 # CLI reference
 
 ```text
-harness [--provider NAME] [--model MODEL] [--base-url URL] [--fallback-model MODEL] [--workspace PATH] [--max-steps N] [--context-window TOKENS|auto] [--mode MODE] [--yes] [--no-stream] [--think] [--plain] [--show-config] [-c] [-r [CHAT]] [--no-save] [--fresh] [--worktree NAME] [--web [PORT]] [--no-browser] [-p PROMPT] [--output-format FORMAT] [--max-cost USD]
+harness [--provider NAME] [--model MODEL] [--base-url URL] [--fallback-model MODEL] [--workspace PATH] [--max-steps N] [--context-window TOKENS|auto] [--mode MODE] [--yes] [--trust] [--no-stream] [--think] [--plain] [--show-config] [-c] [-r [CHAT]] [--no-save] [--fresh] [--worktree NAME] [--web [PORT]] [--no-browser] [-p PROMPT] [--output-format FORMAT] [--max-cost USD]
 ```
 
 | Flag | Default | Description |
@@ -15,6 +15,7 @@ harness [--provider NAME] [--model MODEL] [--base-url URL] [--fallback-model MOD
 | `--context-window` | `auto` | The model's window in tokens: what the harness plans for, and Ollama's `num_ctx`. `auto`: the largest that keeps a local Ollama model on your GPU (8,192 when it can't tell), a cloud model's own window. A number (at least 4,096) is used as it is. `/window` changes it while you work ([a bigger window](../user-guide/context.md#a-bigger-window)). |
 | `--mode` | `default` | Permission mode: `default`, `accept-edits`, `plan` or `bypass`. See [permissions](../user-guide/permissions.md). |
 | `--yes` | off | Same as `--mode bypass`: tool calls run without asking, except deny rules and protected paths. Only for throwaway folders. |
+| `--trust` | off | Treat this folder as your own project for this run only, nothing saved (`/trust` saves it). Files and command output stop counting as untrusted content, so a headless `-p` run isn't refused after its first `read_file` ([untrusted content](../user-guide/untrusted-content.md)). |
 | `--no-stream` | off | Wait for each complete reply instead of showing text as it is generated. |
 | `--plain` | off | Plain text: no colours, Markdown rendering or spinner. Automatic when output isn't a terminal, or when `NO_COLOR` is set. |
 | `--show-config` | | Print the effective settings and which layer each came from, then exit. |

@@ -42,8 +42,8 @@ import httpx
 from harness import config, plugins
 from harness.agent import REASON_CHARS
 from harness.chats import ChatLocked, ChatStore
-from harness.cli import announce, handle_line
-from harness.commands import load_commands, resume_text
+from harness.cli import announce, handle_line, trust_question
+from harness.commands import apply_trust, load_commands, resume_text
 from harness.config import ConfigError, describe, load_dotenv, load_settings
 from harness.context.rolling import describe as describe_roll
 from harness.providers.base import ProviderError
@@ -581,6 +581,7 @@ class WebApp:
                  for t in (s.tasks.tasks.values() if s.tasks else [])]
         return {"status": self.status(), "messages": self.notes + transcript(list(s.agent.messages)), "last_event": last,
                 "todos": s.todos.as_data(), "tasks": tasks, "queue": list(self.queue), "question": self.ui.question.payload if self.ui.question else None,
+                "trust": trust_question(s),
                 "chat": {"id": s.chat.id, "title": s.chat.title} if s.chat else None}
 
 
@@ -713,6 +714,13 @@ class Handler(BaseHTTPRequestHandler):
             why = (app.open_project(body.get("path")) if url.path == "/api/project" else
                    app.connect(body.get("provider"), body.get("model", ""), body.get("base_url", "")))
             return self.json({"ok": True}) if why is None else self.json({"error": why}, 409 if "running" in why else 400)
+        if url.path == "/api/trust":              # the once-per-folder question; the same token, Origin and JSON checks as every POST
+            if not isinstance(body.get("trust"), bool) or trust_question(app.session) is None:
+                return self.json({"error": "send {\"trust\": true or false} while the folder's question is open"}, 400)
+            if app.busy:
+                return self.json({"error": "a request is running"}, 409)
+            app.ui.info(apply_trust(app.session, body["trust"]))
+            return self.json({"ok": True})
         if url.path == "/api/answer":
             why = app.ui.reply(body.get("id"), body.get("answer"), body.get("reason", ""))
             return self.json({"ok": True}) if why is None else self.json({"error": why}, 409 if "waiting" in why else 400)

@@ -9,6 +9,7 @@ is below 1.0, minor releases may contain breaking changes.
 ## [Unreleased]
 
 ### Changed
+- Folder trust is asked once. The first time you start in a folder you haven't answered about (terminal, or the web page's first load), the harness asks "Is <folder> your own project?" and remembers both answers in `trusted-folders.json` (a new `untrusted` list; older files still load). Yes means reading files there no longer taints the chat, so bypass, accept-edits and "always" work as set; the home folder or a drive root warns and defaults to no. `/trust` and `/untrust` still change it. `-p` never asks: its refusal now says to run `/trust` in the folder or use the new `--trust` (this run only, nothing saved).
 - The system prompt is rewritten around one short coding loop (look → write the file → run it → read the error, fix and re-run, up to 3 tries → report), with `web_search` only for what isn't on this machine or in the project. At a 32K window it is 670 tokens instead of 1,440. The workspace listing shows folders with file counts (130 tokens instead of 795).
 - A new Environment section tells the model the installed Python, Node, git and Ollama versions and the Ollama models, marking the one it runs on. It is probed in parallel and cached for 24 hours in `~/.harness/cache/environment.json`.
 - Tool descriptions say when to use each tool, not how it works: 2,166 tokens for the 23 tools instead of 3,216.

@@ -57,6 +57,8 @@ MAX_PARALLEL = 8   # concurrency-safe calls run on up to this many threads (Less
 HOOK_REFUSAL = "a hook refused it:"
 NO_APPROVER = ("Error: this tool call can change things and needs the user's approval, "
                "but approval isn't possible in this session. Use read-only tools only.")
+NOT_TRUSTED = (" It was blocked because this folder isn't trusted, so what the agent read counts as untrusted content: "
+               "tell the user to run /trust in this folder (or harness --trust) if it's their own project.")
 
 
 class Agent:
@@ -489,7 +491,9 @@ class Agent:
         if decision.action == "ask":
             answer = self.ask_user(call, tool, decision)
             if answer is None:
-                return None, NO_APPROVER
+                taint = getattr(self.permissions, "taint", None)       # a test's stand-in permissions may have none
+                tainted = taint is not None and not taint.trusted and decision.reason == taint.reason()
+                return None, NO_APPROVER + (NOT_TRUSTED if tainted else "")
             if isinstance(answer, tuple) and answer[0] == "no":     # a tuple is truthy: unpack before `not answer` (upgrade U11)
                 reason = str(answer[1]).strip()[:REASON_CHARS] if len(answer) > 1 else ""
                 self.denied = True
