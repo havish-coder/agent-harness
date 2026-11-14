@@ -30,6 +30,7 @@ class PlainUI:
         self.current = ""          # text streamed for the reply in progress
         self.last_streamed = ""    # text streamed for the last complete reply
         self.line = ""             # streamed text of the unfinished line: math is rendered per whole line (scale S1)
+        self.block: list[str] = []  # finished lines of a $$ or \[ block that hasn't closed yet
         self.fenced = False        # inside a ``` code block, where text is left alone
         self.timer = None          # fires once if the stream goes quiet (a tool call's arguments aren't streamed)
 
@@ -40,7 +41,22 @@ class PlainUI:
     def show_line(self, line: str, end: str):
         fence = line.lstrip().startswith("```")
         self.fenced ^= fence
-        print(line if fence or self.fenced else render_math(line), end=end, flush=True)
+        if fence or self.fenced:
+            self.flush_block("\n")
+            print(line, end=end, flush=True)
+            return
+        text = "\n".join([*self.block, line])
+        if text.count("$$") % 2 or text.count("\\[") > text.count("\\]"):   # a display block is open: wait for its end (scale S1)
+            self.block.append(line)
+            return
+        self.block = []
+        print(render_math(text), end=end, flush=True)
+
+    def flush_block(self, end: str):
+        """Render what a still-open display block holds (an unclosed one renders to the end, Lesson 25b)."""
+        if self.block:
+            print(render_math("\n".join(self.block)), end=end, flush=True)
+            self.block = []
 
     # --- events -----------------------------------------------------------------------------
     def end_line(self):
@@ -50,6 +66,9 @@ class PlainUI:
         if self.line:                                   # flush the remainder
             self.show_line(self.line, "")
             self.line, self.mid_line = "", True
+        if self.block:
+            self.flush_block("")
+            self.mid_line = True
         if self.mid_line:
             print()
             self.mid_line = False

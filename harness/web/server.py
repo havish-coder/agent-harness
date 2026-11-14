@@ -28,6 +28,7 @@ import secrets
 import socket
 import tempfile
 import threading
+import time
 import webbrowser
 from contextlib import nullcontext
 from http.cookies import SimpleCookie
@@ -113,7 +114,9 @@ def result_json(call_id: str, name: str, text: str) -> dict:
             "error": text.startswith("Error")}
 
 
-NOTES = {                    # events the page shows as one line
+RENDER_EVERY = 0.2   # seconds between rendered streams of the reply (at most ~5 a second)
+
+NOTES = {                  # events the page shows as one line
     "compacting": lambda n: f"the window is nearly full: summarising {n} older messages",
     "compact": lambda c: f"summarised {c.removed} messages (~{c.before:,} -> ~{c.after:,} tokens)",
     "compact_failed": lambda why: f"couldn't summarise: {why}",
@@ -236,6 +239,8 @@ class WebUI:
         self.question: Question | None = None
         self.asked = 0
         self.lock = threading.Lock()
+        self.text = ""                     # the reply streaming now, so its math can be rendered as it grows
+        self.rendered_at = 0.0
 
     # --- questions (Lesson 55): the agent's thread waits; a page's POST /api/answer, or Stop, wakes it -------------------------
     def ask(self, payload: dict, default):
@@ -294,9 +299,23 @@ class WebUI:
         if self.stop.is_set() and threading.current_thread() is self.turn:
             self.stop.clear()
             raise KeyboardInterrupt        # the agent's own cancel path rolls the turn back, as Esc does in the terminal
+        if kind in ("model_reply", "interrupted", "rolled_back"):
+            self.flush_text()                  # the reply ended (or was cut off): the page gets its final rendering
         event = event_json(kind, data)
         if event is not None:
+            if kind == "text_delta":
+                self.text += data
+                if time.monotonic() - self.rendered_at >= RENDER_EVERY:        # throttled: render_math is O(n) per call
+                    self.rendered_at = time.monotonic()
+                    event |= {"markdown": render_math(self.text)}
             self.hub.publish(event)
+
+    def flush_text(self) -> None:
+        """Send the rendered text of the reply so far, once, when the reply is over (Lesson 25b)."""
+        if self.text:
+            self.hub.publish({"type": "rendered", "markdown": render_math(self.text)})
+            self.text = ""
+        self.rendered_at = 0.0
 
     def say(self, kind: str, text: str) -> None:
         self.hub.publish({"type": kind, "text": text})
@@ -308,6 +327,7 @@ class WebUI:
         self.say("warn", text)
 
     def error(self, text):
+        self.flush_text()
         self.say("error", text)
 
     def usage_line(self, text):

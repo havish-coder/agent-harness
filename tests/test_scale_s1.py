@@ -76,3 +76,11 @@ def test_rich_rerenders_at_most_every_100ms_and_ends_complete(monkeypatch):
         ui("text_delta", "w ")
     ui("model_reply", None)
     assert len(renders) <= 5 and renders[-1] == "w " * 1000
+
+
+def test_plain_output_renders_a_multi_line_display_block(capsys):
+    ui = PlainUI()
+    ui("text_delta", "Hence:\n$$\n\\frac{1}{2} x^2\n$$\ndone\n```\n$$ raw\n```\n$$\n\\alpha")   # last block never closes
+    ui("model_reply", None)
+    out = capsys.readouterr().out
+    assert "> ½x²" in out and "> α" in out and "$$ raw" in out and "\\frac" not in out and "\\alpha" not in out

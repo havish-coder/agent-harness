@@ -80,3 +80,13 @@ def test_tighten_rewrites_math_but_not_code():
 
 def test_boxed_answers():
     assert to_unicode(r"\boxed{\frac{1}{\sigma\sqrt{2\pi}}}") == "[1/(σ√2π)]"
+
+
+def test_an_unclosed_final_display_block_still_renders():
+    """Mid-stream, or an answer cut off: `$$` with no closing `$$` runs to the end (Lesson 25b)."""
+    out = render_math("Therefore:\n$$\n\\frac{d\\vec{L}}{dt} = \\vec{\\tau}")
+    assert "$" not in out and "\\" not in out and "> (dL⃗)/dt = τ⃗" in out
+    assert "> b₀" in render_math(r"so \[b_0")
+    assert render_math("It costs $5 and $10") == "It costs $5 and $10"
+    assert render_math("```\n$$ x\n```") == "```\n$$ x\n```"           # an odd $$ inside code stays
+    assert render_math("`$$` and $$x^2$$") == "`$$` and \n\n> x²\n\n"

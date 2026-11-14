@@ -8,6 +8,11 @@ is below 1.0, minor releases may contain breaking changes.
 
 ## [Unreleased]
 
+### Fixed
+- LaTeX math no longer shows as raw code: an unfinished `$$` / `\[` block (mid-stream, or an answer that was cut off) is rendered to the end of the
+  text; the terminal waits for a multi-line `$$ ... $$` block to close before rendering it; and the web page now shows the Unicode math while the
+  reply streams (rendered by the server at most 5 times a second) and keeps it when a turn is stopped or fails.
+
 ### Added
 - A sci-fi HUD look for the terminal app (`theme` setting, `"hud"` by default, `"classic"` for the old look): a start-up dashboard under the
   title A·G·E  O·F  A·G·E·N·T·S (model, window, KV cache, GPU and RAM, a context ring, a clock), a status bar under the prompt, restyled tool

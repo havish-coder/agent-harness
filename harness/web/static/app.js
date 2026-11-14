@@ -254,19 +254,23 @@ function show(e, live = true) {
       stream = stream || agentBubble();
       stream.box.classList.add("streaming");
       stream.text += e.text;
+      if (e.markdown) stream.rendered = e.markdown;     // the server's Unicode math, sent a few times a second
       const target = stream;
       if (!target.pending) {
         target.pending = true;
         requestAnimationFrame(() => {
           target.pending = false;
           const follow = nearBottom(chat);
-          target.body.innerHTML = md(target.text);
+          target.body.innerHTML = md(target.rendered || target.text);
           if (follow) chat.scrollTop = chat.scrollHeight;
         });
       }
       setState("writing…");
       break;
     }
+    case "rendered":                       // the reply ended or was cut off: its final rendering, even if no answer follows
+      if (stream) { stream.rendered = e.markdown; stream.body.innerHTML = md(e.markdown); }
+      break;
     case "model_reply":
       if (stream) { stream.box.classList.remove("streaming"); lastStreamed = stream; }
       stream = null;

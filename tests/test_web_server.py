@@ -717,3 +717,19 @@ def test_a_run_counts_as_busy_from_the_moment_its_thread_exists(web):
     app = web([]).server.app
     app.ui.turn = threading.Thread(target=lambda: None)          # made but not started: start_run's gap between the two lines
     assert app.busy
+
+
+def test_the_stream_carries_rendered_math_at_most_five_times_a_second(monkeypatch):
+    clock = [100.0]
+    monkeypatch.setattr("harness.web.server.time.monotonic", lambda: clock[0])
+    hub = Hub()
+    ui = WebUI(hub)
+    for piece in ["$$\\frac{1}{2}", " + x^2", " = y"]:          # the display block never closes
+        ui("text_delta", piece)
+        clock[0] += 0.05
+    ui("interrupted", None)                                    # cut off: no answer event will follow
+    events = [json.loads(data) for _, data in hub.events]
+    deltas = [e for e in events if e["type"] == "text_delta"]
+    assert [("markdown" in e) for e in deltas] == [True, False, False]
+    assert "$" not in deltas[0]["markdown"] and "½" in deltas[0]["markdown"]
+    assert events[-2]["type"] == "rendered" and "½ + x² = y" in events[-2]["markdown"] and "$" not in events[-2]["markdown"]

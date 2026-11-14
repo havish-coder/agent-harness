@@ -245,6 +245,8 @@ def to_unicode(latex: str) -> str:
 
 CODE = re.compile(r"```.*?(?:```|\Z)|`[^`\n]*`", re.DOTALL)
 DISPLAY = re.compile(r"\$\$(.+?)\$\$|\\\[(.+?)\\\]", re.DOTALL)
+# The last display block may still be streaming in, or the answer was cut off: it runs to the end of the text.
+OPEN_DISPLAY = re.compile(r"\$\$(.+?)(?:\$\$|\Z)|\\\[(.+?)(?:\\\]|\Z)", re.DOTALL)
 INLINE = re.compile(r"\\\((.+?)\\\)|(?<![\\$\w])\$(?=\S)([^$\n]*?\S)\$(?![\d$])")
 
 
@@ -276,10 +278,10 @@ def render_math(markdown: str) -> str:
         pieces.append(_render_text(markdown[last:m.start()]))
         pieces.append(m.group(0))
         last = m.end()
-    pieces.append(_render_text(markdown[last:]))
+    pieces.append(_render_text(markdown[last:], OPEN_DISPLAY))      # only the tail may be unclosed (Lesson 25b)
     return "".join(pieces)
 
 
-def _render_text(text: str) -> str:
-    text = DISPLAY.sub(lambda m: f"\n\n> {to_unicode(m.group(1) or m.group(2))}\n\n", text)
+def _render_text(text: str, display=DISPLAY) -> str:
+    text = display.sub(lambda m: f"\n\n> {to_unicode(m.group(1) or m.group(2))}\n\n", text)
     return INLINE.sub(lambda m: to_unicode(m.group(1) or m.group(2)), text)
