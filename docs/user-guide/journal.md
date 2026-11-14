@@ -42,6 +42,11 @@ Keep a progress journal for this project, so later chats can pick up where this 
 
 A turn that only read files never asks. You can also start it any time with `/progress start`.
 
+The model is asked to write the journal only when the chat has done something to write about: a tool call, a long answer, or a summary of
+earlier work. Starting the journal in a chat with nothing yet writes the six headings with `(nothing yet)` under each, and asks no model:
+a small model asked to summarise nothing once invented a project that didn't exist, and every later chat read it. The same holds for
+updates: a checkpoint with nothing new since the last write leaves the file as it is.
+
 ## When it is updated
 Once a project has a journal, the harness updates it:
 - after a turn in which something changed,

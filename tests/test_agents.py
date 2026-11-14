@@ -9,7 +9,6 @@ from harness.agents import (
     EXCLUDED,
     MAX_REPORT_CHARS,
     MAX_TASK_CHARS,
-    SUBAGENT_RULE,
     AgentDef,
     agents_text,
     load_agents,
@@ -393,13 +392,13 @@ def test_reloading_after_trust_reads_the_projects_definitions_and_tells_the_mode
 
 def test_the_setting_turns_it_all_off(tmp_path, monkeypatch):
     s = make_session(tmp_path, monkeypatch, subagents=False)
-    assert "delegate" not in [t["name"] for t in s.agent.tools.schemas()] and "sub-agent rule" not in [p.name for p in s.prompt.parts]
+    assert "delegate" not in [t["name"] for t in s.agent.tools.schemas()] and "delegate(" not in s.prompt.text
     assert "off" in run(s, "/agents")
 
 
 def test_the_rule_is_in_the_prompt_by_default(tmp_path, monkeypatch):
     s = make_session(tmp_path, monkeypatch)
-    assert "sub-agent rule" in [p.name for p in s.prompt.parts] and SUBAGENT_RULE in s.prompt.text
+    assert "delegate(agent=" in s.prompt.text
 
 
 def test_a_project_may_choose_the_setting(tmp_path, monkeypatch):

@@ -17,3 +17,10 @@ def isolated_user_folder(tmp_path_factory, monkeypatch):
     """No test may read or write the real ~/.harness (settings, trust, audit log). A test that wants a
     particular user folder sets config.USER_DIR itself, which overrides this."""
     monkeypatch.setattr(config, "USER_DIR", tmp_path_factory.mktemp("user-home") / ".harness")
+
+
+@pytest.fixture(autouse=True)
+def no_machine_probe(monkeypatch):
+    """No test runs `node --version` or asks a real Ollama for its models: the environment lines are empty. tests/test_environment.py
+    tests the probe itself, with faked answers."""
+    monkeypatch.setattr("harness.environment.gather", lambda *a, **k: {"tools": {}, "models": []})

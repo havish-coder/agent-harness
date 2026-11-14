@@ -8,6 +8,16 @@ is below 1.0, minor releases may contain breaking changes.
 
 ## [Unreleased]
 
+### Changed
+- The system prompt is rewritten around one short coding loop (look → write the file → run it → read the error, fix and re-run, up to 3 tries → report), with `web_search` only for what isn't on this machine or in the project. At a 32K window it is 670 tokens instead of 1,440. The workspace listing shows folders with file counts (130 tokens instead of 795).
+- A new Environment section tells the model the installed Python, Node, git and Ollama versions and the Ollama models, marking the one it runs on. It is probed in parallel and cached for 24 hours in `~/.harness/cache/environment.json`.
+- Tool descriptions say when to use each tool, not how it works: 2,166 tokens for the 23 tools instead of 3,216.
+- Nudges: a model that pastes a long program for any create, build or make request (not only "file" or "script") is sent back to save it; one whose last command failed and that changed nothing is sent back to fix it and run it again; after 3 web searches in one request it is told to act on what it found or check this machine.
+
+### Fixed
+- The project journal no longer invents work. Starting it in a chat where nothing has happened writes an empty outline without asking the model, an update with no new work asks nothing, and an empty outline doesn't mark the session as having read untrusted content.
+- Web page: the permission card shows Yes, Always (when available) and No, plus a "No, do this instead" box whose text reaches the model; an open file closes with a × button or Esc.
+
 ### Added
 - `harness graph view` and `/graph`: an interactive, offline HTML map of the project's files (coloured by folder, import links, search, a side panel with each file's symbols and neighbours; tests hidden by default), written to `.harness/graph/map.html` and opened in the browser.
 

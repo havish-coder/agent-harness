@@ -17,7 +17,7 @@ Tools the model can call. Paths are relative to the workspace root.
 | `recall` | yes | yes | yes | Show a saved note, or list them. |
 | `forget` | no | no | no | Delete a saved note. |
 | `delegate` | yes | no | no | Give a job to a sub-agent and get back its report (unless `subagents` is `false`). Read-only for permissions: what the sub-agent does is decided as the parent's calls are ([sub-agents](../user-guide/sub-agents.md)). |
-| `task_output` | yes | yes | yes | The end of a background task's output, and whether it is still running; `wait` waits for it to end. Deferrable. |
+| `task_output` | yes | yes | yes | The end of a background task's output, and whether it is still running; `wait` waits for it to end. |
 | `task_stop` | no | no | no | Stop a background task and what it started. Deferrable. |
 | `use_skill` | yes | yes | yes | Load a skill's text or one of its files; offered only while there is a skill to load ([skills](../user-guide/skills.md)). |
 | `tool_search` | yes | no | no | Find tools whose definitions are held back, and load them; offered only while some are held back ([tool search](../user-guide/tool-search.md)). |

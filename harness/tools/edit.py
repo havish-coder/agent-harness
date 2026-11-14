@@ -135,18 +135,10 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
 
     @tool(read_only=False, concurrency_safe=False)
     def edit_file(path: str, old_string: str, new_string: str, replace_all: bool = False) -> str:
-        """Replace exact text in a file. Read the file with read_file first.
-
-        old_string must match the file exactly (spaces and indentation included) and be unique
-        in the file: include enough surrounding lines to pick one place. Do not include the
-        line numbers that read_file shows; they are not part of the file. To change every
-        occurrence, set replace_all=true. To create a file, use write_file.
+        """Change part of a file. Read it with read_file first. For a new file, use write_file.
 
         Args:
-            path: File to edit, relative to the workspace root.
-            old_string: The exact text to replace.
-            new_string: The text to put in its place.
-            replace_all: Replace every occurrence instead of exactly one.
+            old_string: Exact text from the file (no line numbers); must be unique.
         """
         p, name, before, after, count = plan_edit(path, old_string, new_string, replace_all)
         old_bytes = p.read_bytes()
@@ -185,15 +177,7 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
     @tool(read_only=False, concurrency_safe=False,
           destructive=lambda args: ws.path(args["path"]).exists())
     def write_file(path: str, content: str) -> str:
-        """Create a file, or replace a whole file's contents. Missing folders are created.
-
-        To overwrite an existing file you must have read it first. For small changes to an
-        existing file prefer edit_file, which changes only the part you name.
-
-        Args:
-            path: File to write, relative to the workspace root.
-            content: The complete new contents of the file.
-        """
+        """Create a file, or replace one whole. Read an existing file first; for small changes use edit_file."""
         error = check_write(path, content)
         if error:
             raise EditError(error.removeprefix("Error: "))

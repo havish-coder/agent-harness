@@ -26,7 +26,7 @@ from harness import session as session_module  # noqa: E402
 from harness.config import Settings  # noqa: E402
 from harness.providers.fake import committed_copy  # noqa: E402
 from harness.security.trust import set_trusted  # noqa: E402
-from harness.session import TODO_RULE as RULE  # noqa: E402
+from harness.session import TODO_LINE as RULE  # noqa: E402
 from harness.session import Session  # noqa: E402
 from harness.tui.plain import PlainUI  # noqa: E402
 from harness.workspace import Workspace  # noqa: E402
@@ -97,9 +97,9 @@ def run_once(variant: str, model: str) -> dict:
     ui = Quiet()
     try:
         if variant == "tool":
-            session_module.TODO_RULE = ""                  # no sentence in the prompt
+            session_module.TODO_LINE = ""                  # no sentence in the prompt
         s = Session(settings, Workspace(root), ui, SaysYes())
-        session_module.TODO_RULE = RULE
+        session_module.TODO_LINE = RULE
         if variant in ("tool", "rule"):
             s.agent.finish_check = None
         if variant != "seed":

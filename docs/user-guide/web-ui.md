@@ -43,7 +43,7 @@ updated if there is one, and background commands and MCP servers are stopped.
   each tool call as a line you can click to see its result. A red dot is a call that failed; an empty one, a call that
   didn't run.
 - **File**: click a file in the explorer, or a path in a tool call, to read it here (the first 200 KB; secrets such as API
-  keys are hidden, as in the agent's own results).
+  keys are hidden, as in the agent's own results). Close it with the **×** at the top right of the file, or press **Esc**.
 - **File Explorer**: the workspace, as the agent's tools see it (`.git`, `node_modules` and the like left out). Files the
   agent changed in this session are marked **M**.
 - **Run Graph**: what the agent did. Each request is a magenta node on a line from left to right, linked to the one before;
@@ -105,14 +105,19 @@ What runs without asking, what asks and what is refused are decided exactly as i
 @@ -13,5 +13,5 @@
 -        return sum(price for _, price, qty in self.items)
 +        return sum(price * qty for _, price, qty in self.items)
-[ Yes ]  [ No ]  [ Always allow every edit_file call (this session) ]
+[ Yes ]  [ Always allow every edit_file call (this session) ]  [ No, do this instead: ____ ] [ No ]
 ```
 
 - An edit shows its **diff** (new lines green, removed lines red); a command shows the **command**; other tools their arguments.
 - When the permissions explain themselves, the card says why it asks and lists the risks they found (*deletes files*, *rewrites
   history* ...) in red, as the terminal does. A call that may destroy data says so.
 - **Always allow** appears when the permissions can offer a rule: for a command, that exact command; for an edit tool, every call of
-  it; for a web page, that site. It lasts until the server stops.
+  it; for a web page, that site. It lasts until the server stops. For an edit tool it is left out once the chat has read
+  content you may not trust ([untrusted content](untrusted-content.md)): a rule for a whole tool would let that content act without asking.
+- **No, do this instead**: type what you want in the box and press Enter (or **No**): the agent is told *The user said: ...* in place of
+  running the call, and carries on from your words. An empty box is a plain No.
+- Keys: **Enter** is Yes in the empty message box; once you have typed something, Enter sends your message, **Esc** is No.
+  Esc closes an open drawer or file first, so a second press answers the question.
 - The agent's own questions (`ask_user`) show their choices as buttons, or a box for a typed answer. Plan mode shows the proposed
   plan and asks *Go ahead with this plan?* The progress journal's offer is a question too.
 - While the agent waits, the tab's title starts with ● and the waiting call pulses amber in the graph. The question waits as long

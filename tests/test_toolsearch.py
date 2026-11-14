@@ -196,14 +196,14 @@ def names(s):
 def test_the_rarely_used_tools_are_the_deferrable_ones(tmp_path, monkeypatch):
     s = make_session(tmp_path, monkeypatch, tool_search="off")
     deferrable = {t.name for t in s.agent.tools if t.deferrable}
-    assert {"remember", "recall", "forget", "task_output", "task_stop"} <= deferrable
-    assert not deferrable & {"read_file", "edit_file", "run_shell", "grep", "delegate", "ask_user", "todo_write", "web_fetch"}
+    assert {"remember", "recall", "forget", "task_stop", "read_symbol", "related", "repo_map"} <= deferrable
+    assert not deferrable & {"task_output", "read_file", "edit_file", "run_shell", "grep", "delegate", "ask_user", "todo_write", "web_fetch"}
 
 
 def test_auto_holds_tools_back_in_a_small_window(tmp_path, monkeypatch):
     s = make_session(tmp_path, monkeypatch, web_fetch=True)               # 8,192: the definitions are well over 15%
     assert schema_tokens([t for t in s.agent.tools if t.is_enabled()]) > TOOL_SHARE * s.context.window
-    assert {"remember", "task_output"} <= s.agent.tools.deferred
+    assert {"remember", "task_stop"} <= s.agent.tools.deferred
     assert "remember" not in names(s) and "tool_search" in names(s) and "read_file" in names(s)
 
 

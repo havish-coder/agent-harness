@@ -73,8 +73,7 @@ def detect_shell(preference: str | None = None) -> Shell:
         bash = find_git_bash() if preference in ("", "bash") else None
         if bash:
             return Shell("bash (Git for Windows)", [str(bash), "-c"],
-                         "POSIX shell syntax; chain commands with '&&'. Windows paths also work with "
-                         "forward slashes (C:/Users/...).")
+                         "POSIX syntax, '&&' chains; Windows paths work with forward slashes.")
         pwsh = shutil.which("pwsh") if preference in ("", "pwsh", "powershell") else None
         if pwsh and preference != "powershell":
             return Shell("PowerShell 7", [pwsh, *PS_FLAGS], "PowerShell syntax; chain commands with ';' or '&&'.",
@@ -175,17 +174,11 @@ def make_shell_tools(ws: Workspace, shell: Shell | None = None, env_keep=(), san
 
     @tool(read_only=False, concurrency_safe=False, max_result_chars=OUTPUT_BUDGET + 1_000, content_kind="command", clearable=True)
     def run_shell(command: str, timeout: int | None = None, background: bool = False) -> str:
-        """Run a shell command in the workspace root folder and return its exit code and output.
-
-        Use it to run tests, scripts, git, package managers and build tools. To read, search or
-        edit files, use read_file, grep, glob and edit_file instead. Commands can't read input:
-        anything that waits for a key press or a password fails immediately. Environment variables
-        that hold secrets (names with KEY, TOKEN, SECRET, PASSWORD) are not available to commands.
+        """Run a command in the workspace root: run code and tests, git, installs. Not for reading or editing files. No input is possible.
 
         Args:
-            command: The command to run. Paths are relative to the workspace root.
-            timeout: Seconds before the command is stopped (default 60, at most 600; for a background task default 1800, at most 7200).
-            background: Start it and return at once with a task id, for a command that takes long (tests, a build). You are told when it ends; task_output shows its output.
+            timeout: Seconds before it is stopped (default 60).
+            background: true for anything slow (a server, a window, over a minute): returns a task id at once.
         """
         folder = ws.root
         if sandbox is None and sandbox_required:
@@ -230,14 +223,13 @@ def make_shell_tools(ws: Workspace, shell: Shell | None = None, env_keep=(), san
             raise ValueError(f"there is no background task '{ref}' (tasks: {known})")
         return task
 
-    @tool(deferrable=True, read_only=True, concurrency_safe=True, max_result_chars=OUTPUT_BUDGET + 1_000, content_kind="command", clearable=True)
+    @tool(read_only=True, concurrency_safe=True, max_result_chars=OUTPUT_BUDGET + 1_000, content_kind="command", clearable=True)
     def task_output(task: str, lines: int = TAIL_LINES, wait: int = 0) -> str:
-        """Show the end of a background task's output, and whether it is still running.
+        """Show a background task's latest output and whether it is still running.
 
         Args:
-            task: The task id, like bg-1.
-            lines: How many of the last lines to show.
-            wait: Seconds to wait for it to end first (up to 120): use it when you have nothing else to do and need the result.
+            task: Task id, like bg-1.
+            wait: Seconds to wait for it to end (max 120).
         """
         found = find(task)
         if wait > 0:
@@ -246,11 +238,7 @@ def make_shell_tools(ws: Workspace, shell: Shell | None = None, env_keep=(), san
 
     @tool(deferrable=True, read_only=False, concurrency_safe=False)
     def task_stop(task: str) -> str:
-        """Stop a background task you started, and everything it started.
-
-        Args:
-            task: The task id, like bg-1.
-        """
+        """Stop a background task by id (like bg-1)."""
         found = find(task)
         return f"Stopped {found.id}." if tasks.stop(found) else f"{found.id} had already ended: {found.describe()}."
 

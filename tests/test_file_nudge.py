@@ -2,7 +2,6 @@
 from harness.agent import MAX_NUDGES
 from harness.messages import ToolCall
 from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.session import FILE_RULE
 from tests.test_todo import make_session
 
 CODE = "```python\n" + "\n".join(f"x{i} = {i}" for i in range(30)) + "\n```"
@@ -58,5 +57,6 @@ def test_todo_nudges_still_work(tmp_path, monkeypatch):
     assert s.agent.nudges == MAX_NUDGES
 
 
-def test_prompt_has_the_file_rule(tmp_path, monkeypatch):
-    assert FILE_RULE in make_session(tmp_path, monkeypatch).agent.messages[0].content
+def test_prompt_has_the_coding_loop(tmp_path, monkeypatch):
+    prompt = make_session(tmp_path, monkeypatch).agent.messages[0].content
+    assert "write_file" in prompt and "background=true" in prompt and "Never paste a whole file" in prompt

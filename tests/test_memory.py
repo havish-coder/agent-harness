@@ -256,7 +256,7 @@ def trust(session, monkeypatch):
 def test_the_prompt_gets_a_memory_section_after_the_rules_and_before_the_style(tmp_path, monkeypatch):
     s = make_session(tmp_path, monkeypatch, {"HARNESS.md": "run pytest"}, user_text="be brief", output_style="concise")
     names = [p.name for p in s.prompt.parts]
-    assert names == ["role", "math rule", "untrusted content", "clearing rule", "todo rule", "file rule", "more tools", "graph rule", "sub-agent rule", "ask rule", "project memory", "notes rule", "output style", "environment", "workspace files", "last word"]
+    assert names == ["role", "how you work", "math rule", "untrusted content", "clearing rule", "more tools", "ask rule", "project memory", "notes rule", "output style", "environment", "workspace files", "last word"]
     assert "run pytest" in s.agent.messages[0].content and "be brief" in s.agent.messages[0].content
     assert "project memory" in run(s, "/prompt")
 

@@ -166,7 +166,9 @@ button, select, textarea { font: inherit; color: inherit; }
 @keyframes pulse { 50% { opacity: .25; } }
 
 .viewer { display: flex; flex-direction: column; }
-.file-head { font: 12px var(--mono); color: var(--dim); padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.file-head { font: 12px var(--mono); color: var(--dim); padding: 8px 12px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.file-close { background: none; border: 1px solid var(--line-2); border-radius: 6px; color: var(--dim); font-size: 16px; line-height: 1; padding: 2px 9px; cursor: pointer; }
+.file-close:hover { color: #e8fbff; border-color: rgba(34, 224, 255, .7); }
 .code-view { display: flex; font: 12.5px/1.55 var(--mono); }
 .gutter { margin: 0; padding: 10px 10px 10px 14px; text-align: right; color: var(--faint); user-select: none; border-right: 1px solid var(--line); }
 .code { margin: 0; padding: 10px 14px; flex: 1; white-space: pre; tab-size: 4; }

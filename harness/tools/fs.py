@@ -166,11 +166,7 @@ def make_fs_tools(workspace: Path | Workspace) -> list[Tool]:
 
     @tool(read_only=True, concurrency_safe=True, clearable=True)
     def list_dir(path: str = ".") -> str:
-        """List the files and folders inside a workspace folder. Folders end with '/'.
-
-        Args:
-            path: Folder relative to the workspace root, e.g. "." or "recipes/".
-        """
+        """List a folder's files and subfolders ("." is the workspace root)."""
         target = ws.path(path)
         if not target.exists():
             raise FileNotFoundError(f"no folder named '{ws.display(target)}'.{ws.suggest(target)}")
@@ -183,16 +179,10 @@ def make_fs_tools(workspace: Path | Workspace) -> list[Tool]:
 
     @tool(read_only=True, concurrency_safe=True, content_kind="file", clearable=True)
     def read_file(path: str, offset: int = 1, limit: int | None = None) -> str:
-        """Read a text file from the workspace. Lines come back numbered, like `cat -n`.
-
-        Long files are returned in parts: the first line of the result says which lines you
-        got and how to read the next part. To see a specific place, pass offset (and limit).
-        The line numbers are for reference only; they are not part of the file.
+        """Read a text file, with line numbers. Long files come in parts: the result says how to read the next.
 
         Args:
-            path: File path relative to the workspace root, e.g. "notes.txt".
-            offset: First line to return. 1 is the first line; negative counts from the end (-1 is the last line).
-            limit: Maximum number of lines to return (300 in a small window, more in a big one).
+            offset: 1 is the first line, -1 the last.
         """
         return read_lines(ws, path, offset, limit)
 

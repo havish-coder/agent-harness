@@ -247,12 +247,7 @@ def make_web_tools(allow_local=(), resolver: Resolver = socket.getaddrinfo, tran
         # The wording is measured (Lesson 32): a description that listed what the tool can't reach made
         # qwen3:4b-instruct answer "I cannot fetch web pages" instead of calling it. The limits are
         # enforced in code and explained in the error message when one is hit.
-        """Fetch a web page, or a text, JSON or XML file, and return its text. Use it to read documentation or a
-        page the user gave you.
-
-        Args:
-            url: The full address, e.g. https://docs.python.org/3/library/pathlib.html
-            max_chars: How many characters of the page to return (default 8000 in a small window, more in a big one).
+        """Fetch a web page and return its text. Use it to read documentation or a page the user gave you.
         """
         max_chars = max(500, min(max_chars or scaled(DEFAULT_CHARS), MAX_CHARS))
         try:
@@ -292,11 +287,7 @@ def make_web_search(resolver: Resolver = socket.getaddrinfo, transport=None) -> 
     @tool(read_only=False, concurrency_safe=True, subject="query", content_kind="web", clearable=True)
     def web_search(query: str, max_results: int = 8) -> str:
         # subject="query": rules and the taint label name what was searched. Not deferrable: a small model didn't find web_fetch behind tool_search (scale S1). Worded like web_fetch's.
-        """Search the web and return result titles, links and snippets. Use web_fetch to read a result.
-
-        Args:
-            query: What to search for, e.g. python pathlib docs
-            max_results: How many results to return (default 8, at most 20).
+        """Search the web. Only for information that isn't in the project or on this machine, or when the user asks. Read a result with web_fetch.
         """
         if not query.strip():
             return "Error: the query is empty."

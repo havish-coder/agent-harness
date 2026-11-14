@@ -6,6 +6,7 @@ import socket
 import threading
 import time
 import webbrowser
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -410,6 +411,28 @@ def test_always_allows_the_rest_of_the_session_without_asking(web, tmp_path):
     reply(w, q, "always")
     got = w.events(after=q["_id"])
     assert [e["type"] for e in got].count("question") == 0 and (tmp_path / "proj" / "b.txt").read_text() == "2"
+
+
+def test_always_is_not_offered_once_the_chat_has_read_untrusted_content(web):
+    """A blanket "always" is refused while tainted, so the page shows no Always button: the user's complaint after a tainted journal."""
+    w = web([wants(ToolCall("c1", "write_file", {"path": "a.txt", "content": "1"})), answer("ok")])
+    w.session.permissions.taint.sources.append("web_fetch https://example.com")
+    w.send("write a.txt")
+    q = asked(w)
+    assert q["always"] is None and reply(w, q, "always").status_code == 400
+    reply(w, q, "no")
+
+
+def test_start_in_an_empty_chat_writes_an_empty_journal_and_asks_the_model_nothing(web):
+    """The page's Start button sends /progress start. With no work in the chat the model must not be asked: it invented a project once."""
+    w = web([])
+    asks = []
+    w.session.provider.inner = SimpleNamespace(model="m", chat=lambda *a, **k: asks.append(a))
+    assert w.send("/progress start").status_code == 200
+    w.events()
+    doc = w.session.journal.read()
+    assert asks == [] and doc is not None and doc.sections()["Goal"] == "(nothing yet)" and not doc.tainted
+    assert w.client.get("/api/journal").json()["active"] is True
 
 
 def test_stop_while_the_agent_waits_answers_no_and_rolls_back(web, tmp_path):

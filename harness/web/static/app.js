@@ -150,6 +150,7 @@ function choiceButton(box, label, cls, id, value, reason) {
 function question(e) {
   if (cards.has(e.id)) return;
   const card = el("div", "ask " + e.kind), title = card.appendChild(el("div", "ask-title")), buttons = el("div", "ask-buttons");
+  let yes = null, no = null;
   if (e.kind === "approval") {
     title.append(el("span", "q", "?"), el("b", "", e.tool), document.createTextNode(" wants to run"));
     if (e.destructive) title.appendChild(el("span", "danger", "  may destroy data"));
@@ -158,12 +159,13 @@ function question(e) {
     if (e.tool === "run_shell" && typeof e.args.command === "string") card.appendChild(el("pre", "ask-command", e.args.command));
     if (e.preview) card.appendChild(diffView(e.preview));
     else if (e.tool !== "run_shell") card.appendChild(el("pre", "ask-args", JSON.stringify(e.args, null, 2)));
-    choiceButton(buttons, "Yes", "yes", e.id, "yes");
-    const why = buttons.appendChild(el("input", "ask-why"));        // upgrade U11: the model is told why
-    why.placeholder = "why not? (optional)";
-    why.maxLength = 500;
-    choiceButton(buttons, "No", "no", e.id, "no", why);
+    yes = choiceButton(buttons, "Yes", "yes", e.id, "yes");
     if (e.always) choiceButton(buttons, `Always allow ${e.always} (this session)`, "always", e.id, "always");
+    const why = buttons.appendChild(el("input", "ask-why"));        // upgrade U11: the model is told what to do instead
+    why.placeholder = "No, do this instead: …";
+    why.maxLength = 500;
+    no = choiceButton(buttons, "No", "no", e.id, "no", why);
+    why.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && why.value.trim()) { ev.preventDefault(); no.click(); } });
     graph.setStatus(e.call_id, "waiting");
     const call = calls.get(e.call_id);
     if (call) call.box.className = "call waiting";
@@ -181,7 +183,7 @@ function question(e) {
   card.appendChild(buttons);
   chatItem(card);
   card.scrollIntoView({ block: "nearest" });
-  cards.set(e.id, { card, payload: e });
+  cards.set(e.id, { card, payload: e, yes, no });
   setState("waiting for you");
   $("busy-chip").textContent = "waiting for you";
   document.title = "● Agent Harness: waiting for you";
@@ -459,6 +461,14 @@ async function openFile(path, focus = true) {
   if (focus) selectTab("file");
   refreshTree();
 }
+function closeFile() {
+  const tab = $("file-tab");
+  tab.dataset.path = "";
+  tab.textContent = "File";
+  for (const id of ["file-head", "gutter", "code"]) $(id).textContent = "";
+  selectTab("chat");
+  refreshTree();
+}
 function selectTab(name) {
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.dataset.tab === name));
   for (const tab of ["chat", "file", "journal"]) $(tab).classList.toggle("hidden", name !== tab);
@@ -624,7 +634,16 @@ async function settingsDrawer(box) {
 }
 document.querySelectorAll("[data-drawer]").forEach((b) => b.addEventListener("click", () => openDrawer(b.dataset.drawer)));
 $("drawer-close").addEventListener("click", closeDrawer);
-document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && drawer.open) closeDrawer(); });
+const pending = () => [...cards.values()].reverse().find((c) => c.no && !c.card.classList.contains("done"));   // the newest approval waiting
+// Escape does one thing per press: closes the drawer, else the open file, else says No to the question waiting for you
+document.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Escape") return;
+  if (drawer.open) return closeDrawer();
+  if (!$("file").classList.contains("hidden")) return closeFile();
+  const waiting = pending();
+  if (waiting) waiting.no.click();
+});
+$("file-close").addEventListener("click", closeFile);
 document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => selectTab(t.dataset.tab)));
 graph.onClick = (n) => {
   const call = calls.get(n.id);
@@ -673,7 +692,11 @@ $("composer").addEventListener("submit", async (ev) => {
   }
 });
 text.addEventListener("keydown", (ev) => {
-  if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); $("composer").requestSubmit(); }
+  if (ev.key !== "Enter" || ev.shiftKey) return;
+  ev.preventDefault();
+  const waiting = pending();
+  if (waiting && !text.value.trim()) waiting.yes.click();      // Enter in an empty box answers Yes; typed words are always a message
+  else $("composer").requestSubmit();
 });
 $("stop").addEventListener("click", () => api("/api/stop", {}));
 $("mode").addEventListener("change", (ev) => send("/mode " + ev.target.value));

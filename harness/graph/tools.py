@@ -35,49 +35,27 @@ def make_graph_tools(workspace: Path | Workspace) -> list[Tool]:
 
     @tool(**flags)
     def context_for(task: str, n: int = 8) -> str:
-        """Start here to find where something is: the files and line ranges most relevant to a task described in words, best first.
-        Then read_file just those ranges. Cheaper than grep and reading whole files.
-
-        Args:
-            task: What you are looking for, e.g. "retry after a rate limit" or "where the token count is estimated".
-            n: How many files to return.
-        """
+        """Start here to find where something is in the code: the best files and line ranges for a task in words. Then read_file those lines."""
         return ask(query.context_for, task, n)
 
     @tool(**flags)
     def find_symbol(name: str) -> str:
-        """Where a function, class or method is defined: path:line, kind and signature. Exact names first, then partial matches.
-
-        Args:
-            name: The symbol's name, e.g. "estimate_tokens" or "Session.build_prompt".
-        """
+        """Find where a function, class or method is defined (path:line, signature)."""
         return ask(query.find_symbol, name)
 
     @tool(**flags, deferrable=True)
     def read_symbol(name: str) -> str:
-        """Read one function, class or method by name, with numbered lines, without the rest of its file.
-
-        Args:
-            name: The symbol's name, e.g. "estimate_tokens" or "Session.build_prompt".
-        """
+        """Read one function, class or method by name, not the whole file."""
         return ask(query.read_symbol, ws, name)
 
     @tool(**flags, deferrable=True)
     def related(path: str) -> str:
-        """What a file imports, which files import it, and which files use the functions and classes it defines.
-
-        Args:
-            path: File path relative to the workspace root.
-        """
+        """What a file imports and which files use it."""
         return ask(query.related, path)
 
     @tool(**flags, deferrable=True)
     def repo_map(budget_tokens: int = 1500) -> str:
-        """A map of the project: the files other files depend on most, each with its top-level functions and classes.
-
-        Args:
-            budget_tokens: About how many tokens the map may take.
-        """
+        """A map of the project: key files with their functions and classes."""
         return ask(query.repo_map, budget_tokens)
 
     return [context_for, find_symbol, read_symbol, related, repo_map]

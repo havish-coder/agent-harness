@@ -16,7 +16,7 @@ But to answer *"what's in this folder?"* the agent needs three descriptions, not
 ```
 
 ## What is held back
-Tools that declare themselves **deferrable** (rarely used): `remember`, `recall`, `forget` (saved notes), `update_progress` (the journal), `task_output` and `task_stop`, and three of the [code graph](code-graph.md) tools: `read_symbol`, `related` and `repo_map`. The core tools (read, search, edit, run commands) and the ones the prompt's rules refer to by name (`todo_write`, `ask_user`, `delegate`,
+Tools that declare themselves **deferrable** (rarely used): `remember`, `recall`, `forget` (saved notes), `update_progress` (the journal), `task_stop`, and three of the [code graph](code-graph.md) tools: `read_symbol`, `related` and `repo_map`. The core tools (read, search, edit, run commands) and the ones the prompt's rules refer to by name (`todo_write`, `ask_user`, `delegate`,
 `use_skill`) are always shown. `/tools` marks the held-back ones: `held back: found with tool_search`.
 
 ## When it is on

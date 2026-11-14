@@ -20,6 +20,7 @@ from harness.journal import (
     JournalError,
     JournalFile,
     clean_answer,
+    has_work,
     make_journal_tools,
     merge_trust,
     parse_file,
@@ -46,6 +47,7 @@ def body(**overrides):
 
 
 VALID = body()
+WORK = [Message.user("go"), Message("assistant", "", [ToolCall("w", "write_file", {"path": "a.py", "content": "x"})])]   # a turn that did something
 
 
 class Model:
@@ -174,18 +176,18 @@ def test_a_lock_left_by_a_crash_is_taken_over(tmp_path):
 def test_an_update_writes_what_the_model_returns_and_says_who_and_when(tmp_path):
     jf, model = JournalFile(tmp_path), Model(VALID)
     replies = []
-    result = update(model, jf, [Message.system("s"), Message.user("fix the cart"), Message("assistant", "done")], Taint(), "terminal chat \"fix\"",
+    result = update(model, jf, [Message.system("s"), *WORK], Taint(), "terminal chat \"fix\"",
                     on_reply=replies.append)
     assert result.ok and jf.read().body == VALID and jf.read().updated_by == 'terminal chat "fix"' and len(replies) == 1
     prompt = journal_requests(model)[0][1].content
-    assert "USER: fix the cart" in prompt and EMPTY in prompt and "AGENT: done" in prompt and "system" not in prompt.lower().split("--- conversation ---")[1]
+    assert "USER: go" in prompt and EMPTY in prompt and "AGENT called write_file" in prompt and "system" not in prompt.lower().split("--- conversation ---")[1]
 
 
 def test_the_current_journal_and_a_focus_go_into_the_request(tmp_path):
     jf = JournalFile(tmp_path)
     jf.write(Journal(body(Goal="ship the cart")))
     model = Model(VALID)
-    update(model, jf, [Message.user("go")], Taint(), "x", focus="the failing test")
+    update(model, jf, WORK, Taint(), "x", focus="the failing test")
     prompt = journal_requests(model)[0][1].content
     assert "ship the cart" in prompt and "Pay special attention to: the failing test" in prompt
 
@@ -193,24 +195,24 @@ def test_the_current_journal_and_a_focus_go_into_the_request(tmp_path):
 def test_a_bad_answer_leaves_the_old_journal_alone(tmp_path):
     jf = JournalFile(tmp_path)
     jf.write(Journal(VALID, updated="before"))
-    result = update(Model("I am sorry, I can't do that."), jf, [Message.user("go")], Taint(), "x")
+    result = update(Model("I am sorry, I can't do that."), jf, WORK, Taint(), "x")
     assert not result.ok and "wasn't a usable journal" in result.reason and jf.read().updated == "before"
-    result = update(Model(ProviderError("down")), jf, [Message.user("go")], Taint(), "x")
+    result = update(Model(ProviderError("down")), jf, WORK, Taint(), "x")
     assert not result.ok and "couldn't answer" in result.reason and jf.read().updated == "before"
 
 
 def test_secrets_are_hidden_before_the_journal_is_written(tmp_path):
     key = "sk-" + "a1b2c3d4e5f6" * 4
     jf = JournalFile(tmp_path)
-    update(Model(body(**{"Key files": f"deploy key {key}"})), jf, [Message.user("go")], Taint(), "x")
+    update(Model(body(**{"Key files": f"deploy key {key}"})), jf, WORK, Taint(), "x")
     assert key not in jf.path.read_text(encoding="utf-8")
 
 
 def test_a_journal_written_after_untrusted_reading_says_so(tmp_path):
     jf = JournalFile(tmp_path)
-    update(Model(VALID), jf, [Message.user("go")], Taint(sources=["web_fetch https://example.com"]), "x")
+    update(Model(VALID), jf, WORK, Taint(sources=["web_fetch https://example.com"]), "x")
     assert jf.read().tainted and jf.read().sources == ["web_fetch https://example.com"]
-    update(Model(VALID), jf, [Message.user("go")], Taint(), "y")                      # a later clean chat doesn't wash it
+    update(Model(VALID), jf, WORK, Taint(), "y")                      # a later clean chat doesn't wash it
     assert jf.read().tainted
 
 
@@ -224,7 +226,7 @@ def test_when_another_chat_wrote_meanwhile_the_request_is_made_again_from_their_
         if len(calls) == 1:                                           # while the model "thinks", another chat updates the file
             other.write(Journal(body(Goal="two, from the other chat"), updated="other"))
         return body(Goal="merged")
-    result = update(Model(answer), jf, [Message.user("go")], Taint(), "x")
+    result = update(Model(answer), jf, WORK, Taint(), "x")
     assert result.ok and len(calls) == 2 and "two, from the other chat" in calls[1] and "two, from the other chat" not in calls[0]
     assert jf.read().body == body(Goal="merged")
 
@@ -238,14 +240,14 @@ def test_if_it_keeps_changing_the_update_gives_up_and_says_so(tmp_path):
         n.append(1)
         other.write(Journal(body(Goal=f"change {len(n)}")))
         return VALID
-    result = update(Model(answer), jf, [Message.user("go")], Taint(), "x")
+    result = update(Model(answer), jf, WORK, Taint(), "x")
     assert not result.ok and "kept changing" in result.reason and len(n) == 2
 
 
 def test_a_busy_lock_is_reported_not_waited_for_forever(tmp_path, monkeypatch):
     jf = JournalFile(tmp_path)
     monkeypatch.setattr(JournalFile, "acquire", lambda self, wait=0: False)
-    result = update(Model(VALID), jf, [Message.user("go")], Taint(), "x")
+    result = update(Model(VALID), jf, WORK, Taint(), "x")
     assert not result.ok and "another chat is writing the journal" in result.reason
 
 
@@ -258,8 +260,8 @@ def test_two_chats_updating_one_after_the_other_keep_each_others_entries(tmp_pat
                 return body(**{"Done so far": line})
             return current.replace("# Issues & approaches", f"{line}\n\n# Issues & approaches")
         return answer
-    update(Model(add("- terminal fixed the cart")), JournalFile(tmp_path), [Message.user("go")], Taint(), "terminal chat")
-    update(Model(add("- web added a test")), JournalFile(tmp_path), [Message.user("go")], Taint(), "web chat")
+    update(Model(add("- terminal fixed the cart")), JournalFile(tmp_path), WORK, Taint(), "terminal chat")
+    update(Model(add("- web added a test")), JournalFile(tmp_path), WORK, Taint(), "web chat")
     final = JournalFile(tmp_path).read()
     assert "terminal fixed the cart" in final.body and "web added a test" in final.body and final.updated_by == "web chat"
 
@@ -554,6 +556,7 @@ def test_before_the_conversation_is_summarised_the_journal_is_brought_up_to_date
 
 def test_a_failed_update_warns_and_keeps_the_old_journal(tmp_path, monkeypatch):
     s = make_session(tmp_path, monkeypatch, journal_text=VALID, model=Model("nonsense"))
+    change(s)
     before = s.journal.fingerprint()
     assert s.checkpoint("test") is False
     assert "wasn't updated" in s.ui.warnings[0] and s.journal.fingerprint() == before
@@ -561,6 +564,7 @@ def test_a_failed_update_warns_and_keeps_the_old_journal(tmp_path, monkeypatch):
 
 def test_the_journal_update_is_counted_as_a_model_call(tmp_path, monkeypatch):
     s = make_session(tmp_path, monkeypatch, journal_text=VALID)
+    change(s)
     tokens = s.limits.tokens
     assert s.checkpoint("test")
     assert s.limits.tokens == tokens + 30
@@ -571,6 +575,7 @@ def test_a_chat_from_the_web_starts_from_the_journal_a_terminal_chat_wrote(tmp_p
     change(terminal)
     terminal.after_turn()
     web = make_session(tmp_path, monkeypatch, interface="web")
+    change(web)
     assert web.journal_doc is not None and "cart fixed; test to add" in web.agent.messages[0].content
     assert "cart fixed" in web.journal_banner() and web.journal_doc.updated_by == 'terminal chat "write a.py"'
     web.provider.inner = Model(body(**{"Current state": "test added"}))
@@ -591,9 +596,46 @@ def test_progress_shows_the_journal_or_says_how_to_start(tmp_path, monkeypatch):
 
 def test_progress_start_turns_it_on_and_writes_the_first_one(tmp_path, monkeypatch):
     s = make_session(tmp_path, monkeypatch, model=Model(body(Goal="g")))
+    change(s)
     assert "journal is on" in run(s, "/progress start")
-    assert s.settings.journal == "on" and s.journal.exists()
+    assert s.settings.journal == "on" and s.journal.exists() and "g" in s.journal.read().sections()["Goal"]
     assert json.loads((s.ws.root / ".harness" / "settings.local.json").read_text(encoding="utf-8"))["journal"] == "on"
+
+
+def test_starting_the_journal_in_a_chat_with_no_work_writes_an_empty_skeleton_and_asks_no_model(tmp_path, monkeypatch):
+    """The bug: Start in a new chat made a small model invent a project (files that never existed) and every chat then read it."""
+    model = Model(body(Goal="a YAML config parser in config_loader.py"))
+    s = make_session(tmp_path, monkeypatch, model=model)
+    assert "journal is on" in run(s, "/progress start")
+    doc = s.journal.read()
+    assert journal_requests(model) == [] and doc.body == EMPTY and doc.sections()["Goal"] == "(nothing yet)" and not doc.tainted
+    assert doc.empty and not parse_file(render_file(Journal(VALID))).empty
+    assert doc.current_state() == "" and validate(doc.body) is None
+
+
+def test_a_greeting_is_not_work_but_a_tool_call_or_a_long_answer_is(tmp_path, monkeypatch):
+    chatty = [Message.user("hi"), Message("assistant", "I can help with that. " * 10)]
+    assert not has_work(chatty) and not has_work(WORK[:1])
+    assert has_work(WORK) and has_work([Message.user("x"), Message("assistant", "y" * 600)])
+    assert not has_work([Message.user("x"), Message("assistant", "", [ToolCall("n", "remember", {})])])
+    assert has_work([Message.user("[Summary of earlier work] ...")])
+
+
+def test_no_work_since_the_last_write_means_no_model_call_and_the_journal_is_kept(tmp_path, monkeypatch):
+    model = Model(VALID)
+    s = make_session(tmp_path, monkeypatch, model=model)
+    change(s)
+    assert s.checkpoint("one") and len(journal_requests(model)) == 1
+    before = s.journal.fingerprint()
+    assert s.checkpoint("two") and len(journal_requests(model)) == 1 and s.journal.fingerprint() == before     # nothing new
+    change(s, "y = 2\n")
+    assert s.checkpoint("three") and len(journal_requests(model)) == 2
+
+
+def test_an_empty_chat_never_overwrites_a_journal_another_chat_wrote(tmp_path, monkeypatch):
+    s = make_session(tmp_path, monkeypatch, journal_text=VALID, model=Model("nonsense"))
+    before = s.journal.fingerprint()
+    assert s.checkpoint("test") and s.journal.fingerprint() == before and not s.ui.warnings
 
 
 def test_progress_stop_keeps_the_file_but_stops_reading_and_updating(tmp_path, monkeypatch):
@@ -608,9 +650,11 @@ def test_progress_stop_keeps_the_file_but_stops_reading_and_updating(tmp_path, m
 def test_progress_update_asks_for_one_now_and_takes_what_to_stress(tmp_path, monkeypatch):
     model = Model(VALID)
     s = make_session(tmp_path, monkeypatch, journal_text=VALID, model=model)
+    change(s)
     assert run(s, "/progress update the failing test") == "updated"
     assert "Pay special attention to: the failing test" in journal_requests(model)[0][1].content
     s.provider.inner = Model("nonsense")
+    change(s, "y = 2\n")
     assert run(s, "/progress update") == "not updated (see above)"
 
 

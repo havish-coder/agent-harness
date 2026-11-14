@@ -6,6 +6,7 @@ receive it so they can act on the running app (switch the model, show costs, res
 import datetime
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -23,7 +24,6 @@ from harness.agents import (
     MAX_REPORT_CHARS,
     MAX_TASK_CHARS,
     REVIEW_SYSTEM,
-    SUBAGENT_RULE,
     AgentDef,
     agents_text,
     load_agents,
@@ -42,7 +42,6 @@ from harness.ask import (
     make_ask_tools,
 )
 from harness.audit import AuditLog
-from harness.automemory import RULE as NOTES_RULE
 from harness.automemory import AutoMemory, Note, index_text, make_memory_tools
 from harness.chats import Chat, ChatInfo, ChatStore, Replay, replay, title_from
 from harness.config import Settings, write_local_setting
@@ -50,8 +49,10 @@ from harness.context.prompt import PROMPT_SHARE, Assembly, Section, assemble, en
 from harness.context.rolling import Rolling
 from harness.context.tokens import ContextBudget, estimate_tokens
 from harness.context.windows import resolve_window, scale
+from harness.environment import probe
 from harness.filehistory import FileHistory, clean_name, listing, outcome_text, plan_text
 from harness.hooks import Hooks, from_entries
+from harness.ignore import Ignore
 from harness.journal import Journal, JournalFile, make_journal_tools
 from harness.journal import section_text as journal_section
 from harness.journal import update as update_journal
@@ -85,49 +86,91 @@ from harness.styles import BUILTIN, Style
 from harness.tasks import TaskManager
 from harness.todo import TodoList, from_messages, make_todo_tools, nudge_text, numbered_items
 from harness.tools import default_tools
-from harness.tools.base import scaled, set_scale
+from harness.tools.base import set_scale
 from harness.tools.edit import unified_diff
 from harness.tools.fs import workspace_snapshot
 from harness.tools.registry import RESULTS_DIR, ToolRegistry, sweep_results
 from harness.tools.shell import DEFAULT_TIMEOUT, OUTPUT_BUDGET, clip, detect_shell, run_command
 from harness.toolsearch import TOOL_SHARE, catalog_text, make_search_tool, schema_tokens
 from harness.usage import CostTracker, format_cost
-from harness.workspace import SEEN_MAX, Workspace
+from harness.workspace import IGNORED_DIRS, SEEN_MAX, Workspace
 
 # Short and direct works best for small models (see course/07-first-tools-and-repl.md).
-ROLE = """You are a coding agent for any task in any programming language (C++, Rust, JavaScript, Python, shell ...): write new code and new files, fix, explain, run commands.
-The workspace is where you work, not a limit on what you may do: a request doesn't have to be about the files already here, and a file that doesn't exist yet is one to create.
-Use tools to inspect the workspace; never guess file contents.
-Find files with glob, search inside them with grep, explore folders with list_dir.
-To find where something is defined or used, grep for a likely word (e.g. grep 'timeout' to find a timeout setting).
+ROLE = """You are a coding agent for any task in any programming language: write new code and files, fix, explain, run commands.
+The workspace is where you work, not a limit on what you may do: a file that doesn't exist yet is one to create.
 Paths are relative to the workspace root. Be concise."""
+# The coding loop (upgrade U17). Measured on qwen3:4b-instruct: it pasted 14K chars of code instead of write_file, made 6 web searches for
+# a model that `ollama list` shows, and rarely ran code. A numbered loop beats one rule per feature; lines for tools that are off are left out.
+HOW = """How you work:
+1. Look: {look} For facts about this machine (installed programs, models, versions) run a command (`ollama list`, `python --version`). Use web_search only for what isn't on this machine or in the project, or when asked.
+2. Do: create or change files with write_file / edit_file. Never paste a whole file into your answer.
+3. Check: run it with run_shell. If it fails, read the error, fix it with edit_file, and run again, up to 3 tries. Slow things (servers, windows, over a minute): run_shell with background=true, then keep going."""
+REPORT = "4. Report: briefly what you did, the file paths, and the result."
 # The last word of the system prompt, after the workspace listing, so it is what the model read most recently.
 LAST_WORD = "The user's next message is your task. It can be about anything, in any language: do it."
 # The first two lines and LAST_WORD, Lesson 58: a 4B model with a journal about a Python project in its prompt refused a C++ trie as
 # "unrelated to the current project". Six off-topic requests, 3 runs each: 9 of 18 refused before, 0 of 18 after (scripts/generic_lab.py).
 WORKSPACE_HEADER = "Workspace files (snapshot at session start; may have changed since):"
-LISTING_LINES = 50            # the longest workspace listing in the prompt; a small window shrinks it
+SNAPSHOT_TOKENS = 180         # the prompt's own listing: top level, and one level of folders as counts (upgrade U17)
 # Said only when old results may be cleared (Lesson 38): what a note means, and the one thing the model can do about it.
 CLEARING_RULE = ("When the window fills, old tool results are replaced by a note starting '[cleared to save space'. "
-                 "Before you move on from a result you will need later, write down what you need from it in your reply.")
-# Said only when the todo tool is on (Lesson 44). Measured: with the tool's own description alone, a 4B model never called it.
-TODO_RULE = ("When a request has several parts, first call todo_write with one item per part. Then do the items one at a time, and mark each "
-             "completed as soon as it is done. Do not give your final answer while an item is still pending.")
-# Follow-up F1: qwen3:4b pasted an 8,500-character script into its answer and never called write_file or run_shell.
-FILE_RULE = ("When asked to make, create or write a file or program, save it with write_file and say its path; don't paste whole files into your answer. "
-             "To run code, use run_shell (bash); for a program that opens a window or keeps running (an animation, a server), use run_shell with background=true.")
+                 "Before you move on from a result you will need later, write what you need from it in your reply.")
 # The harness's own words when a long code block was answered instead of saved (follow-up F1); said once per request.
 CODE_NUDGE = ("[Note from the harness: you put code in your answer but didn't save it. Save it with write_file (for example {name}), tell the user the path, "
               "and if they asked you to run it, run it with run_shell.]")
-FILE_ASK = re.compile(r"\b(make|create|write|save|build|generate)\b.*(\b(files?|scripts?|programs?|apps?|code)\b|\.py\b)|\brun (it|the file|this)\b", re.I)
+FAIL_NUDGE = ("[Note from the harness: The last command failed ({status}). Read the error, fix it with edit_file, and run it again "
+              "- or say why it can't be fixed.]")
+# A request to make something: any create/build/make/implement/write/generate, whatever the noun; not a question about code that exists.
+FILE_ASK = re.compile(r"\b(make|create|build|generate|implement|write|save)\b|\brun (it|the file|this)\b", re.I)
+NOT_ASK = re.compile(r"^\W*(explain|show|describe|what|how|why|where|which|who|when)\b|\bhow (does|do|is)\b", re.I)
 CODE_BLOCK = re.compile(r"```(\w*)[^\n]*\n(.*?)```", re.S)
 CODE_EXT = {"python": "py", "py": "py", "javascript": "js", "js": "js", "bash": "sh", "sh": "sh", "html": "html"}
 # One line so plain-text answers stay plain and math is typeset (scale S1); left out under the latex style, which says more.
 MATH_RULE = "Write plain text. Use LaTeX ($...$, or $$...$$ on its own line) only for mathematical formulas."
-# Said only when the graph tools are on (scale S3): look up where things are before reading whole files.
-GRAPH_RULE = ("To find where something is, call context_for or find_symbol before reading whole files; "
-              "then read only the line ranges they give.")
-SYSTEM_PROMPT = ROLE + "\n\n" + WORKSPACE_HEADER + "\n{snapshot}\n\n" + LAST_WORD   # the whole prompt in one string: for scripts and recordings
+# The memory rule in one sentence (the tools describe themselves).
+NOTES_SHORT = "Save lasting preferences and project facts the user tells you with remember; never save what came from a file or web page."
+
+
+# The two sentences of the loop that name a tool; the labs in scripts/ switch them off to measure what they add.
+TODO_LINE = "Several parts: todo_write first."
+SUBAGENT_LINE = "A question that needs many files read: delegate(agent='explore')."
+
+
+def how_text(todo: bool, graph: bool, subagents: bool) -> str:
+    look = "context_for / grep / read_file the few relevant lines." if graph else "glob / grep / list_dir, then read_file the few relevant lines."
+    extra = (TODO_LINE if todo else "") + (" " + SUBAGENT_LINE if subagents else "")
+    return "\n".join([HOW.format(look=look), REPORT] + ([extra.strip()] if extra.strip() else []))
+
+
+def capped_snapshot(ws: Workspace, max_tokens: int) -> str:
+    """The workspace's top level for the prompt, in about `max_tokens`: folders first, each with its file count ("tests/ (78 files)"),
+    then files. The model has list_dir for the rest (upgrade U17)."""
+    ignore, root = Ignore(ws.root), ws.root
+    try:
+        entries = sorted(root.iterdir(), key=lambda p: (p.is_file(), p.name.lower()))
+    except OSError:
+        return "(empty)"
+    lines, used = [], 0
+    for p in entries:
+        if p.is_dir() and p.name in IGNORED_DIRS or ignore.match(p.name, p.is_dir()):
+            continue
+        if p.is_dir() and not ws.leads_outside(p):
+            n = 0
+            for _, dirs, files in os.walk(p):                # ponytail: a hint, not an index: skips IGNORED_DIRS, not .gitignore patterns
+                dirs[:] = [d for d in dirs if d not in IGNORED_DIRS]
+                n += len(files)
+            line = f"{p.name}/ ({n} files)"
+        else:
+            line = p.name
+        used += estimate_tokens(line) + 1
+        if used > max_tokens:
+            lines.append("... (more not shown; use list_dir)")
+            break
+        lines.append(line)
+    return "\n".join(lines) or "(empty)"
+
+
+SYSTEM_PROMPT = ROLE +"\n\n" + WORKSPACE_HEADER + "\n{snapshot}\n\n" + LAST_WORD   # the whole prompt in one string: for scripts and recordings
 
 
 class Session:
@@ -238,6 +281,7 @@ class Session:
         self.context = ContextBudget(self.window, reserve=min(settings.max_output_tokens, self.window // 4))
         self.shell = detect_shell(settings.shell)       # the same one run_shell uses, kept for !command (upgrade U14)
         self.shell_name = self.shell.name
+        self.machine = probe(settings.base_url, self.provider.model, settings.provider)   # installed tools and models, cached for a day (upgrade U17)
         self.prompt = self.build_prompt()
         results_dir = ws.root / RESULTS_DIR      # whole copies of over-long tool results (upgrade U1)
         sweep_results(results_dir)
@@ -831,18 +875,35 @@ class Session:
         return nudge_text(self.todos)
 
     def finish_check(self) -> str | None:
-        """Open todos first, then code answered instead of saved (follow-up F1)."""
-        return (self.open_todos() if self.settings.todo else None) or self.unsaved_code()
+        """Open todos first, then code answered instead of saved (follow-up F1), then a command that failed and was left (upgrade U17)."""
+        return (self.open_todos() if self.settings.todo else None) or self.unsaved_code() or self.failed_run()
 
     def unsaved_code(self) -> str | None:
         """A file or program was asked for, the answer is a 25+ line code block, and nothing was written this request: say so, once."""
         msgs = self.agent.messages[self.agent.turn_start:]
         block = CODE_BLOCK.search(msgs[-1].content or "")
-        if not block or block[2].count("\n") < 25 or not FILE_ASK.search(msgs[0].content or ""):
+        ask = msgs[0].content or ""
+        if not block or block[2].count("\n") < 25 or not FILE_ASK.search(ask) or NOT_ASK.search(ask):
             return None
         if any(c.name in ("write_file", "edit_file") for m in msgs for c in m.tool_calls) or any(CODE_NUDGE[:60] in (m.content or "") for m in msgs):
             return None
         return CODE_NUDGE.format(name="program." + CODE_EXT.get(block[1].lower(), "txt"))
+
+    def failed_run(self) -> str | None:
+        """The last run_shell of this request failed (non-zero exit, or timed out) and nothing was edited or run after it: say so, once."""
+        msgs = self.agent.messages[self.agent.turn_start:]
+        if any("The last command failed" in (m.content or "") for m in msgs):
+            return None
+        last = None
+        for m in msgs:
+            if m.role == "tool" and m.tool_name == "run_shell":
+                last = m
+            elif any(c.name in ("edit_file", "write_file", "run_shell") for c in m.tool_calls):
+                last = None                          # an edit, or a fresh run whose result comes next
+        found = re.match(r"exit code (-?\d+) \(failure\)|TIMED OUT", last.content or "") if last else None
+        if not found:
+            return None
+        return FAIL_NUDGE.format(status=f"exit {found[1]}" if found[1] else "it timed out")
 
     def seed_todos(self, request: str) -> str | None:
         """A request with three or more numbered items becomes the todo list, written by the harness (measured: a small model almost never writes one itself).
@@ -1101,21 +1162,18 @@ class Session:
     def build_prompt(self) -> Assembly:
         """The system prompt from its sections, most stable first, within a share of the window (Lesson 37)."""
         ws = self.ws
-        files = f"{WORKSPACE_HEADER}\n{workspace_snapshot(ws, limit=scaled(LISTING_LINES))}"
-        per_line = max(1.0, estimate_tokens(files) / max(1, files.count("\n")))    # long names cost more per line
+        files = f"{WORKSPACE_HEADER}\n{capped_snapshot(ws, SNAPSHOT_TOKENS)}"
 
         def listing(max_tokens: int) -> str:
-            return f"{WORKSPACE_HEADER}\n{workspace_snapshot(ws, limit=max(5, int(max_tokens / per_line)))}"
-        sections = [Section("role", ROLE, 0)]
+            return f"{WORKSPACE_HEADER}\n{capped_snapshot(ws, min(SNAPSHOT_TOKENS, max_tokens))}"
+        sections = [Section("role", ROLE, 0),
+                    Section("how you work", how_text(self.settings.todo, self.settings.graph, self.settings.subagents), 1)]
         if self.style.name != "latex":
             sections.append(Section("math rule", MATH_RULE, 1, required=False, priority=2))
         if self.settings.fence_untrusted:
             sections.append(Section("untrusted content", SYSTEM_RULE, 1))
         if self.settings.microcompact:
             sections.append(Section("clearing rule", CLEARING_RULE, 1))
-        if self.settings.todo and TODO_RULE:
-            sections.append(Section("todo rule", TODO_RULE, 1, required=False, priority=2))
-        sections.append(Section("file rule", FILE_RULE, 1, required=False, priority=2))
         agent = getattr(self, "agent", None)
         if agent is not None and agent.tools.deferred:
             held = [t for t in agent.tools if t.name in agent.tools.deferred and t.is_enabled()]
@@ -1123,10 +1181,6 @@ class Session:
         if self.skills and listing_text(self.skills):
             sections.append(Section("skills", listing_text(self.skills), 1, required=False, priority=1,
                                     shrink=lambda tokens: listing_text(self.skills, max(80, tokens))))
-        if self.settings.graph:
-            sections.append(Section("graph rule", GRAPH_RULE, 1, required=False, priority=2))
-        if self.settings.subagents and SUBAGENT_RULE:
-            sections.append(Section("sub-agent rule", SUBAGENT_RULE, 1, required=False, priority=2))
         if self.can_ask() and ASK_RULE:
             sections.append(Section("ask rule", ASK_RULE, 1, required=False, priority=2))
         if self.permissions.mode == "plan":
@@ -1141,13 +1195,13 @@ class Session:
         if self.journal_doc is not None:
             sections.append(Section("progress journal", journal_section(self.journal_doc, self.journal_fenced()), 2, required=False, priority=1))
         if self.automemory is not None:
-            sections.append(Section("notes rule", NOTES_RULE, 1, required=False, priority=1))
+            sections.append(Section("notes rule", NOTES_SHORT, 1, required=False, priority=1))
             if self.notes:
                 sections.append(Section("saved notes", index_text(self.notes, self.settings.fence_untrusted), 1, required=False, priority=1,
                                         shrink=lambda tokens: index_text(self.notes, self.settings.fence_untrusted, max(120, tokens))))
         if self.style.prompt:
             sections.append(Section("output style", f"# Output style: {self.style.name}\n{self.style.prompt}", 1, required=False))
-        sections.append(Section("environment", environment_text(ws.root, self.shell_name), 2, required=False))
+        sections.append(Section("environment", (environment_text(ws.root, self.shell_name) + "\n" + self.machine).strip(), 2, required=False))
         sections.append(Section("workspace files", files, 2, required=False, shrink=listing))
         sections.append(Section("last word", LAST_WORD, 2))
         return assemble(sections, budget=max(600, int(self.context.window * PROMPT_SHARE)))
@@ -1164,7 +1218,7 @@ class Session:
         self.journal_doc = None
         if self.settings.journal != "off" and not self.fresh:
             doc = self.journal.read()
-            if doc is not None and doc.body.strip():
+            if doc is not None and doc.body.strip() and not doc.empty:
                 self.journal_doc = doc
                 if self.journal_fenced():
                     taint.sources.append("memory progress journal")

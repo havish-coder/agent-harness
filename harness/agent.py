@@ -50,6 +50,9 @@ PARENT_DENIED = ("The main agent denied this tool call, so it did not run. Do no
 REASON_CHARS = 500  # of the reason a "no" carries (upgrade U11)
 MAX_NUDGES = 2    # a model that finishes with work open is sent back at most this many times per request (Lesson 44)
 MAX_CONTINUES = 2  # a reply cut off by the output limit is continued at most this many times per request (upgrade U3)
+MAX_SEARCHES = 3   # after this many web_search calls in one request, the model is told to act (upgrade U17)
+SEARCH_NOTE = ("[Note from the harness: You have searched 3 times. Act on what you found, or check this machine with run_shell, "
+               "instead of searching again.]")
 MAX_PARALLEL = 8   # concurrency-safe calls run on up to this many threads (Lesson 14)
 HOOK_REFUSAL = "a hook refused it:"
 NO_APPROVER = ("Error: this tool call can change things and needs the user's approval, "
@@ -112,6 +115,7 @@ class Agent:
         self.nudges = 0              # times this request was sent back to work because finish_check found something open (at most MAX_NUDGES)
         self.changes_started = False # see run()
         self.denied = False          # the user said no to a call in this request: nobody pushes the model to carry on after that
+        self.searches = 0            # web_search calls in this request (upgrade U17)
 
     def run(self, user_input: str) -> str:
         """Handle one user message. May call the model and tools many times."""
@@ -132,7 +136,7 @@ class Agent:
                 self.on_event("rolling", roll)     # what the background job did while you were away
             self.roll_over()                   # long conversation, digests ready: start from them, not the whole history (scale S4)
         self.turn_start = len(self.messages)
-        self.nudges, self.continues, self.denied = 0, 0, False
+        self.nudges, self.continues, self.denied, self.searches = 0, 0, False, 0
         parts: list[str] = []                    # the text of replies that were cut off, in order (upgrade U3)
         self.changes_started = False     # a call that changes things has begun in this request: an interruption must not forget it (upgrade B2)
         self.add(Message.user(user_input, checkpoint=secrets.token_hex(4)))
@@ -213,6 +217,10 @@ class Agent:
                         from_hooks = self.post_hooks(call, result) if ran else ""     # the user's own words: not fenced
                         self.on_event("tool_result", (call, result + from_hooks))
                         note = self.call_notes(call) if self.call_notes and ran and not result.startswith("Error") else ""
+                        if call.name == "web_search" and ran:
+                            self.searches += 1
+                            if self.searches == MAX_SEARCHES:        # once per request
+                                note += "\n\n" + SEARCH_NOTE
                         self.add(Message.tool_result(call, self.mark_untrusted(call, result, ran) + from_hooks + note))
 
             self.stop_reason = "max_steps"

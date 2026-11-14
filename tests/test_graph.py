@@ -269,12 +269,11 @@ def test_a_tool_refreshes_the_index_for_a_file_made_after_the_last_question(repo
 
 
 def test_the_session_offers_the_tools_and_the_prompt_sentence_only_with_the_setting(tmp_path, monkeypatch):
-    from harness.session import GRAPH_RULE
     from tests.test_toolsearch import make_session, names
     on = make_session(tmp_path / "a", monkeypatch, graph=True, tool_search="off")
     off = make_session(tmp_path / "b", monkeypatch, graph=False, tool_search="off")
-    assert {"context_for", "find_symbol"} <= set(names(on)) and GRAPH_RULE in on.agent.messages[0].content
-    assert not {"context_for", "find_symbol"} & set(names(off)) and GRAPH_RULE not in off.agent.messages[0].content
+    assert {"context_for", "find_symbol"} <= set(names(on)) and "context_for" in on.agent.messages[0].content
+    assert not {"context_for", "find_symbol"} & set(names(off)) and "context_for" not in off.agent.messages[0].content
 
 
 # --- MCP -------------------------------------------------------------------------------------------------------------------------

@@ -60,14 +60,10 @@ def make_search_tools(ws: Workspace) -> list[Tool]:
 
     @tool(read_only=True, concurrency_safe=True, clearable=True)
     def glob(pattern: str, path: str = ".") -> str:
-        """Find files by name pattern. Returns paths, most recently modified first.
-
-        Examples: "*.py" (Python files in any folder), "src/**/test_*.py", "**/README.md".
-        Use grep instead to search inside files.
+        """Find files by name, newest first. To search inside files, use grep.
 
         Args:
-            pattern: A glob pattern. Without a "/" it matches file names in every folder.
-            path: Folder to search in, relative to the workspace root.
+            pattern: e.g. "*.py" or "src/**/test_*.py".
         """
         base = ws.path(path)
         if not base.is_dir():
@@ -90,20 +86,10 @@ def make_search_tools(ws: Workspace) -> list[Tool]:
     def grep(pattern: str, path: str = ".", glob: str | None = None, ignore_case: bool = False,
              output: Literal["lines", "files", "count"] = "lines", context: int = 0,
              limit: int = 50) -> str:
-        """Search inside files for a regular expression (Python `re` syntax).
-
-        Returns matching lines as `path:line: text`. To search for plain text containing
-        characters like ( [ . * + ?, escape them with a backslash; if the pattern isn't a
-        valid regular expression it is searched as plain text.
+        """Search inside files for a regex; returns path:line: text.
 
         Args:
-            pattern: The regular expression, e.g. "def total" or "TODO|FIXME".
-            path: File or folder to search, relative to the workspace root.
-            glob: Only search files matching this name pattern, e.g. "*.py".
-            ignore_case: Match upper and lower case alike.
-            output: "lines" = matching lines, "files" = just the file names, "count" = matches per file.
-            context: Lines to show before and after each match (only for output="lines").
-            limit: Maximum lines (or files) in the result.
+            glob: Only files matching this name, e.g. "*.py".
         """
         flags = re.IGNORECASE if ignore_case else 0
         note = ""

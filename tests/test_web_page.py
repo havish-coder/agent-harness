@@ -158,4 +158,13 @@ def test_the_page_queues_while_busy_and_sends_a_reason_with_no():
     """upgrade U12 / U11: Enter while busy posts (only a /command is held back), the queue is drawn and removable, No carries its reason."""
     js = (GRAPH.parent / "app.js").read_text(encoding="utf-8")
     assert 'busy && words.startsWith("/")' in js and "/api/unqueue" in js and 'case "queue"' in js and "state.queue" in js
-    assert "reason" in js and "why not? (optional)" in js
+    assert "reason" in js and "No, do this instead" in js
+
+
+def test_the_page_can_close_a_file_and_answers_with_the_keyboard():
+    """Esc closes the drawer, else the open file, else says No; Enter in an empty message box means Yes (focus never moves to a button); the file has a close button."""
+    root = GRAPH.parent
+    js, page = (root / "app.js").read_text(encoding="utf-8"), (root / "index.html").read_text(encoding="utf-8")
+    assert 'id="file-close"' in page and 'ev.key !== "Escape"' in js and "closeFile()" in js and "waiting.yes.click()" in js and "yes.focus" not in js
+    assert "Always allow" in js and "if (e.always)" in js
+    assert "innerHTML" not in js.split("function closeFile")[1].split("function selectTab")[0]       # built with textContent

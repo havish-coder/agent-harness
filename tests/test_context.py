@@ -78,7 +78,7 @@ def test_message_tokens_include_overhead_and_tool_calls():
 
 def test_schemas_cost_tokens_once_per_request(tmp_path):
     schemas = [t.schema() for t in default_tools(Workspace(tmp_path))]
-    assert 1000 < schema_tokens(schemas) < 4000 and schema_tokens([]) == 0
+    assert 500 < schema_tokens(schemas) < 4000 and schema_tokens([]) == 0
 
 
 def test_breakdown_sorts_every_message_into_a_bucket():

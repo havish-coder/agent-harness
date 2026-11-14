@@ -217,13 +217,11 @@ def make_memory_tools(memory: AutoMemory, taint: Taint) -> list[Tool]:
 
     @tool(deferrable=True, read_only=False, concurrency_safe=False)
     def remember(title: str, kind: str, description: str, details: str = "") -> str:
-        """Save a note to keep for later chats in this project.
+        """Save a note for later chats in this project.
 
         Args:
-            title: A short name for the note, e.g. "Prefers type hints".
-            kind: One of user (about the user), feedback (how they want the work done), project (a fact about the project), reference (where something is).
-            description: The fact itself, in one line.
-            details: More, if the one line isn't enough.
+            kind: user, feedback, project or reference.
+            description: The fact, in one line.
         """
         try:
             note = memory.save(title, kind, description, details, taint)
@@ -235,11 +233,7 @@ def make_memory_tools(memory: AutoMemory, taint: Taint) -> list[Tool]:
 
     @tool(deferrable=True, read_only=True, concurrency_safe=True, clearable=True)
     def recall(title: str = "") -> str:
-        """Show a saved note in full, or list all notes when no title is given.
-
-        Args:
-            title: The note's title (or a word from it).
-        """
+        """Show a saved note by title, or list all notes with no title."""
         if not title.strip():
             notes = memory.notes()
             return "\n".join(line(n) for n in notes) if notes else "(no saved notes)"
@@ -251,11 +245,7 @@ def make_memory_tools(memory: AutoMemory, taint: Taint) -> list[Tool]:
 
     @tool(deferrable=True, read_only=False, concurrency_safe=False, destructive=True)
     def forget(title: str) -> str:
-        """Delete a saved note.
-
-        Args:
-            title: The note's title (or a word from it).
-        """
+        """Delete a saved note by title."""
         note = memory.forget(title)
         return f"Forgot '{note.title}'." if note else f"Error: no single note matches '{title}'"
 

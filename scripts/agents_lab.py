@@ -32,7 +32,7 @@ from harness.context.tokens import estimate_tokens  # noqa: E402
 from harness.messages import ToolCall  # noqa: E402
 from harness.providers.fake import ScriptedProvider, text, tool_calls  # noqa: E402
 from harness.security.trust import set_trusted  # noqa: E402
-from harness.session import SUBAGENT_RULE as RULE  # noqa: E402
+from harness.session import SUBAGENT_LINE as RULE  # noqa: E402
 from harness.session import Session  # noqa: E402
 from harness.tui.plain import PlainUI  # noqa: E402
 from harness.workspace import Workspace  # noqa: E402
@@ -134,9 +134,9 @@ def run_once(variant: str, question: str, model: str) -> dict:
     try:
         root = home / "work"
         make_corpus(root)
-        session_module.SUBAGENT_RULE = RULE if variant == "rule" else ""
+        session_module.SUBAGENT_LINE = RULE if variant == "rule" else ""
         s = new_session(root, model=model, subagents=variant != "inline")
-        session_module.SUBAGENT_RULE = RULE
+        session_module.SUBAGENT_LINE = RULE
         if variant == "forced":
             # the first move is made for the model: the question goes to the explorer, whose reports the real model then only has to relay
             real = s.agent.provider

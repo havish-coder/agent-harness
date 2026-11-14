@@ -253,9 +253,9 @@ def noting_reads(count: int):
 
 
 def test_a_bigger_keep_is_honoured_while_there_is_room(ws):
-    """In a 16K window clearing starts when the conversation is 70% full, and it keeps the newest two results."""
+    """In a window of this size clearing starts when the conversation is 70% full, and it keeps the newest two results. (14K, not 16K: the tool schemas got smaller, so a 16K window no longer fills by the third read.)"""
     agent, _ = make_agent(ws, [*noting_reads(3), text("done")], microcompact=True, keep_recent=2)
-    agent.context = ContextBudget(16_000, 2_000)
+    agent.context = ContextBudget(14_000, 2_000)
     agent.run("read three")
     results = [m for m in agent.messages if m.role == "tool"]
     assert agent.stop_reason == "completed" and [is_stub(m) for m in results] == [True, False, False]
