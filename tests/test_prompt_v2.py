@@ -74,7 +74,7 @@ def call(name, **args):
 def test_the_prompt_has_the_loop_and_the_machine_facts(tmp_path, monkeypatch):
     prompt = make_session(tmp_path, monkeypatch).agent.messages[0].content
     for words in ("How you work:", "1. Look:", "ollama list", "2. Do:", "Never paste a whole file", "3. Check:", "up to 3 tries",
-                  "background=true", "4. Report:", "todo_write first", "delegate(agent='explore')", "context_for"):
+                  "background=true", "4. Report:", "delegate(agent='explore')", "context_for"):
         assert words in prompt
     assert "Python 3." in prompt or "# Environment" in prompt
 

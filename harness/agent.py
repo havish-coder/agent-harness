@@ -5,6 +5,7 @@ around these few lines.
 """
 import inspect
 import json
+import re
 import secrets
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -54,7 +55,11 @@ MAX_SEARCHES = 3   # after this many web_search calls in one request, the model 
 SEARCH_NOTE = ("[Note from the harness: You have searched 3 times. Act on what you found, or check this machine with run_shell, "
                "instead of searching again.]")
 MAX_PARALLEL = 8   # concurrency-safe calls run on up to this many threads (Lesson 14)
-HOOK_REFUSAL = "a hook refused it:"
+MAX_CALLS_PER_REPLY = 8   # a small model can put 100 calls in one reply: only the first few run
+TOO_MANY = "Error: too many calls in one reply ({n}). Do at most {max} at a time; the first {max} ran."
+SAME_CALL = "Same call as above; see its result."
+NAME_KEYS, ARG_KEYS = ("name", "function", "tool"), ("arguments", "parameters")   # how models spell a call typed as text
+HOOK_REFUSAL ="a hook refused it:"
 NO_APPROVER = ("Error: this tool call can change things and needs the user's approval, "
                "but approval isn't possible in this session. Use read-only tools only.")
 NOT_TRUSTED = (" It was blocked because this folder isn't trusted, so what the agent read counts as untrusted content: "
@@ -182,6 +187,7 @@ class Agent:
                 if status:
                     self.context.observe(status, reply.usage.input_tokens)
                 self.usage += reply.usage
+                self.recover_call(reply.message)
                 self.add(reply.message)
                 self.on_event("model_reply", reply)
 
@@ -209,7 +215,18 @@ class Agent:
                     return "".join(parts) + reply.message.content
 
                 parts.clear()                         # a continued reply that ends in tool calls was a preamble, not the answer (upgrade U3)
-                for batch in self.batches(reply.message.tool_calls):
+                calls, skipped = reply.message.tool_calls, []
+                run_calls, first = [], set()
+                for i, c in enumerate(calls):         # every call still gets a result, so the provider's pairing stays valid
+                    key = c.name + json.dumps(c.arguments, sort_keys=True, default=str)
+                    if i >= MAX_CALLS_PER_REPLY:
+                        skipped.append((c, TOO_MANY.format(n=len(calls), max=MAX_CALLS_PER_REPLY)))
+                    elif key in first:
+                        skipped.append((c, SAME_CALL))
+                    else:
+                        first.add(key)
+                        run_calls.append(c)
+                for batch in self.batches(run_calls):
                     for call in batch:
                         self.on_event("tool_call", call)
                     outcomes = self.execute_outcomes(batch)
@@ -224,6 +241,8 @@ class Agent:
                             if self.searches == MAX_SEARCHES:        # once per request
                                 note += "\n\n" + SEARCH_NOTE
                         self.add(Message.tool_result(call, self.mark_untrusted(call, result, ran) + from_hooks + note))
+                for call, text in skipped:
+                    self.add(Message.tool_result(call, text))
 
             self.stop_reason = "max_steps"
             return f"(stopped: reached the limit of {self.max_steps} steps without a final answer)"
@@ -242,6 +261,32 @@ class Agent:
                 del self.messages[self.turn_start:]
                 self.on_event("rolled_back", len(self.messages) - 1)    # a saved chat undoes the same messages (Lesson 40)
             raise
+
+    def recover_call(self, message: Message) -> None:
+        """A small model sometimes types its call as text. When the whole reply is ONE JSON object naming a visible tool (optionally in a
+        ```json fence or <tool_call> tags), make it a real call: it goes through prepare/permissions like any other."""
+        if message.tool_calls:
+            return
+        text = (message.content or "").strip()
+        found = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```|<tool_call>\s*(.*?)\s*</tool_call>", text, re.S)
+        if found:
+            text = found[1] or found[2]
+        try:
+            data = json.loads(text)
+        except ValueError:
+            return
+        if not isinstance(data, dict) or data.keys() - {*NAME_KEYS, *ARG_KEYS}:
+            return
+        names, args = [k for k in NAME_KEYS if k in data], [k for k in ARG_KEYS if k in data]
+        if len(names) != 1 or len(args) > 1 or not isinstance(data[names[0]], str):
+            return
+        arguments = data[args[0]] if args else {}
+        tool = self.tools.get(data[names[0]])
+        if not isinstance(arguments, dict) or tool is None or not self.tools.shown(tool):
+            return
+        call = ToolCall("call_" + secrets.token_hex(4), tool.name, arguments)
+        message.tool_calls, message.content = [call], ""
+        self.on_event("recovered_call", call)
 
     def close_open_calls(self, why: str) -> int:
         """Answer every call of this turn's last tool-calling message that has no result yet, so the history stays valid. Returns how many."""

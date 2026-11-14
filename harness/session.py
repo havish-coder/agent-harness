@@ -120,6 +120,8 @@ CODE_NUDGE = ("[Note from the harness: you put code in your answer but didn't sa
               "and if they asked you to run it, run it with run_shell.]")
 FAIL_NUDGE = ("[Note from the harness: The last command failed ({status}). Read the error, fix it with edit_file, and run it again "
               "- or say why it can't be fixed.]")
+VERIFY_NUDGE = ("[Note from the harness: You changed files but didn't run them. Run it with run_shell to check before you answer.]")
+VERIFY_ASK = re.compile(r"\b(run|fix|test|check)\b", re.I)
 # A request to make something: any create/build/make/implement/write/generate, whatever the noun; not a question about code that exists.
 FILE_ASK = re.compile(r"\b(make|create|build|generate|implement|write|save)\b|\brun (it|the file|this)\b", re.I)
 NOT_ASK = re.compile(r"^\W*(explain|show|describe|what|how|why|where|which|who|when)\b|\bhow (does|do|is)\b", re.I)
@@ -132,14 +134,15 @@ NOTES_SHORT = "Save lasting preferences and project facts the user tells you wit
 
 
 # The two sentences of the loop that name a tool; the labs in scripts/ switch them off to measure what they add.
-TODO_LINE = "Several parts: todo_write first."
 SUBAGENT_LINE = "A question that needs many files read: delegate(agent='explore')."
+# No longer in the prompt (measured: qwen3:4b typed the call as text and did nothing); seed_todos builds the list for numbered requests.
+# The name stays because scripts/todo_lab.py imports it.
+TODO_LINE = "Several parts: todo_write first."
 
 
 def how_text(todo: bool, graph: bool, subagents: bool) -> str:
     look = "context_for / grep / read_file the few relevant lines." if graph else "glob / grep / list_dir, then read_file the few relevant lines."
-    extra = (TODO_LINE if todo else "") + (" " + SUBAGENT_LINE if subagents else "")
-    return "\n".join([HOW.format(look=look), REPORT] + ([extra.strip()] if extra.strip() else []))
+    return "\n".join([HOW.format(look=look), REPORT] + ([SUBAGENT_LINE] if subagents else []))
 
 
 def capped_snapshot(ws: Workspace, max_tokens: int) -> str:
@@ -876,7 +879,22 @@ class Session:
 
     def finish_check(self) -> str | None:
         """Open todos first, then code answered instead of saved (follow-up F1), then a command that failed and was left (upgrade U17)."""
-        return (self.open_todos() if self.settings.todo else None) or self.unsaved_code() or self.failed_run()
+        return (self.open_todos() if self.settings.todo else None) or self.unsaved_code() or self.failed_run() or self.unverified()
+
+    def unverified(self) -> str | None:
+        """The request asked to run/fix/test/check, files were changed, and no run_shell exited 0 after the last change: say so, once."""
+        msgs = self.agent.messages[self.agent.turn_start:]
+        if not VERIFY_ASK.search(msgs[0].content or "") or any(VERIFY_NUDGE[:40] in (m.content or "") for m in msgs):
+            return None
+        changed = False
+        for m in msgs:
+            if m.role != "tool" or (m.content or "").startswith("Error"):
+                continue
+            if m.tool_name in ("write_file", "edit_file"):
+                changed = True
+            elif m.tool_name == "run_shell" and (m.content or "").startswith("exit code 0"):
+                changed = False
+        return VERIFY_NUDGE if changed else None
 
     def unsaved_code(self) -> str | None:
         """A file or program was asked for, the answer is a 25+ line code block, and nothing was written this request: say so, once."""
