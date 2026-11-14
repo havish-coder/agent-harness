@@ -5,16 +5,17 @@ the model spills into system RAM: it just writes more slowly. How much slower de
 
 1. `measure` loads the model at a window size, generates 64 tokens and reads Ollama's own timings (tokens a second), then asks `/api/ps` how
    much of the model sits in GPU memory.
-2. `search` tries windows in steps of 8,192 and binary-searches the largest one that still writes at least `min_speed` tokens a second. The
-   memory arithmetic (weights + cache + buffers against GPU + free RAM, with 3 GB left for the system) only drops candidates that could never
-   load. Speed falls as the window grows, which is what makes a binary search valid.
-3. The winner is measured again with a prompt that fills 40% of the window, because decoding gets slower as the cache fills; it steps down
-   while that is too slow. Never below 8,192, and a model that fails to load counts as too slow.
+2. `search` measures a ladder: 8,192, 16,384, 32,768 ... (doubling, up to the model's limit), each with a prompt that fills 40% of the
+   window, because decoding gets slower as the cache fills and that is the speed you live with. The memory arithmetic (weights + cache +
+   buffers against GPU + free RAM, with 3 GB left for the system) only drops rungs that could never load. It stops at the first rung that
+   fails to load, writes under 5 tokens a second, or runs past the time budget; 8,192 is always measured.
+3. `choose` takes the largest window at or above `min_speed`; the setup wizard shows the whole table and lets you pick instead.
 
 A measurement takes minutes, so the answer is cached in `~/.harness/cache/hardware.json`, keyed by what could change it: Ollama's version, the
 model's digest, the GPU's size and `min_speed`. Change any of them and the next start measures again.
 """
 import json
+import time
 from dataclasses import dataclass
 from datetime import date
 
@@ -22,12 +23,15 @@ import httpx
 
 from harness import config
 from harness.context import hardware
-from harness.context.hardware import BUFFERS, FLOOR, STEP
+from harness.context.hardware import BUFFERS, FLOOR
 
 RAM_RESERVE = 3 * 2**30             # left for Windows and the other programs; spilling into the last of the RAM makes everything swap
 FILLER = "The quick brown fox jumps over the lazy dog. "      # about 9 tokens
-CONFIRM_FILL = 0.4                  # the confirming run reads a prompt this share of the window
-PROBE_TIMEOUT, CONFIRM_TIMEOUT = 180, 900      # seconds: a load plus a prompt on a model that is partly on the CPU is slow
+CONFIRM_FILL = 0.4                  # every measurement reads a prompt this share of the window
+HARD_MIN = 5.0                      # tokens a second: a rung slower than this ends the ladder, nothing bigger is worth trying
+SLOW = 0.6                          # with nothing at min_speed, a window at 60% of it still counts as the closest
+PROBE_TIMEOUT, CONFIRM_TIMEOUT = 180, 600      # seconds: a load plus a prompt on a model that is partly on the CPU is slow
+BUDGET = 1800                       # seconds: no new rung starts after this, so a slow machine isn't measured for an hour
 
 
 @dataclass
@@ -61,37 +65,53 @@ def measure(model: str, num_ctx: int, base_url: str | None = None, fill_tokens: 
         return Probe(error=str(e) or type(e).__name__)
 
 
-def search(model, facts, memory, ram, min_speed, cache_type, measure=measure) -> tuple[int, str, list]:
-    """(window, why, probes): the largest window in steps of 8,192 that writes at least `min_speed` tokens a second, with a prompt
-    filling 40% of it. `probes` is [(window, Probe)] in the order measured. `ram` None (unknown) counts no RAM, only the GPU."""
+def row(window: int, probe: Probe) -> str:
+    if not probe.ok:
+        return f"{window:>7,}   failed ({probe.error})"
+    return f"{window:>7,}   {probe.tok_s:5.1f} tok/s   {probe.size_vram / max(probe.size, 1):4.0%} on the GPU"
+
+
+def choose(probes: list, min_speed: float) -> tuple[int, str]:
+    """(window, note) from the realistic probes: the largest at or above `min_speed`. When none is, the largest still at 60% of it, or
+    else the fastest, and the note says so plainly; the note is empty when the speed was met."""
+    good = [(w, p.tok_s) for w, p in probes if p.ok]
+    if not good:
+        return FLOOR, f"nothing could be measured, so {FLOOR:,}"
+    if fast := [w for w, s in good if s >= min_speed]:
+        return max(fast), ""
+    near = [w for w, s in good if s >= SLOW * min_speed]
+    window = max(near) if near else max(good, key=lambda g: g[1])[0]
+    speed = dict(good)[window]
+    return window, f"none reached {min_speed:g} tokens a second; {window:,} is the {'largest close' if near else 'fastest'} at {speed:.1f}"
+
+
+def search(model, facts, memory, ram, min_speed, cache_type, measure=measure, say=None) -> tuple[int, str, list]:
+    """(window, why, probes): measures 8,192, 16,384, 32,768 ... (doubling, up to the model's limit) with a prompt filling 40% of each,
+    since that is the speed you get once the chat fills up, and stops at the first that fails, is under 5 tokens a second or runs
+    past the time budget. 8,192 is always measured. `probes` is [(window, Probe)] in order; `choose` picks from them. `ram` None
+    (unknown) counts no RAM, only the GPU. `say` gets a line before and after each measurement."""
     if facts is None:
         return FLOOR, "auto: 8,192 (the model's size isn't known: Ollama didn't say)", []
     floor = min(FLOOR, facts.max_window)
     # ponytail: on Apple silicon the GPU and RAM are one pool, so this counts it twice; the benchmark still decides
     room = (memory[0] if memory else 0) + (ram or 0) - RAM_RESERVE
-    steps = range(STEP, facts.max_window + 1, STEP)          # may go past hardware.CEILING: the speed floor is the limit now
-    fits = [w for w in steps if facts.weights + w * facts.per_token(cache_type) + BUFFERS <= room]
-    candidates = [floor] + [w for w in fits if w > floor]
-    probes = []
-
-    def fast(window, fill, timeout):
-        probe = measure(model, window, fill_tokens=fill, timeout=timeout)
+    ladder = [w for w in (FLOOR << n for n in range(1, 10)) if w <= facts.max_window      # may go past hardware.CEILING
+              and facts.weights + w * facts.per_token(cache_type) + BUFFERS <= room]
+    probes, start = [], time.monotonic()
+    for window in [floor] + ladder:
+        if probes and time.monotonic() - start > BUDGET:
+            break
+        say and say(f"  trying {window:,} with the chat 40% full ...")
+        probe = measure(model, window, fill_tokens=int(window * CONFIRM_FILL), timeout=CONFIRM_TIMEOUT)
         probes.append((window, probe))
-        return probe.ok and probe.tok_s >= min_speed
-
-    best, lo, hi = 0, 1, len(candidates) - 1                 # index 0, the floor, is the answer when nothing bigger is fast enough
-    while lo <= hi:
-        mid = (lo + hi) // 2
-        if fast(candidates[mid], 512, PROBE_TIMEOUT):
-            best, lo = mid, mid + 1
-        else:
-            hi = mid - 1
-    while best and not fast(candidates[best], int(candidates[best] * CONFIRM_FILL), CONFIRM_TIMEOUT):
-        best -= 1
-    window = candidates[best]
-    if not best:
-        return window, f"auto: {window:,} (nothing bigger kept {min_speed:g} tokens a second; {len(probes)} measurements)", probes
-    return window, f"auto: {window:,}, measured: still {min_speed:g} tokens a second or more with the window 40% full ({cache_type} cache)", probes
+        say and say("  " + row(window, probe))
+        if not probe.ok or probe.tok_s < HARD_MIN:
+            break
+    window, note = choose(probes, min_speed)
+    speed = next((p.tok_s for w, p in probes if w == window and p.ok), 0)
+    if note:
+        return window, f"auto: {window:,} ({note}; {cache_type} cache)", probes
+    return window, f"auto: {window:,}, measured: {speed:.1f} tokens a second with the window 40% full ({cache_type} cache)", probes
 
 
 # --- the cache -----------------------------------------------------------------------------------------------------------
@@ -122,13 +142,19 @@ def lookup(model: str, base_url: str | None, min_speed: float) -> dict | None:
     return record if isinstance(record, dict) and isinstance(record.get("window"), int) else None
 
 
-def tune(model: str, base_url: str | None, min_speed: float, cache_type: str) -> tuple[int, str, list]:
-    """Measure for real and remember the answer: `search` on this machine's facts, saved under the cache key when it measured anything."""
-    facts, memory = hardware.model_facts(model, base_url), hardware.usable_memory(base_url)
-    window, why, probes = search(model, facts, memory, hardware.free_ram(), min_speed, cache_type)
+def remember(model: str, base_url: str | None, min_speed: float, cache_type: str, window: int, probes: list) -> None:
+    """Save `window` (and its measured speed) under the cache key, when something was measured."""
+    memory = hardware.usable_memory(base_url)
     key = cache_key(model, base_url, memory[1], min_speed) if memory and probes else None
     if key:
         speed = next((p.tok_s for w, p in reversed(probes) if w == window and p.ok), None)
         config.write_setting(cache_path(), key, {"window": window, "tok_s": round(speed, 1) if speed else None,
                                                  "cache_type": cache_type, "measured": date.today().isoformat()})
+
+
+def tune(model: str, base_url: str | None, min_speed: float, cache_type: str, say=None) -> tuple[int, str, list]:
+    """Measure for real and remember the answer: `search` on this machine's facts, never asking anything (the wizard lets you pick)."""
+    facts, memory = hardware.model_facts(model, base_url), hardware.usable_memory(base_url)
+    window, why, probes = search(model, facts, memory, hardware.free_ram(), min_speed, cache_type, say=say)
+    remember(model, base_url, min_speed, cache_type, window, probes)
     return window, why, probes

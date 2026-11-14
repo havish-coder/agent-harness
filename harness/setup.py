@@ -108,18 +108,43 @@ def ollama_settings(ask, say) -> dict | None:
     say("Ollama can keep the model's memory of the conversation in 8-bit or 4-bit numbers: a bigger window fits, answers lose a little precision.")
     if ask("Turn on flash attention and a quantized KV cache (restarts Ollama)? [y/N] ").strip().lower().startswith("y"):
         tried = CACHE_TYPES            # 8-bit first; 4-bit only if 8-bit can't beat the 8,192 floor
-    say("measuring: loads the model at several sizes, a few minutes ...")
+    say("measuring: loads the model at 8,192, 16,384, 32,768 ... with the chat 40% full, a few minutes each once it spills past the GPU ...")
     for cache_type in tried:
         if cache_type in CACHE_TYPES:
             restart_ollama(cache_type, ask, say)
-        window, why, probes = bench.tune(model, None, min_speed, cache_type)
+        window, why, probes = bench.tune(model, None, min_speed, cache_type, say)
         if window > FLOOR:
             break
-    for size, probe in probes:
-        say(f"  {size:>7,} tokens: " + (f"{probe.tok_s:.1f} tokens a second, {probe.size_vram / max(probe.size, 1):.0%} on the GPU"
-                                        if probe.ok else f"failed ({probe.error})"))
-    say(f"result: {why}")
-    return {"provider": "ollama", "model": model, "min_speed": min_speed, "context_window": window}
+    chosen = pick_window(ask, say, probes, min_speed, window)
+    if chosen != window:
+        bench.remember(model, None, min_speed, cache_type, chosen, probes)       # the cache holds what you chose, not what we would have
+    speed = next((p.tok_s for w, p in probes if w == chosen and p.ok), None)
+    say(f"{chosen:,} tokens" + (f": about {speed:.1f} tokens a second once the chat is 40% full. " if speed else ". ")
+        + "Change it later with `/window N`, or run `harness setup` again.")
+    return {"provider": "ollama", "model": model, "min_speed": min_speed, "context_window": chosen}
+
+
+def pick_window(ask, say, probes: list, min_speed: float, default: int) -> int:
+    """Show what was measured and ask for a window: a size from the table or its row number; Enter takes `default`, the one `choose` marked."""
+    rows = [w for w, p in probes if p.ok]
+    if not rows:
+        say("nothing could be measured" + "".join(f" ({p.error})" for _, p in probes))
+        return default
+    say("  #   window   speed when 40% full   on the GPU")
+    for n, (w, p) in enumerate([(w, p) for w, p in probes if p.ok], 1):
+        say(f"  {n}  " + bench.row(w, p) + ("   <- default" if w == default else ""))
+    [say(f"  {w:,} failed: {p.error}") for w, p in probes if not p.ok]
+    note = bench.choose(probes, min_speed)[1]
+    note and say(note)
+    while True:
+        answer = ask(f"window [{default:,}] ").strip().replace(",", "")
+        if not answer:
+            return default
+        if answer.isdigit() and int(answer) in rows:
+            return int(answer)
+        if answer.isdigit() and 1 <= int(answer) <= len(rows):
+            return rows[int(answer) - 1]
+        say("  a window size or a row number from the table")
 
 
 def cloud_settings(provider: str, ask, say) -> dict:

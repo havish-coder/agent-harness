@@ -594,6 +594,12 @@ def _window(session, args):
     return f"context window: {session.window:,} tokens ({why}). Ollama reloads the model once at the new size."
 
 
+def _hud(session, args):
+    """/hud: a full-screen live dashboard (GPU, context, speed, cost, clock), until a key is pressed."""
+    from harness.tui.hud import run
+    return run(session)
+
+
 def _progress(session, args):
     """/progress [show|start|stop|update [FOCUS]|clear|trust]: the project's progress journal."""
     from harness.config import write_local_setting
@@ -845,6 +851,7 @@ def builtin_commands() -> list[Command]:
         Command("untrust", "stop trusting this folder", run=_trust_command(False)),
         Command("context", "where the conversation's tokens go, against the model's window", run=_context),
         Command("window", "show or change the context window: a size, or auto for your GPU", run=_window, argument_hint="[tokens|auto]"),
+        Command("hud", "a full-screen live dashboard: GPU, context, speed, cost; any key returns", run=_hud),
         Command("memory", "the HARNESS.md notes the agent was given; `reload` reads them again", run=_memory, argument_hint="[reload]"),
         Command("remember", "add a line to this project's HARNESS.md (--user: for every project, --local: just yours)", run=_remember,
                 argument_hint="[--user|--local] TEXT"),

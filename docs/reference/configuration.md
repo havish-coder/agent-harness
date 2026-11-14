@@ -39,6 +39,7 @@ variable `HARNESS_<NAME>` (upper case) and most as a flag. How the layers combin
 | `shell` | string or null | `null` (auto) | | `bash`, `pwsh` or `powershell` for `run_shell`. |
 | `max_retries` | integer | `4` | | Retries for temporary model-server failures. |
 | `output_style` | string | `"default"` | | The [output style](../user-guide/styles-and-status.md) to start with. |
+| `theme` | `"hud"` or `"classic"` | `"hud"` | `HARNESS_THEME` | The terminal look. `"hud"`: the sci-fi dashboard at start-up, a status bar under the prompt, cyan tool lines and an amber approval frame ([the HUD](../user-guide/terminal.md#the-hud-look)). `"classic"`: the plain banner and colours. The `--plain` flag and `NO_COLOR` always give the no-colour look. |
 | `status_line` | string or null | `null` | | A command whose first output line replaces the status line. Not accepted from project settings. |
 | `permission_mode` | string | `"default"` | `--mode`, `--yes` | `default`, `accept-edits`, `plan` or `bypass` ([permissions](../user-guide/permissions.md)). Not accepted from project settings. |
 | `permissions` | object | `{}` | | `{"allow": [...], "ask": [...], "deny": [...]}`, rules like `run_shell(git status*)`. Rules from all layers add up. Project settings may not add `allow` rules. In the environment: JSON. |

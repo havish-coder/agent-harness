@@ -93,24 +93,27 @@ The estimate above never lets the model spill out of GPU memory, so a small GPU 
 window and accept a slower model, say how slow is too slow: the `min_speed` setting, tokens a second, 25 unless you change it.
 `harness setup` (or `/window auto`) then **measures** instead of estimating (scale S2):
 
-1. It loads the model at several window sizes (steps of 8,192, up to the model's own limit, which may be past 131,072), generates 64
-   tokens at each and reads Ollama's own timings. Sizes that could never fit in GPU memory plus free RAM (leaving 3 GB for the system)
-   are skipped, and it binary-searches the largest size that still writes at least `min_speed` tokens a second.
-2. It confirms that size with a prompt filling 40% of the window, because writing slows down as the window fills, and steps down
-   while that is too slow. Never below 8,192; a size that fails to load counts as too slow.
+1. It loads the model at 8,192, 16,384, 32,768, 65,536 ... (doubling, up to the model's own limit, which may be past 131,072) and, at
+   each, reads a prompt filling 40% of the window, then generates 64 tokens and reads Ollama's own timings. That is the speed you get
+   once the chat has filled up, not the speed of an empty chat. Sizes that could never fit in GPU memory plus free RAM (leaving 3 GB
+   for the system) are skipped. It stops early at the first size that fails to load, writes under 5 tokens a second, or starts after
+   30 minutes of measuring; 8,192 is always measured.
+2. `/window auto` takes the largest size at or above `min_speed`. `harness setup` shows the table (size, speed when 40% full, share
+   of the model on the GPU) with that size marked as the default, and you type a size or a row number. If none reached `min_speed`
+   it says so and marks the largest size at 60% of it or better, or else the fastest.
 3. It saves the answer in `~/.harness/cache/hardware.json`, keyed by Ollama's version, the model's digest, your GPU's size and
    `min_speed`. Later starts use it without measuring. Update Ollama, pull a new version of the model, change GPU or `min_speed` and
    the next `/window auto` measures again. The cache records which KV cache type was running, and that is trusted over this
    program's own environment variables, because the Ollama server's environment is the one that counts.
 
-A measurement takes a few minutes, since the model reloads at every size. A number in `context_window` still wins over all of it.
+A measurement takes a few minutes, since the model reloads at every size (more past the GPU's memory). A number in `context_window` still wins over all of it.
 
 ### `harness setup`
 Asks, with plain prompts: the provider and the model (for Ollama, the models it has; none means `ollama pull` one first), the
 slowest speed you accept, and whether to switch Ollama to a **quantized KV cache** (flash attention on, 8-bit cache, or 4-bit if
 8-bit can't beat 8,192 at your speed: a bigger window fits, at a small cost in precision). On Windows it sets the two
 `OLLAMA_*` variables with `setx`, restarts Ollama's tray app so the server picks them up, and waits for it; on Linux and macOS it
-prints the `systemctl` or `launchctl` commands for you to run. Then it measures, shows each size it tried with its speed, and saves
+prints the `systemctl` or `launchctl` commands for you to run. Then it measures, shows each size it tried with its speed, asks which window you want, and saves
 `context_window` and `min_speed` to `~/.harness/settings.json`, keeping your other settings. For a cloud model the harness
 has no window for, it asks for the window and the longest reply and saves those. The first time you start the harness without a
 settings file, it prints one line suggesting `harness setup`.

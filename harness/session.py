@@ -109,6 +109,15 @@ CLEARING_RULE = ("When the window fills, old tool results are replaced by a note
 # Said only when the todo tool is on (Lesson 44). Measured: with the tool's own description alone, a 4B model never called it.
 TODO_RULE = ("When a request has several parts, first call todo_write with one item per part. Then do the items one at a time, and mark each "
              "completed as soon as it is done. Do not give your final answer while an item is still pending.")
+# Follow-up F1: qwen3:4b pasted an 8,500-character script into its answer and never called write_file or run_shell.
+FILE_RULE = ("When asked to make, create or write a file or program, save it with write_file and say its path; don't paste whole files into your answer. "
+             "To run code, use run_shell (bash); for a program that opens a window or keeps running (an animation, a server), use run_shell with background=true.")
+# The harness's own words when a long code block was answered instead of saved (follow-up F1); said once per request.
+CODE_NUDGE = ("[Note from the harness: you put code in your answer but didn't save it. Save it with write_file (for example {name}), tell the user the path, "
+              "and if they asked you to run it, run it with run_shell.]")
+FILE_ASK = re.compile(r"\b(make|create|write|save|build|generate)\b.*(\b(files?|scripts?|programs?|apps?|code)\b|\.py\b)|\brun (it|the file|this)\b", re.I)
+CODE_BLOCK = re.compile(r"```(\w*)[^\n]*\n(.*?)```", re.S)
+CODE_EXT = {"python": "py", "py": "py", "javascript": "js", "js": "js", "bash": "sh", "sh": "sh", "html": "html"}
 # One line so plain-text answers stay plain and math is typeset (scale S1); left out under the latex style, which says more.
 MATH_RULE = "Write plain text. Use LaTeX ($...$, or $$...$$ on its own line) only for mathematical formulas."
 # Said only when the graph tools are on (scale S3): look up where things are before reading whole files.
@@ -235,7 +244,7 @@ class Session:
                            hooks=self.hooks, redact_results=settings.redact_secrets, limit_check=self.limit_reason,
                            context=self.context, microcompact=settings.microcompact,
                            keep_recent=settings.microcompact_keep, auto_compact=settings.auto_compact,
-                           call_notes=self.folder_notes, finish_check=self.open_todos if settings.todo else None, carry=self.todo_carry,
+                           call_notes=self.folder_notes, finish_check=self.finish_check, carry=self.todo_carry,
                            notices=lambda: self.task_notes() + self.file_notes(), on_request=self.seed_todos if settings.todo else None)
         if settings.rolling_summary:
             self.agent.rolling = Rolling(self.agent, self.gpu_lock, settings.rolling_threshold, settings.rolling_share,
@@ -781,6 +790,20 @@ class Session:
         """Said to a model that tries to finish while items are open (the agent sends it back at most twice)."""
         return nudge_text(self.todos)
 
+    def finish_check(self) -> str | None:
+        """Open todos first, then code answered instead of saved (follow-up F1)."""
+        return (self.open_todos() if self.settings.todo else None) or self.unsaved_code()
+
+    def unsaved_code(self) -> str | None:
+        """A file or program was asked for, the answer is a 25+ line code block, and nothing was written this request: say so, once."""
+        msgs = self.agent.messages[self.agent.turn_start:]
+        block = CODE_BLOCK.search(msgs[-1].content or "")
+        if not block or block[2].count("\n") < 25 or not FILE_ASK.search(msgs[0].content or ""):
+            return None
+        if any(c.name in ("write_file", "edit_file") for m in msgs for c in m.tool_calls) or any(CODE_NUDGE[:60] in (m.content or "") for m in msgs):
+            return None
+        return CODE_NUDGE.format(name="program." + CODE_EXT.get(block[1].lower(), "txt"))
+
     def seed_todos(self, request: str) -> str | None:
         """A request with three or more numbered items becomes the todo list, written by the harness (measured: a small model almost never writes one itself).
         Returns the note that tells the model, or None. Not done while a list with open items is still in progress."""
@@ -1052,6 +1075,7 @@ class Session:
             sections.append(Section("clearing rule", CLEARING_RULE, 1))
         if self.settings.todo and TODO_RULE:
             sections.append(Section("todo rule", TODO_RULE, 1, required=False, priority=2))
+        sections.append(Section("file rule", FILE_RULE, 1, required=False, priority=2))
         agent = getattr(self, "agent", None)
         if agent is not None and agent.tools.deferred:
             held = [t for t in agent.tools if t.name in agent.tools.deferred and t.is_enabled()]

@@ -413,7 +413,7 @@ def test_the_nudge_fences_a_list_written_after_untrusted_reading(tmp_path, monke
 
 def test_the_list_off_means_no_tool_no_nudge_and_a_clear_message(tmp_path, monkeypatch):
     s = make_session(tmp_path, monkeypatch, todo=False)
-    assert "todo_write" not in [t["name"] for t in s.agent.tools.schemas()] and s.agent.finish_check is None
+    assert "todo_write" not in [t["name"] for t in s.agent.tools.schemas()]
     assert "off" in run(s, "/todo")
 
 

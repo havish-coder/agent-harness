@@ -153,8 +153,14 @@ def run_turn(session: Session, watcher: KeyWatcher, message: str) -> None:
     money = "price unknown" if cost_after is None or cost_before is None else format_cost(cost_after - cost_before)
     info = session.status()
     window = info["context_window"]
+    hud = getattr(ui, "hud", False)                            # the HUD's status bar shows the context; the line keeps to this turn
     context = f" · context ~{100 * info['context_tokens'] // window}%" if window else ""
-    ui.usage_line(f"{turn.input_tokens:,} input{cached} + {turn.output_tokens:,} output tokens{turn.speed()} · {money}{context}")
+    if turn.output_seconds > 0 and hasattr(ui, "speeds"):
+        ui.speeds = (ui.speeds + [turn.output_tokens / turn.output_seconds])[-20:]
+    if hud:                                                    # the status bar carries this turn's tokens, speed and cost: one line, not two
+        ui.turn = (turn.input_tokens, turn.output_tokens)
+    else:
+        ui.usage_line(f"{turn.input_tokens:,} input{cached} + {turn.output_tokens:,} output tokens{turn.speed()} · {money}{context}")
     session.after_turn(getattr(ui, "ask_choice", None))        # keep the progress journal up to date, or offer one (Lesson 42b)
     follow = session.after_plan(answer)                         # a plan written as an answer: accept and implement, or revise (Lesson 58)
     if follow:
@@ -162,11 +168,25 @@ def run_turn(session: Session, watcher: KeyWatcher, message: str) -> None:
         run_turn(session, watcher, follow)
 
 
+def prompt_status(session: Session, reader) -> str:
+    """The text for the bar under the prompt. The HUD builds its own (unless you set `status_line`); without prompt_toolkit
+    there is no bar, so the HUD prints the line above the prompt instead."""
+    ui = session.ui
+    if not getattr(ui, "hud", False) or session.settings.status_line:
+        return session.status_text()
+    from harness.tui.hud import gather, status_line
+    line = status_line(gather(session, probe=False))
+    if reader.session is None:
+        ui.console.print(line)
+    return line.plain
+
+
 def announce(session: Session) -> None:
     """What to know before the first request: the journal read, the sandbox, a mode other than default, untrusted files.
     Shared by the terminal and the web page."""
     ui, settings = session.ui, session.settings
-    ui.info(f"context window: {session.window:,} tokens ({session.window_reason}) · /window changes it")      # Lesson 59
+    if not getattr(ui, "hud", False):                          # the HUD dashboard shows the window and why
+        ui.info(f"context window: {session.window:,} tokens ({session.window_reason}) · /window changes it")      # Lesson 59
     banner = session.journal_banner()
     if banner:
         ui.info(banner)
@@ -263,6 +283,8 @@ def main(argv=None):
         sys.exit(f"settings error: {e}")
     except worktree.WorktreeError as e:
         sys.exit(f"worktree: {e}")
+    if hasattr(ui, "hud"):                                     # the rich UI: the sci-fi look unless `theme` is "classic"
+        ui.hud = settings.theme == "hud"
     if args.max_cost is not None:
         settings.limits["cost"] = args.max_cost
     # Relative folders are relative to the workspace, like every other path the agent uses.
@@ -289,12 +311,15 @@ def main(argv=None):
     except ProviderError as e:
         sys.exit(f"error: {e}")
     session.commands = commands
-    reader = LineReader(ws, USER_DIR / "history", commands=commands.names())
+    reader = LineReader(ws, USER_DIR / "history", commands=commands.names(), hud=getattr(ui, "hud", False))
     watcher = KeyWatcher()
     approver.pause = watcher.paused
 
     stop_keys = "Esc or Ctrl+C stops a running task" if watcher.available else "Ctrl+C stops a running task"
-    ui.banner("Agent harness", f"{settings.provider} · {session.provider.model} · {workspace}")
+    if getattr(ui, "hud", False):
+        ui.dashboard(session)
+    else:
+        ui.banner("Agent harness", f"{settings.provider} · {session.provider.model} · {workspace}")
     ui.info(f"/help commands · @file attaches a file · {stop_keys}")
     if not (USER_DIR / "settings.json").exists():
         ui.info("first time here? `harness setup` picks a model and a context window for this computer")
@@ -310,7 +335,7 @@ def main(argv=None):
         session.announce_tasks()                 # background tasks that ended while you were thinking (Lesson 48)
         try:
             # The status line is computed once per prompt: the toolbar redraws on every keystroke.
-            line = reader.read(default=watcher.take_typeahead(), toolbar=session.status_text()).strip()
+            line = reader.read(default=watcher.take_typeahead(), toolbar=prompt_status(session, reader)).strip()
         except (EOFError, KeyboardInterrupt):
             break
         try:

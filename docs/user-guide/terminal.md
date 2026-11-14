@@ -104,6 +104,17 @@ produced a broken test 3 times out of 3; with it, the agent ran the tests, saw t
 fixed it and re-ran them, 3 times out of 3. Putting the rule in the system prompt instead did
 not help (0 of 3).
 
+## Make a file and run it
+Ask for a file ("make a python file that ...") and the agent saves it with `write_file` and tells you the path.
+It runs scripts with `run_shell`, which uses Git Bash on Windows, so write commands the Unix way (`python file.py`).
+A program that opens a window or keeps running (an animation, a server) must use `background=true`, or the
+agent would wait for it until the timeout; [background tasks](background-tasks.md) explains how it is told when it ends.
+To run a file yourself, type `!python file.py` ([commands](commands.md)).
+
+Small models sometimes paste a long script into the answer instead of saving it. When a file was asked for and the
+answer holds a code block of 25 lines or more with no `write_file` call, the harness sends the model back once to save it
+(follow-up F1).
+
 ## When the model server has a problem
 Temporary failures (a crashed GPU runner, an overloaded or rate-limited cloud API, a dropped
 connection) are retried automatically, waiting a little longer each time:
@@ -124,6 +135,28 @@ discarded as if you never asked. You can continue the conversation normally.
 
 Anything you type while the agent is working isn't lost: it appears at the next prompt, ready
 to edit and send.
+
+## The HUD look
+By default the terminal app opens with a dashboard in cyan on dark, instead of a one-line banner. Where a number
+can't be read (no NVIDIA GPU, Ollama not running) the panel shows `—`; nothing is measured, so it appears at once.
+
+```
+A·G·E  O·F  A·G·E·N·T·S            ● LIVE LINK · OLLAMA              ╷ ╷ ╶─╮ ╶─╮ ╭─╮
+P E R S O N A L   C O D I N G ...                                     ╰─┤ ╶─┤ ╰─┤ │ │
+╭─ MODEL ───────────╮               ╭─────────────────╮                ╵ ╶─╯ ╶─╯ ╰─╯
+│ qwen3:4b-instruct │               │       0%        │             SAT 14 NOV 2026
+╭─ WINDOW ──────────╮               ╰─────────────────╯
+│ 32,768 tokens     │                    CONTEXT           ╭─ GPU ─────────────────╮
+╭─ KV CACHE ────────╮                  0 / 32,768          │ VRAM ▰▰▰▰▰▰▱▱▱▱ 65%   │
+│ q8_0              │                                      │ MODEL ▰▰▰▰▰▰▰▰▰▰ 100% │
+          [ /help ]  [ /hud ]  [ /window ]  [ /context ]  [ /cost ]  [ /model ]
+```
+
+Under 100 columns the panels stack in one column. While you chat, the bar under the prompt shows the model, how full the
+window is, the speed of the last replies as a sparkline, how long the chat has run, and its cost:
+`◉ qwen3:4b-instruct  ctx ▰▰▱▱▱ 36%  ⚡ 15 tok/s ▂▃▅  ⏱ 12m  $0.00`. Tool calls start with `◈`, their results with `└`,
+errors are red, and a request for approval is framed in amber. `/hud` opens the live full-screen version. Set
+`"theme": "classic"` ([settings](../reference/configuration.md)) for the earlier look.
 
 ## Commands
 Lines starting with `/` are commands: `/help`, `/reset`, `/cost`, `/model`, `/fix-tests` and more,

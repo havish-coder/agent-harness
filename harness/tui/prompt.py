@@ -35,7 +35,7 @@ def make_completer(ws: Workspace, commands: list[str]):
 
 
 class LineReader:
-    def __init__(self, ws: Workspace, history_file: Path | None = None, commands: list[str] = ()):
+    def __init__(self, ws: Workspace, history_file: Path | None = None, commands: list[str] = (), hud: bool = False):
         self.session = None
         if not sys.stdin.isatty():
             return
@@ -44,6 +44,7 @@ class LineReader:
             from prompt_toolkit.auto_suggest import AutoSuggestFromHistory
             from prompt_toolkit.history import FileHistory, InMemoryHistory
             from prompt_toolkit.key_binding import KeyBindings
+            from prompt_toolkit.styles import Style
         except ImportError:
             return
         bindings = KeyBindings()
@@ -56,7 +57,8 @@ class LineReader:
         if history_file is not None:
             history_file.parent.mkdir(parents=True, exist_ok=True)
             history = FileHistory(str(history_file))
-        self.session = PromptSession(history=history, auto_suggest=AutoSuggestFromHistory(),
+        style = Style.from_dict({"bottom-toolbar": "noreverse bg:#08131F fg:#3FD3FF"}) if hud else None      # the HUD look: a navy bar
+        self.session = PromptSession(history=history, style=style, auto_suggest=AutoSuggestFromHistory(),
                                      completer=make_completer(ws, list(commands)), key_bindings=bindings,
                                      complete_while_typing=False, enable_history_search=True)
 

@@ -56,6 +56,7 @@ class Settings:
     max_retries: int = 4
     prices: dict = field(default_factory=dict)   # model prefix → {"input", "output", ...} $/M tokens
     output_style: str = "default"                # see harness/styles.py (Lesson 25)
+    theme: str = "hud"                           # the terminal look: hud (cyan sci-fi dashboard) or classic
     status_line: str | None = None               # a shell command whose output is the status line
     additional_directories: list = field(default_factory=list)   # folders outside the workspace tools may use
     permission_mode: str = "default"             # default, accept-edits, plan, bypass (Lesson 29)
@@ -118,7 +119,7 @@ TYPES: dict[str, tuple] = {
     "fallback_model": (str, type(None)), "temperature": (int, float, type(None)),
     "context_window": (int, str), "min_speed": (int, float), "max_output_tokens": (int,), "max_steps": (int,), "stream": (bool,), "think": (bool,), "keep_alive": (str,),
     "shell": (str, type(None)), "max_retries": (int,), "prices": (dict,),
-    "output_style": (str,), "status_line": (str, type(None)), "additional_directories": (list,),
+    "output_style": (str,), "theme": (str,), "status_line": (str, type(None)), "additional_directories": (list,),
     "permission_mode": (str,), "permissions": (dict,), "shell_env_keep": (list,), "fence_untrusted": (bool,), "web_fetch": (bool,), "web_search": (bool,), "hooks": (dict,), "audit_log": (bool,), "sandbox": (str,), "sandbox_network": (bool,), "redact_secrets": (bool,),
     "limits": (dict,), "web_allow_local": (list,), "microcompact": (bool,), "microcompact_keep": (int,), "auto_compact": (bool,), "rolling_summary": (bool,), "rolling_threshold": (int, float), "rolling_share": (int, float), "save_chats": (bool,), "memory": (bool,), "auto_memory": (str,), "journal": (str,), "file_history": (bool,), "todo": (bool,), "graph": (bool,), "subagents": (bool,), "background_tasks": (bool,), "skills": (bool,), "tool_search": (str,), "chat_retention_days": (int,),
     "mcp_servers": (dict,),
@@ -151,6 +152,7 @@ USER_ONLY = {"mcp_servers"}
 RULE_ACTIONS = ("allow", "ask", "deny")
 MIN_WINDOW = 4096
 TOOL_SEARCH_MODES = ("auto", "on", "off")
+THEMES = ("hud", "classic")
 AUTO_MEMORY_MODES = ("ask", "on", "off")
 
 
@@ -191,6 +193,8 @@ def check_layer(data: dict, where: str) -> list[str]:
             raise ConfigError(f"{where}: 'min_speed' must be above 0 (tokens a second)")
         if key == "tool_search" and value not in TOOL_SEARCH_MODES:
             raise ConfigError(f"{where}: 'tool_search' must be one of {', '.join(TOOL_SEARCH_MODES)}")
+        if key == "theme" and value not in THEMES:
+            raise ConfigError(f"{where}: 'theme' must be one of {', '.join(THEMES)}")
         if key == "journal" and value not in AUTO_MEMORY_MODES:
             raise ConfigError(f"{where}: 'journal' must be one of {', '.join(AUTO_MEMORY_MODES)}")
         if key == "auto_memory" and value not in AUTO_MEMORY_MODES:

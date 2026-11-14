@@ -6,7 +6,7 @@ doesn't care which one it got.
 """
 import time
 
-from rich.console import Console
+from rich.console import Console, Group
 from rich.live import Live
 from rich.markdown import Markdown
 from rich.markup import escape
@@ -20,6 +20,7 @@ from harness.context.rolling import describe as describe_roll
 from harness.security.permissions import CHANGES
 from harness.tui.latex import render_math
 from harness.tui.plain import PlainApprover
+from harness.tui.theme import HUD, MODEL, RESULT, TOOL
 
 TOOL_RESULT_LINES = 4       # lines of a tool result shown under the call
 RENDER_EVERY = 0.1          # seconds between re-renders of a streaming answer (scale S1)
@@ -59,6 +60,11 @@ class Tail:
 class RichUI:
     def __init__(self, console: Console | None = None, spinner: bool = True, clock=time.monotonic):
         self.console = console or Console(highlight=False)
+        self.console.push_theme(HUD)         # named styles (hud.title ...); the classic look never asks for them
+        self.hud = False                     # the sci-fi look: cli.py switches it on from the `theme` setting
+        self.started = time.time()           # for the session clock
+        self.speeds: list[float] = []        # tokens a second of each reply, for the status sparkline
+        self.turn: tuple[int, int] | None = None   # tokens in and out of the last reply, for the status line
         self.spinner = spinner               # off for recordings and screenshots
         self.live: Live | None = None        # the answer being streamed, rendered as Markdown
         self.status = None                   # the "thinking" spinner
@@ -68,6 +74,19 @@ class RichUI:
         self.last_render = 0.0
         self.clock = clock                   # a fake in tests
         self.last_text = 0.0                 # when the last text arrived
+
+    @property
+    def dim(self) -> str:
+        return "hud.dim" if self.hud else "dim"
+
+    def pick(self, hud, classic):
+        return hud if self.hud else classic
+
+    def lead(self):
+        """The blank line before an answer; the HUD adds a thin cyan label rule."""
+        self.console.print()
+        if self.hud:
+            self.console.rule(Text(f"{MODEL} AGENT", style="hud.title"), style="hud.frame", align="left")
 
     def quiet(self) -> str:
         """Ollama sends a tool call's arguments only when complete: minutes of silence that look like a crash."""
@@ -112,16 +131,16 @@ class RichUI:
         elif kind == "thinking_delta":
             self.stop_spinner()
             if not self.thinking:
-                self.console.print(Text("✻ ", style="dim"), end="")
+                self.console.print(Text("✻ ", style=self.dim), end="")
                 self.thinking = True
-            self.console.print(Text(data, style="dim italic"), end="")
+            self.console.print(Text(data, style=self.pick("hud.think", "dim italic")), end="")
         elif kind == "text_delta":
             self.stop_spinner()
             self.end_thinking()
             self.current += data
             self.last_text = self.clock()
             if self.live is None:
-                self.console.print()                 # a blank line before the answer
+                self.lead()                          # a blank line before the answer
                 self.live = Live(Tail(self.markdown(self.current), self.quiet), console=self.console, refresh_per_second=10,
                                  vertical_overflow="crop", transient=True)
                 self.live.start()
@@ -137,56 +156,56 @@ class RichUI:
         elif kind == "tool_call":
             self.stop_spinner()
             self.stop_live()
-            line = Text("● ", style="cyan")
-            line.append(data.name, style="bold cyan")
-            line.append(f"({short_args(data.arguments)})", style="cyan")
+            line = Text(self.pick(f"{TOOL} ", "● "), style=self.pick("hud.cyan", "cyan"))
+            line.append(data.name, style=self.pick("hud.title", "bold cyan"))
+            line.append(f"({short_args(data.arguments)})", style=self.pick("hud.cyan", "cyan"))
             self.console.print(line)
         elif kind == "tool_denied":
-            self.console.print(Text("  └ denied", style="yellow"))
+            self.console.print(Text(f"  {RESULT} denied", style=self.pick("hud.warn", "yellow")))
         elif kind == "compacting":
             self.stop_spinner()
             self.stop_live()
-            self.console.print(Text(f"  ↺ the window is nearly full: summarising {data} older messages ...", style="dim"))
+            self.console.print(Text(f"  ↺ the window is nearly full: summarising {data} older messages ...", style=self.dim))
             self.start_spinner()
         elif kind == "compact":
             self.stop_spinner()
-            self.console.print(Text(f"  ↺ summarised {data.removed} messages (~{data.before:,} -> ~{data.after:,} tokens)", style="dim"))
+            self.console.print(Text(f"  ↺ summarised {data.removed} messages (~{data.before:,} -> ~{data.after:,} tokens)", style=self.dim))
         elif kind == "compact_failed":
             self.stop_spinner()
-            self.console.print(Text(f"  ! couldn't summarise: {data}", style="yellow"))
+            self.console.print(Text(f"  ! couldn't summarise: {data}", style=self.pick("hud.warn", "yellow")))
         elif kind == "task":
             _, t = data
             self.stop_spinner()
             self.stop_live()
-            self.console.print(Text(f"  ⏹ background task {t.id} ended: {t.describe()}  [{t.command[:60]}]", style="dim"))
+            self.console.print(Text(f"  ⏹ background task {t.id} ended: {t.describe()}  [{t.command[:60]}]", style=self.dim))
             self.start_spinner()
         elif kind == "subagent":
             name, what, info = data
             self.stop_spinner()
             self.stop_live()
             if what == "start":
-                self.console.print(Text(f"  ↳ {name}: {info[:100]}", style="cyan"))
+                self.console.print(Text(f"  ↳ {name}: {info[:100]}", style=self.pick("hud.cyan", "cyan")))
             elif what == "tool_call":
-                self.console.print(Text(f"      · {info.name}({short_args(info.arguments)[:80]})", style="dim"))
+                self.console.print(Text(f"      · {info.name}({short_args(info.arguments)[:80]})", style=self.dim))
             else:
-                self.console.print(Text(f"  ↳ {name} finished: {info['calls']} tool calls, ~{info['tokens']:,} tokens, {info['seconds']:.0f} s", style="dim"))
+                self.console.print(Text(f"  ↳ {name} finished: {info['calls']} tool calls, ~{info['tokens']:,} tokens, {info['seconds']:.0f} s", style=self.dim))
             self.start_spinner()
         elif kind == "nudge":
             self.stop_spinner()
             self.stop_live()
-            self.console.print(Text("  ↺ the todo list still has unfinished items: asking the agent to carry on", style="dim"))
+            self.console.print(Text("  ↺ the todo list still has unfinished items: asking the agent to carry on", style=self.dim))
             self.start_spinner()
         elif kind == "interrupted":
             self.stop_spinner()
             self.stop_live()
-            self.console.print(Text("  ↺ stopped part-way: kept the calls that ran, files may be changed", style="dim"))
+            self.console.print(Text("  ↺ stopped part-way: kept the calls that ran, files may be changed", style=self.dim))
         elif kind == "rolling":
-            self.console.print(Text(f"  ↺ {describe_roll(data)}", style="dim"))      # may come from the digest thread, between turns
+            self.console.print(Text(f"  ↺ {describe_roll(data)}", style=self.dim))      # may come from the digest thread, between turns
         elif kind == "microcompact":
             self.stop_spinner()
             self.stop_live()
             self.console.print(Text(f"  ↺ the window is filling: cleared {len(data.cleared)} old result"
-                                    f"{'s' if len(data.cleared) != 1 else ''} (~{data.saved:,} tokens)", style="dim"))
+                                    f"{'s' if len(data.cleared) != 1 else ''} (~{data.saved:,} tokens)", style=self.dim))
         elif kind == "tool_result":
             call, result = data
             lines = result.splitlines() or ["(empty)"]
@@ -200,16 +219,16 @@ class RichUI:
                 shown = lines[:TOOL_RESULT_LINES]
             hidden = len(lines) - len([line for line in shown if line != "…"])
             more = f"  … {hidden} more lines" if hidden > 0 and "…" not in shown else ""
-            style = "red" if result.startswith("Error") else "dim"
+            style = self.pick("hud.err", "red") if result.startswith("Error") else self.dim
             body = Text("\n".join(line[:200] for line in shown) + more, style=style)
-            self.console.print(Padding(Text("└ ", style="dim") + body, (0, 0, 0, 2)))
+            self.console.print(Padding(Text("└ ", style=self.dim) + body, (0, 0, 0, 2)))
 
     # --- messages from the app ----------------------------------------------------------------
     def answer(self, text: str):
         self.stop_spinner()
         self.stop_live()
         if text.strip() != self.last_streamed.strip():
-            self.console.print()
+            self.lead()
             self.console.print(self.markdown(text))
         self.last_streamed = ""
 
@@ -217,25 +236,24 @@ class RichUI:
         self.stop_spinner()
         self.stop_live()
         if notice.fallback:
-            self.console.print(f"[yellow]! {notice.error} — switching to the fallback model[/yellow]")
+            self.console.print(Text(f"! {notice.error} — switching to the fallback model", style=self.pick("hud.warn", "yellow")))
         else:
-            self.console.print(f"[yellow]! {notice.error} — retrying in {notice.delay:.1f} s "
-                               f"(retry {notice.attempt})[/yellow]")
+            self.console.print(Text(f"! {notice.error} — retrying in {notice.delay:.1f} s (retry {notice.attempt})", style=self.pick("hud.warn", "yellow")))
 
     def info(self, text: str):
-        self.console.print(Text(text, style="dim"))
+        self.console.print(Text(text, style=self.dim))
 
     def warn(self, text: str):
-        self.console.print(Text(text, style="yellow"))
+        self.console.print(Text(text, style=self.pick("hud.warn", "yellow")))
 
     def ask_choice(self, question: str, options: dict[str, str]) -> str:
         """Ask once; returns the key of the option chosen, or "" for Enter or the end of input."""
         self.stop_spinner()
         self.stop_live()
-        self.console.print(Text(question, style="yellow"))
+        self.console.print(Text(question, style=self.pick("hud.warn", "yellow")))
         labels = " / ".join(f"[{k}] {v}" for k, v in options.items())
         try:
-            answer = self.console.input(Text(f"  {labels}: ", style="yellow")).strip().lower()
+            answer = self.console.input(Text(f"  {labels}: ", style=self.pick("hud.warn", "yellow"))).strip().lower()
         except EOFError:
             return ""
         return answer[:1] if answer[:1] in options else ""
@@ -245,7 +263,7 @@ class RichUI:
         self.stop_spinner()
         self.stop_live()
         try:
-            return self.console.input(Text(f"{question} ", style="yellow")).strip()
+            return self.console.input(Text(f"{question} ", style=self.pick("hud.warn", "yellow"))).strip()
         except EOFError:
             return ""
 
@@ -254,19 +272,24 @@ class RichUI:
         self.stop_spinner()
         self.stop_live()
         self.console.print()
-        self.console.print(Panel(self.markdown(plan), title="Proposed plan", title_align="left", border_style="cyan"))
+        self.console.print(Panel(self.markdown(plan), title="Proposed plan", title_align="left", border_style=self.pick("hud.frame", "cyan")))
 
     def error(self, text: str):
         self.stop_spinner()
         self.stop_live()
-        self.console.print(Text(f"error: {text}", style="bold red"))
+        self.console.print(Text(f"{'✖ ' if self.hud else ''}error: {text}", style=self.pick("hud.err", "bold red")))
 
     def banner(self, title: str, details: str):
-        self.console.rule(Text(title, style="bold"), style="dim")
-        self.console.print(Text(details, style="dim"), justify="center")
+        self.console.rule(Text(title, style="bold"), style=self.dim)
+        self.console.print(Text(details, style=self.dim), justify="center")
+
+    def dashboard(self, session):
+        """The start-up screen of the HUD look, instead of the banner."""
+        from harness.tui.hud import gather, layout
+        self.console.print(layout(gather(session), self.console.width))
 
     def usage_line(self, text: str):
-        self.console.print(Text(f"  {text}", style="dim"))
+        self.console.print(Text(f"  {text}", style=self.dim))
 
     def read_input(self, prompt: str = "you> ") -> str:
         self.console.print()
@@ -278,34 +301,43 @@ class RichApprover(PlainApprover):
 
     def __init__(self, ui: RichUI | None = None):
         super().__init__()
+        self.ui = ui
         self.console = ui.console if ui else Console()
 
     def show(self, call, tool, reason: str | None = None, notes=()):
+        hud = self.ui is not None and self.ui.hud
+        warn, dim = ("hud.warn", "hud.dim") if hud else ("yellow", "dim")
+        out = []                                  # printed one by one, or inside an amber frame for the HUD
         destructive = tool.is_destructive(call.arguments)
-        title = Text("? ", style="yellow")
-        title.append(f"{tool.name}", style="bold yellow")
-        title.append(" wants to run", style="yellow")
+        title = Text("? ", style=warn)
+        title.append(f"{tool.name}", style="hud.warn" if hud else "bold yellow")
+        title.append(" wants to run", style=warn)
         if destructive:
-            title.append(" (may destroy data)", style="bold red")
-        self.console.print(title)
+            title.append(" (may destroy data)", style="hud.err" if hud else "bold red")
+        out.append(title)
         if reason and reason != CHANGES:
-            self.console.print(Text(f"  asking because {reason}", style="yellow"))
+            out.append(Text(f"  asking because {reason}", style=warn))
         for note in notes:
             risky = note.startswith(("deletes", "rewrites", "overwrites", "runs as administrator"))
-            self.console.print(Text(f"  ! {note}", style="bold red" if risky else "yellow"))
+            out.append(Text(f"  ! {note}", style=("hud.err" if hud else "bold red") if risky else warn))
         if call.name == "run_shell":
-            self.console.print(Padding(Syntax(call.arguments.get("command", ""), "bash", theme="ansi_dark",
-                                              word_wrap=True), (0, 0, 0, 2)))
+            out.append(Padding(Syntax(call.arguments.get("command", ""), "bash", theme="ansi_dark", word_wrap=True), (0, 0, 0, 2)))
         if tool.preview:
             try:
                 preview = tool.preview(**call.arguments)
                 lexer = "diff" if preview.startswith(("---", "new file")) else "text"
-                self.console.print(Padding(Syntax(preview, lexer, theme="ansi_dark", word_wrap=True), (0, 0, 0, 2)))
+                out.append(Padding(Syntax(preview, lexer, theme="ansi_dark", word_wrap=True), (0, 0, 0, 2)))
             except Exception as e:
-                self.console.print(Text(f"  (no preview: {e})", style="dim"))
+                out.append(Text(f"  (no preview: {e})", style=dim))
+        if hud:
+            self.console.print(Panel(Group(*out), title=Text(f"{TOOL} APPROVAL", style="hud.warn"), title_align="left", border_style="hud.warn"))
+        else:
+            for part in out:
+                self.console.print(part)
 
     def ask(self, always: str | None) -> str:
-        return self.console.input(f"  [yellow]allow? {options_markup(always)}: [/yellow]")
+        tag = "hud.warn" if self.ui is not None and self.ui.hud else "yellow"
+        return self.console.input(f"  [{tag}]allow? {options_markup(always)}: [/{tag}]")
 
 
 def options_markup(always: str | None) -> str:

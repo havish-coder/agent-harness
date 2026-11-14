@@ -107,7 +107,8 @@ Prefer a browser? `harness --web --workspace workspace` opens the same agent as 
 Cloud models work too, e.g. `harness --provider anthropic` with `ANTHROPIC_API_KEY` set; see
 [choosing a model](docs/user-guide/models.md).
 
-Then ask something like *"How many TODOs are in my notes?"*. Full walkthrough:
+Then ask something like *"How many TODOs are in my notes?"*, or *"make a python file that prints the primes below 50 and run it"*
+(it saves the file, runs it in Git Bash, and uses `background=true` for windows and servers). Full walkthrough:
 [Getting started](docs/getting-started.md).
 
 ## Run it from a script

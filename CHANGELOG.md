@@ -9,6 +9,9 @@ is below 1.0, minor releases may contain breaking changes.
 ## [Unreleased]
 
 ### Added
+- A sci-fi HUD look for the terminal app (`theme` setting, `"hud"` by default, `"classic"` for the old look): a start-up dashboard under the
+  title A·G·E  O·F  A·G·E·N·T·S (model, window, KV cache, GPU and RAM, a context ring, a clock), a status bar under the prompt, restyled tool
+  lines, errors and an amber approval frame. `/hud` opens a full-screen live version (GPU load, speed sparkline, tokens, cost) until a key is pressed.
 - A tool result too long for the model is saved whole in `.harness/tool-results/` (secrets redacted, deleted after a day), and the model
   gets the start plus the path to read or search the rest, instead of losing the middle. `read_file` still pages itself.
 - When the provider says the conversation doesn't fit the model's window, the agent makes room (clears old results, then summarises)
@@ -58,6 +61,10 @@ is below 1.0, minor releases may contain breaking changes.
 - While the model writes something that isn't shown as it comes (a tool call's arguments arrive only when complete), the terminal says so:
   `writing… 1m 20s` after 3 seconds without text (one line after 10 seconds in the plain terminal). Before, a long `write_file` looked like
   a hang.
+- The system prompt tells the model to save a file it was asked to make with `write_file` (and say its path), to run code with
+  `run_shell` (bash), and to use `background=true` for a program that opens a window or keeps running. If the model still pastes
+  a code block of 25 or more lines for a file request without saving it, it is sent back once to save it. Measured with
+  `qwen3:4b-instruct`: "make a python file that prints the first 10 prime numbers and run it" now writes the file and runs it.
 
 ### Changed
 - `web_fetch` is always shown to the model, also in small windows where other tools wait for `tool_search`.
@@ -74,6 +81,10 @@ is below 1.0, minor releases may contain breaking changes.
 - `.harness/graph/` and `.harness/tool-results/` carry their own `.gitignore`, so they don't show up in `git status`.
 - Model calls (turns, `/compact`, the progress journal, digests) take turns through one lock shared by the terminal and the
   web page.
+- `harness setup` measures 8,192, 16,384, 32,768 ... with the prompt 40% full (the speed you get once a chat fills up), always
+  including 8,192, stops early on a slow or failed load, then shows the results as a table and lets you pick a window; the
+  largest one at or above `min_speed` is the default, and when none reaches it, it says so. `/window auto` chooses the same way
+  without asking.
 
 ### Fixed
 - A `plugin.json` or `~/.harness/plugins.json` that is valid JSON of the wrong shape (`[]`, a list for `options` or `choices`, an entry

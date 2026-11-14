@@ -32,6 +32,7 @@ send a ready-made request to the model.
 | `/style [name]` | list [output styles](styles-and-status.md), or switch to one |
 | `/mode [name]` | show the [permission modes](permissions.md), or switch to one |
 | `/trust`, `/untrust` | trust this folder, or stop: [untrusted content](untrusted-content.md) |
+| `/hud` | a full-screen live dashboard: GPU load and memory, context ring, speed, tokens, cost, the clock; refreshes every second, any key returns ([the HUD](terminal.md#the-hud-look)) |
 | `/context` | where the conversation's tokens go, against the model's window ([details](context.md)) |
 | `/window [tokens\|auto]` | the context window's size and why; `/window 16384` (or `16k`) changes it for the session, `/window auto` sizes it for your GPU again ([details](context.md#change-it-while-you-work-window)) |
 | `/compact [what to keep in mind]` | replace the older conversation with a summary now, optionally telling the summary what matters ([details](context.md#summarising-the-conversation-compact)) |
