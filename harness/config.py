@@ -89,6 +89,7 @@ class Settings:
     skills: bool = True                          # skills: instructions the agent loads when a task matches (Lesson 49)
     background_tasks: bool = True                # let commands run in the background (`run_shell` with background=true, task_output, task_stop) (Lesson 48)
     subagents: bool = True                       # give the agent `delegate`, to hand jobs to sub-agents with conversations of their own (Lesson 47)
+    subagent_approval: str = "user"              # who answers a sub-agent's routine permission questions: user, or parent (the main model reviews them)
     graph: bool = True                           # give the agent the code-graph tools (context_for, find_symbol, ...) and the prompt sentence about them (scale S3)
     todo: bool = True                            # give the agent a todo list tool (Lesson 44)
     file_history: bool = True                    # keep a copy of each file before the agent changes it, for /undo and /rewind (Lesson 43)
@@ -121,7 +122,7 @@ TYPES: dict[str, tuple] = {
     "shell": (str, type(None)), "max_retries": (int,), "prices": (dict,),
     "output_style": (str,), "theme": (str,), "status_line": (str, type(None)), "additional_directories": (list,),
     "permission_mode": (str,), "permissions": (dict,), "shell_env_keep": (list,), "fence_untrusted": (bool,), "web_fetch": (bool,), "web_search": (bool,), "hooks": (dict,), "audit_log": (bool,), "sandbox": (str,), "sandbox_network": (bool,), "redact_secrets": (bool,),
-    "limits": (dict,), "web_allow_local": (list,), "microcompact": (bool,), "microcompact_keep": (int,), "auto_compact": (bool,), "rolling_summary": (bool,), "rolling_threshold": (int, float), "rolling_share": (int, float), "save_chats": (bool,), "memory": (bool,), "auto_memory": (str,), "journal": (str,), "file_history": (bool,), "todo": (bool,), "graph": (bool,), "subagents": (bool,), "background_tasks": (bool,), "skills": (bool,), "tool_search": (str,), "chat_retention_days": (int,),
+    "limits": (dict,), "web_allow_local": (list,), "microcompact": (bool,), "microcompact_keep": (int,), "auto_compact": (bool,), "rolling_summary": (bool,), "rolling_threshold": (int, float), "rolling_share": (int, float), "save_chats": (bool,), "memory": (bool,), "auto_memory": (str,), "journal": (str,), "file_history": (bool,), "todo": (bool,), "graph": (bool,), "subagents": (bool,), "subagent_approval": (str,), "background_tasks": (bool,), "skills": (bool,), "tool_search": (str,), "chat_retention_days": (int,),
     "mcp_servers": (dict,),
 }
 # Settings a project file may not set, and why: a cloned repository could otherwise run its own
@@ -144,6 +145,7 @@ NOT_FROM_PROJECT = {
     "journal": "it would make every chat write to the project and spend tokens, or hide a journal you want read",
     "file_history": "it could turn off the copies that /undo and /rewind depend on",
     "chat_retention_days": "it decides which of your saved chats are deleted",
+    "subagent_approval": "it decides who answers the agent's permission questions",
     "mcp_servers": "it starts programs on your machine",
 }
 # Not even from <workspace>/.harness/settings.local.json: that file sits in the project folder, so a repository could ship one.
@@ -154,6 +156,7 @@ MIN_WINDOW = 4096
 TOOL_SEARCH_MODES = ("auto", "on", "off")
 THEMES = ("hud", "classic")
 AUTO_MEMORY_MODES = ("ask", "on", "off")
+SUBAGENT_APPROVAL_MODES = ("user", "parent")
 
 
 def _type_ok(name: str, value) -> bool:
@@ -197,6 +200,8 @@ def check_layer(data: dict, where: str) -> list[str]:
             raise ConfigError(f"{where}: 'theme' must be one of {', '.join(THEMES)}")
         if key == "journal" and value not in AUTO_MEMORY_MODES:
             raise ConfigError(f"{where}: 'journal' must be one of {', '.join(AUTO_MEMORY_MODES)}")
+        if key == "subagent_approval" and value not in SUBAGENT_APPROVAL_MODES:
+            raise ConfigError(f"{where}: 'subagent_approval' must be one of {', '.join(SUBAGENT_APPROVAL_MODES)}")
         if key == "auto_memory" and value not in AUTO_MEMORY_MODES:
             raise ConfigError(f"{where}: 'auto_memory' must be one of {', '.join(AUTO_MEMORY_MODES)}")
         if key == "sandbox" and value not in SANDBOX_MODES:

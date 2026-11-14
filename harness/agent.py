@@ -45,6 +45,8 @@ Approver = Callable[..., bool | str | tuple[str, str]]
 
 DENIED = ("The user denied this tool call, so it did not run. Do not try it again. "
           "Ask the user what they want to do instead.")
+PARENT_DENIED = ("The main agent denied this tool call, so it did not run. Do not try it again as it is: "
+                 "change your work to meet the reason below, or report back why you can't.")
 REASON_CHARS = 500  # of the reason a "no" carries (upgrade U11)
 MAX_NUDGES = 2    # a model that finishes with work open is sent back at most this many times per request (Lesson 44)
 MAX_CONTINUES = 2  # a reply cut off by the output limit is continued at most this many times per request (upgrade U3)
@@ -484,7 +486,8 @@ class Agent:
                 reason = str(answer[1]).strip()[:REASON_CHARS] if len(answer) > 1 else ""
                 self.denied = True
                 self.on_event("tool_denied", call)
-                return None, DENIED + (f" The user said: {reason}" if reason else "")
+                who = answer[2] if len(answer) > 2 else "user"     # a parent's review says "main agent" (`subagent_approval`)
+                return None, (DENIED if who == "user" else PARENT_DENIED) + (f" The {who} said: {reason}" if reason else "")
             if not answer:
                 self.denied = True
                 self.on_event("tool_denied", call)

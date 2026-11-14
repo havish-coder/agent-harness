@@ -162,6 +162,10 @@ class RichUI:
             self.console.print(line)
         elif kind == "tool_denied":
             self.console.print(Text(f"  {RESULT} denied", style=self.pick("hud.warn", "yellow")))
+        elif kind == "subagent_approval":
+            self.stop_spinner()
+            self.console.print(Text(f"  {'✓' if data[0] else '✗'} {data[1]}", style=self.dim))
+            self.start_spinner()
         elif kind == "compacting":
             self.stop_spinner()
             self.stop_live()

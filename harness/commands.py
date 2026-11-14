@@ -776,6 +776,15 @@ def _mcp(session, args):
     return "\n".join(rows) + "\n/mcp NAME lists a server's tools."
 
 
+def _graph(session, args):
+    """/graph: refresh the code graph, write its offline HTML map and open it."""
+    from harness.graph.view import make_map
+    try:
+        return f"map: {make_map(session.ws.root)}"
+    except ValueError as e:                        # the home folder or a drive root
+        return str(e)
+
+
 def _tools(session, args):
     rows = []
     registry = session.agent.tools
@@ -844,6 +853,7 @@ def builtin_commands() -> list[Command]:
         Command("config", "the settings in effect and where each came from", run=_config),
         Command("model", "show the model, or switch to another one", run=_model, argument_hint="[name]"),
         Command("tools", "the tools the agent can use", run=_tools),
+        Command("graph", "open the code graph: an interactive map of this project's files", run=_graph),
         Command("mcp", "the MCP servers and their tools", run=_mcp, argument_hint="[NAME]"),
         Command("style", "list output styles, or switch to one", run=_style, argument_hint="[name]"),
         Command("mode", "show the permission mode, or switch to another one", run=_mode, argument_hint="[mode]"),

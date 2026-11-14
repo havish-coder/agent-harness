@@ -47,6 +47,7 @@ reply limit. No agent runs. See [measured windows](../user-guide/context.md#meas
 ```text
 harness graph build [--workspace PATH]
 harness graph query "TEXT" [-n N] [--workspace PATH]
+harness graph view [--no-open] [--workspace PATH]
 harness graph serve [--workspace PATH]
 ```
 
@@ -56,6 +57,7 @@ The [code graph](../user-guide/code-graph.md) without the agent. `--workspace` d
 |---|---|
 | `build` | Create or update the index in `<workspace>/.harness/graph/index.sqlite`, and print the number of files and symbols, how many files were read again, and the time. Incremental: a second run reads only what changed. |
 | `query "TEXT"` | Print what `context_for` would answer: the `-n` (default 8) files most relevant to `TEXT`, each with its line ranges. |
+| `view` | Refresh the index, write an offline HTML map of the files to `<workspace>/.harness/graph/map.html`, print its path and open it in the browser (`--no-open`: don't open). The chat command `/graph` does the same. |
 | `serve` | Answer the five graph questions as an MCP server on stdin and stdout (logs go to stderr), for another agent or an editor. |
 
 Flags override settings files and `HARNESS_*` environment variables; see

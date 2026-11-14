@@ -103,6 +103,9 @@ class PlainUI:
             print(f"{CYAN}  → {data.name}({args}){RESET}")
         elif kind == "tool_denied":
             print(f"{DIM}    (denied){RESET}")
+        elif kind == "subagent_approval":
+            self.end_line()
+            print(f"{DIM}  {'✓' if data[0] else '✗'} {data[1]}{RESET}")
         elif kind == "compacting":
             self.end_line()
             print(f"{DIM}  (the window is nearly full: summarising {data} older messages ...){RESET}")

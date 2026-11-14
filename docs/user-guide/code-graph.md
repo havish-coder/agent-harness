@@ -33,8 +33,29 @@ The files `grep` sees: the same walk, so paths in `.gitignore` or `.git/info/exc
 
 The index is a SQLite file in `.harness/graph/` (it is not part of your project: the folder holds a `.gitignore` that ignores it, as does `.harness/tool-results/`; `.harness/` itself isn't ignored, so project settings there can be committed). It is brought up to date before a question, at most once every two seconds, and only files whose size or modification time changed are read again; a file that was only touched (same content) is not parsed again. A first index of a big folder takes seconds to a minute; a refresh that finds nothing new takes a second or two on thousands of files. Two terminals refreshing at once is fine: the second skips its refresh and answers from the index as it is. In your home folder or a drive root the graph tools refuse. `harness graph build` does the same without the agent ([CLI](../reference/cli.md#harness-graph)).
 
+## See the map
+`harness graph view` draws the index as one HTML page and opens it in your browser; `/graph` in a chat does the same. Both refresh the index first and print where the file is: `<workspace>/.harness/graph/map.html`. `harness graph view --no-open` only writes it.
+
+```text
+harness graph build       # create or update the index
+harness graph query "where do we count tokens"
+harness graph view        # the map
+harness graph serve       # the five tools over MCP, for another agent
+```
+
+The page is a single file with no network use: you can move it, email it or open it offline. It holds paths, symbol names and the first line of each docstring, never file contents.
+
+- Each dot is a file. Bigger means more symbols. The colour is its top-level folder; the list on the left is the legend and also turns folders on and off.
+- Each line is an import from one file to another file in the project.
+- Test files are hidden until you tick **Show tests**.
+- The search box highlights files whose path or symbol names contain the text; the rest fade.
+- Hover a file to see its neighbours. Click it for a side panel: its docstring, its symbols with line numbers, what it imports and what imports it. Click a name in those lists to jump there.
+- Drag to move, scroll to zoom, **Fit** to see everything again. The page follows your light or dark setting.
+
+The map is for you. The model does not look at it: it calls `context_for` itself.
+
 ## How `context_for` chooses
-Plain word matching, no model: the words of the task (with a rough stem, like [tool search](tool-search.md)) against the words in each symbol's name (worth three), each file's path (two) and each docstring (one). Files that the best three hits import get one more point. Test files (any path with "test" in it) count half unless the task contains the word "test", because their long names match nearly any task and would otherwise outrank the source file they test. Each result says why it matched, so you can see when it is wrong. When it misses, the agent falls back to `grep`.
+Plain word matching, no model: the words of the task (with a rough stem, like [tool search](tool-search.md)) against the words in each symbol's name (worth three), each file's path (two) and each docstring (one). Files that the best three hits import get one more point. Each word counts once per file (eight `call_*` functions are not eight times the answer), and rare words count more than common ones. Test files (`tests/`, `test_*.py`, `*_test.py`, `conftest.py`) score 0.3 of what they would, unless the task contains the word "test", because their long names match nearly any task and would otherwise outrank the source file they test. Each result says why it matched, so you can see when it is wrong. When it misses, the agent falls back to `grep`.
 
 It matches words, not meaning: the stemmer is rough (it only drops a few endings, so "estimation" won't find `estimate`), and a task phrased in words the code never uses finds nothing.
 

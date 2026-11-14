@@ -11,6 +11,7 @@ symbol's name (x3), each path (x2) and each docstring (x1), plus one point for t
 fast, explains itself, and needs no embeddings; when it misses, the model falls back to `grep`.
 """
 import math
+import re
 import sqlite3
 from collections import defaultdict
 
@@ -24,6 +25,8 @@ STOP = set(words("where is the a an of to in for how what which does do and or i
 MAX_FIND = 20          # definitions listed by find_symbol
 PER_FILE = 12          # signatures shown for one file in the map
 TOP_HITS = 3           # the best context_for hits whose imports get the one-hop boost
+TEST_PATH = re.compile(r"(^|/)(tests?|__tests__)/|(^|/)(test_|conftest\.)[^/]*$|[._]tests?\.[^/]*$|\.spec\.[^/]*$")
+TEST_WEIGHT = 0.3      # a test file's score is multiplied by this (not dropped: asking about a behaviour may need its test)
 RANGES = 3             # line ranges shown per file in context_for
 
 
@@ -132,7 +135,7 @@ def context_for(con: sqlite3.Connection, task: str, n: int = 8) -> str:
     for path, a, b, _ in hits:
         for w in a | b:
             holders[w].add(path)
-    rarity = {w: math.log(1 + len(paths) / len(f)) for w, f in holders.items()}      # IDF: "token" counts more than "is"
+    rarity = {w: math.log(1 + len(paths) / len(f)) ** 2 for w, f in holders.items()}      # squared IDF: a rare word ("approv") beats a common one ("tool", "call") that only piles up in big files
     score: dict[str, float] = defaultdict(float)
     why: dict[str, dict[str, set]] = defaultdict(lambda: defaultdict(set))
     ranges: dict[str, list] = defaultdict(list)
@@ -143,14 +146,15 @@ def context_for(con: sqlite3.Connection, task: str, n: int = 8) -> str:
                 why[path]["path"] |= a
             continue
         points = 3 * sum(rarity[w] for w in a) + sum(rarity[w] for w in b)
-        score[path] += points
         why[path]["name"] |= a
         why[path]["doc"] |= b
         ranges[path].append((-points, *rng))
+    for path, found in why.items():                                                  # each word counts once per file: eight `call_*` functions are not eight times the answer
+        score[path] += 3 * sum(rarity[w] for w in found["name"]) + sum(rarity[w] for w in found["doc"])
     if "test" not in wanted:                                          # a test file's long names match everything: source before tests, unless asked for tests
         for path in score:
-            if "test" in words(path):
-                score[path] /= 2
+            if TEST_PATH.search(path):
+                score[path] *= TEST_WEIGHT
     best = sorted(score, key=lambda p: (-score[p], p))[:TOP_HITS]
     for top in best:                                                   # one hop: what the best hits import is probably relevant too
         for (target,) in con.execute("SELECT DISTINCT resolved FROM imports WHERE path=? AND resolved IS NOT NULL", (top,)):

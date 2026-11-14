@@ -8,12 +8,16 @@ is below 1.0, minor releases may contain breaking changes.
 
 ## [Unreleased]
 
+### Added
+- `harness graph view` and `/graph`: an interactive, offline HTML map of the project's files (coloured by folder, import links, search, a side panel with each file's symbols and neighbours; tests hidden by default), written to `.harness/graph/map.html` and opened in the browser.
+
 ### Fixed
 - LaTeX math no longer shows as raw code: an unfinished `$$` / `\[` block (mid-stream, or an answer that was cut off) is rendered to the end of the
   text; the terminal waits for a multi-line `$$ ... $$` block to close before rendering it; and the web page now shows the Unicode math while the
   reply streams (rendered by the server at most 5 times a second) and keeps it when a turn is stopped or fails.
 
 ### Added
+- `subagent_approval` setting: `"parent"` lets the main agent's model approve or refuse a sub-agent's routine permission questions (one call at a time, never "always"; protected paths, ask rules and anything after untrusted content still ask you), with the reason sent back to the sub-agent and every decision audited. Default `"user"`.
 - A sci-fi HUD look for the terminal app (`theme` setting, `"hud"` by default, `"classic"` for the old look): a start-up dashboard under the
   title A·G·E  O·F  A·G·E·N·T·S (model, window, KV cache, GPU and RAM, a context ring, a clock), a status bar under the prompt, restyled tool
   lines, errors and an amber approval frame. `/hud` opens a full-screen live version (GPU load, speed sparkline, tokens, cost) until a key is pressed.

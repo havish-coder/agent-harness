@@ -72,5 +72,20 @@ Four questions about a 14-module package with planted facts ("What is the value 
 
 Handing the reading to `explore` kept every answer right and left the main conversation about 30% smaller. But this small model, told when to delegate, **never chose to** (0 of 12): it found each fact with a `grep` in two or three calls, which for these questions was the cheaper path anyway. Ask for it when you want it: *"use the explore agent to find ..."*.
 
+## Letting the main agent approve
+By default you are asked about every edit or command a sub-agent wants to run. With `"subagent_approval": "parent"` (your user settings; a project file can't set it) the **main agent's model reviews the routine questions** like a senior reviewing a junior: it sees the sub-agent's name and task, the tool and its arguments (an edit's content or diff, cut at 4,000 characters) and answers `APPROVE` or `DENY: reason`. A denial goes back to the sub-agent as "The main agent said: ...", so it can fix its work.
+
+**When it helps:** the main model is stronger than the sub-agent's (for example a 27B or cloud main model and a small `model:` in the agent's definition). A same-size model reviewing itself adds little.
+
+**What the main agent can approve:** only a plain "it can change things" question, and only while nothing untrusted has been read. It **cannot** approve: protected paths and commands (`.git/`, `.harness/`, `HARNESS.md` ...), a call a rule says to ask about, or any call after the session read untrusted content. Those still ask you. Deny rules still refuse outright.
+- It approves **one call**, never "always": the permission rules are shared with the main agent, so a remembered rule would loosen the main agent too.
+- It **fails closed**: an error or an answer that isn't `APPROVE` / `DENY: ...` asks you instead.
+- With **no one to ask** (a script, `harness -p`) the main agent approves nothing: every question is refused, as before. A sub-agent never does what the main agent couldn't.
+- Every decision is in the audit log (`subagent_approval`) and shown as a line: `✓ main agent approved write_file(app.js) for worker`.
+- The review is a separate model call (not in the main conversation, so its prompt cache is untouched), counted in the session's costs and limits.
+
+**Local GPU cost:** if the main agent and the sub-agent run on different Ollama models, the models swap in and out of memory on each approval (seconds each time on a 4 GB card). It mainly pays off with a cloud main model, or when both models fit in video memory at once.
+
 ## Setting
 `"subagents": false` removes `delegate` and its sentence in the prompt. A project may set it.
+`"subagent_approval": "parent"` lets the main agent answer routine questions (see above); the default `"user"` asks you.

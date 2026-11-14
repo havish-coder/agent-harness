@@ -124,6 +124,7 @@ NOTES = {                  # events the page shows as one line
     "microcompact": lambda m: f"cleared {len(m.cleared)} old tool results (~{m.saved:,} tokens)",
     "nudge": lambda _: "the todo list still has open items: asking the agent to carry on",
     "notice": lambda text: text,
+    "subagent_approval": lambda d: ("✓ " if d[0] else "✗ ") + d[1],
     "interrupted": lambda _: "stopped part-way: kept the calls that ran, files may be changed",
     "limit": lambda why: f"stopped: {why}",
     "redacted": lambda d: f"hid {', '.join(d[1])} in the result of {d[0].name}",

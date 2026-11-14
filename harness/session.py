@@ -22,11 +22,14 @@ from harness.agent import Agent, _accepts
 from harness.agents import (
     MAX_REPORT_CHARS,
     MAX_TASK_CHARS,
+    REVIEW_SYSTEM,
     SUBAGENT_RULE,
     AgentDef,
     agents_text,
     load_agents,
     make_agent_tools,
+    parse_verdict,
+    review_prompt,
 )
 from harness.ask import (
     ASK_RULE,
@@ -55,6 +58,7 @@ from harness.journal import update as update_journal
 from harness.limits import Limits
 from harness.mcp import LazyServer, Server, cache_file, connect, load_cache, make_tools, save_cache
 from harness.memory import MIN_FILE_TOKENS, MemoryFile, load_memory, nested_files, note_text, section_text
+from harness.messages import Message
 from harness.plan import (
     CHOICES,
     IMPLEMENT,
@@ -70,7 +74,7 @@ from harness.plan import (
 )
 from harness.providers.factory import make_provider
 from harness.providers.retry import RetryingProvider
-from harness.security.permissions import MODES, Permissions, Rule
+from harness.security.permissions import CHANGES, MODES, Permissions, Rule
 from harness.security.redact import redact
 from harness.security.sandbox import detect as detect_sandbox
 from harness.security.sandbox import hint as sandbox_hint
@@ -611,7 +615,8 @@ class Session:
                                                                                   on_retry=self.ui.retry)
         window = self.context.window
         agent = Agent(provider, tools, self.subagent_prompt(defn), max_steps=defn.max_steps, on_event=self.sub_event(defn.name),
-                      approve=self.agent.approve, stream=False, permissions=self.permissions, fence_untrusted=self.settings.fence_untrusted,
+                      approve=self.parent_approver(defn.name, task) if self.settings.subagent_approval == "parent" else self.agent.approve,
+                      stream=False, permissions=self.permissions, fence_untrusted=self.settings.fence_untrusted,
                       hooks=self.hooks, redact_results=self.settings.redact_secrets, limit_check=self.limit_reason,
                       context=ContextBudget(window, reserve=min(self.settings.max_output_tokens, window // 4)),
                       microcompact=self.settings.microcompact, keep_recent=self.settings.microcompact_keep, auto_compact=self.settings.auto_compact)
@@ -639,6 +644,41 @@ class Session:
             body = fence(body, f"report from sub-agent {defn.name}, which read untrusted content")
         early = "" if agent.stop_reason == "completed" else f"(the sub-agent stopped early: {agent.stop_reason}; this is what it had)\n"
         return f"{early}{body}\n\n({defn.name}: {calls} tool calls, ~{tokens:,} tokens, {seconds:.0f} s)"
+
+    def parent_approver(self, name: str, task: str):
+        """The approver a sub-agent gets when `subagent_approval` is "parent": the main model answers a routine question; anything else goes to the human."""
+        human, takes = self.agent.approve, self.agent._approve_takes_decision
+
+        def approve(call, tool, decision=None):
+            if human is None:             # nobody to ask (headless): the main agent couldn't change this either, so its sub-agent can't
+                return None
+            # only a plain "it can change things", and only while nothing untrusted has been read: protected places, ask rules and tainted calls stay with the human
+            if decision is not None and decision.reason == CHANGES and not self.permissions.taint.active:
+                verdict = self.review(name, task, call, tool, decision)
+                if verdict is not None:
+                    return True if verdict[0] else ("no", verdict[1], "main agent")   # never "always": the rules are shared with the main agent
+            return human(call, tool, decision=decision) if takes else human(call, tool)
+        return approve
+
+    def review(self, name: str, task: str, call, tool, decision) -> tuple[bool, str] | None:
+        """One side call to the main model (not in its conversation, so its prefix cache is untouched). None when it can't give a clear answer."""
+        try:
+            reply = self.provider.chat([Message.system(REVIEW_SYSTEM), Message.user(review_prompt(name, task, call.name, call.arguments, decision.reason, decision.notes))], [])
+        except Exception as e:                                   # fail closed: the human is asked instead
+            self.audit("subagent_approval", agent=name, tool=call.name, decision="error", reason=f"{type(e).__name__}: {e}")
+            return None
+        self.account("model_reply", reply)
+        self.record("model_reply", reply)
+        verdict = parse_verdict(reply.message.content)
+        if verdict is None:
+            self.audit("subagent_approval", agent=name, tool=call.name, decision="unclear", reason=(reply.message.content or "")[:200])
+            return None
+        ok, why = verdict
+        subject = call.arguments.get(tool.subject) if tool.subject else None
+        label = f"{call.name}({str(subject)[:50]})" if subject is not None else call.name
+        self.audit("subagent_approval", agent=name, tool=call.name, decision="approve" if ok else "deny", reason=why)
+        self.ui("subagent_approval", (ok, f"main agent {'approved' if ok else 'refused'} {label} for {name}" + (f": {why}" if why else "")))
+        return verdict
 
     def sub_event(self, name: str):
         """Where a sub-agent's events go: the accounting and the audit log as for the main agent, a short line to the screen, nothing to the saved chat."""

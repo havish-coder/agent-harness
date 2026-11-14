@@ -1,4 +1,4 @@
-"""Scale S3: `harness graph build | query "<text>" | serve`, run without starting the agent."""
+"""Scale S3: `harness graph build | query "<text>" | view | serve`, run without starting the agent."""
 import argparse
 import sys
 import time
@@ -18,6 +18,8 @@ def main(argv: list[str]) -> int:
     q = sub.add_parser("query", parents=[common], help="the files and line ranges most relevant to a task")
     q.add_argument("text")
     q.add_argument("-n", type=int, default=8, help="how many files")
+    v = sub.add_parser("view", parents=[common], help="write an offline HTML map of the project's files (.harness/graph/map.html) and open it")
+    v.add_argument("--no-open", action="store_true", help="write the file but don't open the browser")
     sub.add_parser("serve", parents=[common], help="answer graph questions over MCP (stdio), for another agent or editor")
     args = p.parse_args(argv)
     root = Path(args.workspace).resolve()
@@ -30,6 +32,10 @@ def main(argv: list[str]) -> int:
         serve(root)
         return 0
     sys.stdout.reconfigure(encoding="utf-8")
+    if args.action == "view":
+        from harness.graph.view import make_map
+        print(f"map: {make_map(root, not args.no_open)}")
+        return 0
     start = time.perf_counter()
     stats = update(root)
     if stats.get("skipped"):                                      # scale S5: another terminal is refreshing; its index is good enough

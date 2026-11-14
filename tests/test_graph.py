@@ -292,3 +292,22 @@ def test_the_graph_server_answers_a_real_mcp_client(repo):
         assert "TypeError" in server.call("find_symbol", {"wrong": 1})
     finally:
         server.close()
+
+
+def test_a_test_file_that_mentions_the_concept_more_still_ranks_below_the_source(repo):
+    (repo / "app/permissions.py").write_text('def approve_call(call):\n    """Approve or refuse a call."""\n', encoding="utf-8")
+    for name in ("tests/test_perm.py", "app/perm_test.py", "conftest.py"):
+        (repo / name).parent.mkdir(exist_ok=True)
+        (repo / name).write_text("".join(f'def approve_call_{i}():\n    """Approve a call, approve it again."""\n' for i in range(5)), encoding="utf-8")
+    update(repo)
+    lines = ask(repo, query.context_for, "where is a call approved").splitlines()
+    assert lines[0].startswith("app/permissions.py")
+    assert ask(repo, query.context_for, "test approve call").splitlines()[0].split("  ")[0] in ("tests/test_perm.py", "app/perm_test.py", "conftest.py")
+
+
+def test_a_rare_word_beats_a_common_one_that_piles_up_in_a_big_file(repo):
+    for i in range(6):                                  # "call" is everywhere, "approve" is in one place
+        (repo / f"app/c{i}.py").write_text("".join(f"def call_{j}():\n    '''Make a call.'''\n" for j in range(8)), encoding="utf-8")
+    (repo / "app/gate.py").write_text('def approve(x):\n    """Let it through."""\n', encoding="utf-8")
+    update(repo)
+    assert ask(repo, query.context_for, "approve call").splitlines()[0].startswith("app/gate.py")
