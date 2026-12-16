@@ -8,7 +8,7 @@ import os
 import threading
 from contextlib import nullcontext
 
-from harness.agent import note_line
+from harness.agent import RECOVERED, SAVING, note_line
 from harness.context.rolling import describe as describe_roll
 from harness.security.permissions import CHANGES
 from harness.tui.latex import render_math
@@ -132,6 +132,9 @@ class PlainUI:
         elif kind == "nudge":
             self.end_line()
             print(f"{DIM}  ({note_line(data)} — asking the agent to carry on){RESET}")
+        elif kind in ("recovered_call", "saving_code"):
+            self.end_line()
+            print(f"{DIM}  ({RECOVERED.format(name=data.name) if kind == 'recovered_call' else SAVING.format(name=data.arguments['path'])}){RESET}")
         elif kind == "not_run":
             self.pending_warn = "  " + data         # printed by answer(), after the answer: a reprinted answer must not bury it
         elif kind == "interrupted":

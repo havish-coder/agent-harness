@@ -148,16 +148,18 @@ def test_no_failed_run_nudge_after_a_denial(tmp_path, monkeypatch):
 def unsaved(tmp_path, monkeypatch, request):
     s = make_session(tmp_path, monkeypatch, todo=False)
     s.agent.provider = ScriptedProvider([text(CODE), text("done")])
+    asked = []
+    s.agent.approve = lambda call, tool, decision=None: asked.append(call.name) or True
     s.agent.run(request)
-    return any("didn't save it" in (m.content or "") for m in s.agent.messages)
+    return asked == ["write_file"]            # the harness saves what the model only showed (follow-up F4)
 
 
-def test_any_creation_request_is_nudged_whatever_the_noun(tmp_path, monkeypatch):
+def test_code_for_any_creation_request_is_saved_whatever_the_noun(tmp_path, monkeypatch):
     for n, ask in enumerate(("create a plugin for the editor", "build me a landing page", "implement a trie in C++", "generate a tool that lists ports")):
         assert unsaved(tmp_path / str(n), monkeypatch, ask), ask
 
 
-def test_questions_about_existing_code_are_not_nudged(tmp_path, monkeypatch):
+def test_code_in_the_answer_to_a_question_is_not_saved(tmp_path, monkeypatch):
     for n, ask in enumerate(("explain how the plugin loader works", "show me what the build script does", "how does the writer create files?")):
         assert not unsaved(tmp_path / str(n), monkeypatch, ask), ask
 

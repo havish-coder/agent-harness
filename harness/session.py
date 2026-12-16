@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import tempfile
@@ -59,7 +60,7 @@ from harness.journal import update as update_journal
 from harness.limits import Limits
 from harness.mcp import LazyServer, Server, cache_file, connect, load_cache, make_tools, save_cache
 from harness.memory import MIN_FILE_TOKENS, MemoryFile, load_memory, nested_files, note_text, section_text
-from harness.messages import Message
+from harness.messages import Message, ToolCall
 from harness.plan import (
     CHOICES,
     IMPLEMENT,
@@ -115,21 +116,47 @@ SNAPSHOT_TOKENS = 180         # the prompt's own listing: top level, and one lev
 # Said only when old results may be cleared (Lesson 38): what a note means, and the one thing the model can do about it.
 CLEARING_RULE = ("When the window fills, old tool results are replaced by a note starting '[cleared to save space'. "
                  "Before you move on from a result you will need later, write what you need from it in your reply.")
-# The harness's own words when a long code block was answered instead of saved (follow-up F1); said once per request.
-CODE_NUDGE = ("[Note from the harness: you put code in your answer but didn't save it. Save it with write_file (for example {name}), tell the user the path, "
-              "and if they asked you to run it, run it with run_shell.]")
 # A small model typed `write_file("a.html", "...")` in its prose and then said the file existed (follow-up F2).
 TYPED_NUDGE = ("[Note from the harness: you typed {names} as text. Text in your reply runs nothing: no file was created and nothing was listed. "
                "Make a real tool call instead.]")
+CLAIM_NUDGE = ("[Note from the harness: no file was written: you said {names} was saved, but you made no tool call. "
+               "Call write_file now with the full content, or tell the user it isn't saved.]")
 FAIL_NUDGE = ("[Note from the harness: The last command failed ({status}). Read the error, fix it with edit_file, and run it again "
               "- or say why it can't be fixed.]")
 VERIFY_NUDGE = ("[Note from the harness: You changed files but didn't run them. Run it with run_shell to check before you answer.]")
 VERIFY_ASK = re.compile(r"\b(run|fix|test|check)\b", re.I)
 # A request to make something: any create/build/make/implement/write/generate, whatever the noun; not a question about code that exists.
 FILE_ASK = re.compile(r"\b(make|create|build|generate|implement|write|save)\b|\brun (it|the file|this)\b", re.I)
-NOT_ASK = re.compile(r"^\W*(explain|show|describe|what|how|why|where|which|who|when)\b|\bhow (does|do|is)\b", re.I)
-CODE_BLOCK = re.compile(r"```(\w*)[^\n]*\n(.*?)```", re.S)
-CODE_EXT = {"python": "py", "py": "py", "javascript": "js", "js": "js", "bash": "sh", "sh": "sh", "html": "html"}
+NOT_ASK = re.compile(r"\bgive\b(?=.*\bcode\b)(?!.*\bfile\b)|^\W*(explain|show|describe|what|how|why|where|which|who|when)\b|\bhow (does|do|is)\b", re.I)
+# The extension of a code block's language; a file name ending in one of them is taken for a file.
+CODE_EXT = {"python": "py", "py": "py", "javascript": "js", "js": "js", "jsx": "jsx", "typescript": "ts", "ts": "ts", "tsx": "tsx", "html": "html", "css": "css",
+            "cpp": "cpp", "c++": "cpp", "c": "c", "csharp": "cs", "java": "java", "kotlin": "kt", "rust": "rs", "go": "go", "php": "php", "ruby": "rb", "sql": "sql",
+            "bash": "sh", "sh": "sh", "shell": "sh", "powershell": "ps1", "json": "json", "yaml": "yaml", "toml": "toml", "xml": "xml", "markdown": "md", "md": "md"}
+FILE_NAME = re.compile(r"(?<![\w./\\-])([\w-][\w./\\-]*\.(%s))\b" % "|".join(sorted(set(CODE_EXT.values()), key=len, reverse=True)), re.I)  # noqa: UP031
+COMMANDS = {"sh", "ps1"}       # such a block is usually "how to run it", next to the file
+SHORT_FILE, LONG_CODE = 3, 25  # lines: a block this long is the file when the request names a file, or when it only says "make ..."
+
+
+def code_blocks(text: str) -> list[tuple[str, str, str]]:
+    """(language, code, the text before it) of each fenced block. A fence with a language inside a block opens a nested one, as in a README."""
+    blocks, before, code, lang, depth = [], [], [], "", 0
+    for line in text.splitlines():
+        fence = re.match(r"\s*```\s*([\w+#-]*)", line)
+        if fence and depth and not fence[1]:
+            depth -= 1
+            if depth == 0:
+                blocks.append((lang.lower(), "\n".join(code) + "\n", "\n".join(before)))
+                before, code = [], []
+                continue
+        elif fence:
+            depth += 1
+            if depth == 1:
+                lang = fence[1]
+                continue
+        (code if depth else before).append(line)
+    return blocks
+
+
 # One line so plain-text answers stay plain and math is typeset (scale S1); left out under the latex style, which says more.
 MATH_RULE = "Write plain text. Use LaTeX ($...$, or $$...$$ on its own line) only for mathematical formulas."
 # The memory rule in one sentence (the tools describe themselves).
@@ -300,6 +327,7 @@ class Session:
                            keep_recent=settings.microcompact_keep, auto_compact=settings.auto_compact,
                            call_notes=self.folder_notes, finish_check=self.finish_check, carry=self.todo_carry,
                            notices=lambda: self.task_notes() + self.file_notes(), on_request=self.seed_todos if settings.todo else None)
+        self.agent.save_code = self.code_to_save
         if settings.rolling_summary:
             self.agent.rolling = Rolling(self.agent, self.gpu_lock, settings.rolling_threshold, settings.rolling_share,
                                          on_reply=lambda reply: (self.account("model_reply", reply), self.record("model_reply", reply)))
@@ -881,8 +909,8 @@ class Session:
         return nudge_text(self.todos)
 
     def finish_check(self) -> str | None:
-        """Open todos first, then code answered instead of saved (follow-up F1), then a command that failed and was left (upgrade U17)."""
-        return (self.open_todos() if self.settings.todo else None) or self.typed_call() or self.unsaved_code() or self.failed_run() or self.unverified()
+        """Open todos first, then calls typed as text and files only claimed, then a command that failed and was left (upgrade U17)."""
+        return (self.open_todos() if self.settings.todo else None) or self.typed_call() or self.failed_run() or self.unverified()
 
     def typed_call(self) -> str | None:
         """The answer has a visible tool's call typed as text, not made (follow-up F2): say what that did. The agent allows two such notes per request."""
@@ -893,7 +921,10 @@ class Session:
             elif m.content != CUT_NOTE:
                 break
         names = self.agent.typed_calls("\n".join(parts))
-        return TYPED_NUDGE.format(names=", ".join(f"{n}(...)" for n in names)) if names else None
+        if names:
+            return TYPED_NUDGE.format(names=", ".join(f"{n}(...)" for n in names))
+        files = self.agent.unwritten("\n".join(parts))
+        return CLAIM_NUDGE.format(names=", ".join(files)) if files else None
 
     def unverified(self) -> str | None:
         """The request asked to run/fix/test/check, files were changed, and no run_shell exited 0 after the last change: say so, once."""
@@ -910,16 +941,55 @@ class Session:
                 changed = False
         return VERIFY_NUDGE if changed else None
 
-    def unsaved_code(self) -> str | None:
-        """A file or program was asked for, the answer is a 25+ line code block, and nothing was written this request: say so, once."""
+    def code_to_save(self, text: str) -> list[ToolCall]:
+        """A file was asked for, the reply shows its code and nothing was written: the write_file calls that save it (follow-up F4). The user is asked
+        as for any write. A reply that only says "saved" (after "save it") means the code of an earlier answer."""
         msgs = self.agent.messages[self.agent.turn_start:]
-        block = CODE_BLOCK.search(msgs[-1].content or "")
         ask = msgs[0].content or ""
-        if not block or block[2].count("\n") < 25 or not FILE_ASK.search(ask) or NOT_ASK.search(ask):
-            return None
-        if any(c.name in ("write_file", "edit_file") for m in msgs for c in m.tool_calls) or any(CODE_NUDGE[:60] in (m.content or "") for m in msgs):
-            return None
-        return CODE_NUDGE.format(name="program." + CODE_EXT.get(block[1].lower(), "txt"))
+        tool = self.agent.tools.get("write_file")
+        if (self.permissions.mode == "plan" or tool is None or not self.agent.tools.shown(tool) or not FILE_ASK.search(ask) or NOT_ASK.search(ask)
+                or any(c.name in ("write_file", "edit_file") for m in msgs for c in m.tool_calls)):
+            return []
+        named = re.search(r"\bfiles?\b", ask, re.I) or FILE_NAME.search(ask)
+        blocks = self.file_blocks(text, SHORT_FILE if named else LONG_CODE)
+        claimed = [] if blocks else self.agent.unwritten(text)
+        if claimed:
+            older = (m.content or "" for m in reversed(self.agent.messages[:-1]) if m.role == "assistant")
+            blocks = next((b for b in (self.file_blocks(t, SHORT_FILE) for t in older) if b), [])
+        files: dict[str, str] = {}
+        for lang, code, before in blocks:
+            name = self.file_name(CODE_EXT.get(lang, "txt"), code, claimed[0] if len(claimed) == 1 else "", ask, before, text)
+            if len(code) > len(files.get(name, "")):
+                files[name] = code
+        return [ToolCall("call_" + secrets.token_hex(4), "write_file", {"path": self.free_name(n), "content": code}) for n, code in files.items()]
+
+    @staticmethod
+    def file_blocks(text: str, least: int) -> list[tuple[str, str, str]]:
+        """The blocks long enough to be a file; commands to run and text without a language only when there is nothing else."""
+        blocks = [b for b in code_blocks(text) if b[1].count("\n") >= least]
+        return [b for b in blocks if CODE_EXT.get(b[0], "sh") not in COMMANDS] or [b for b in blocks if b[0] in CODE_EXT or b[1].count("\n") >= LONG_CODE][:1]
+
+    @staticmethod
+    def file_name(ext: str, code: str, claimed: str, ask: str, before: str, text: str) -> str:
+        """What to call it: the name in the code's first line, in the claim, in the request, just above the block, or anywhere in the reply."""
+        for place in (code.split("\n", 1)[0], claimed, ask, *reversed(before.splitlines()), text):
+            found = next((m[1] for m in FILE_NAME.finditer(place) if m[2].lower() == ext), None)
+            if found:
+                return found
+        return f"program.{ext}"
+
+    def free_name(self, name: str) -> str:
+        """`name`, or name-2, name-3 ... when that file exists and the agent hasn't read it: never put new code over a file of yours unseen."""
+        stem, dot, ext = name.rpartition(".")
+        for n in range(1, 100):
+            free = name if n == 1 else f"{stem}-{n}{dot}{ext}"
+            try:
+                p = self.ws.path(free)
+            except (OSError, ValueError):            # outside the workspace: write_file says so
+                return name
+            if not p.exists() or p in self.ws.reads:
+                return free
+        return name
 
     def failed_run(self) -> str | None:
         """The last run_shell of this request failed (non-zero exit, or timed out) and nothing was edited or run after it: say so, once."""

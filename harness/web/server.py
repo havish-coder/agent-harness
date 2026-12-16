@@ -40,7 +40,7 @@ from urllib.parse import parse_qs, urlparse
 import httpx
 
 from harness import config, plugins
-from harness.agent import REASON_CHARS, note_line
+from harness.agent import REASON_CHARS, RECOVERED, SAVING, note_line
 from harness.chats import ChatLocked, ChatStore
 from harness.cli import announce, handle_line, trust_question
 from harness.commands import apply_trust, load_commands, resume_text
@@ -125,6 +125,8 @@ NOTES = {                  # events the page shows as one line
     "nudge": lambda note: f"{note_line(note)} — asking the agent to carry on",
     "not_run": lambda line: line,
     "notice": lambda text: text,
+    "saving_code": lambda call: SAVING.format(name=call.arguments["path"]),
+    "recovered_call": lambda call: RECOVERED.format(name=call.name),
     "subagent_approval": lambda d: ("✓ " if d[0] else "✗ ") + d[1],
     "interrupted": lambda _: "stopped part-way: kept the calls that ran, files may be changed",
     "limit": lambda why: f"stopped: {why}",

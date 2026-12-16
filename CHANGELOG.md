@@ -20,6 +20,16 @@ is below 1.0, minor releases may contain breaking changes.
 
 ### Fixed
 - A model that types a tool call as text (`write_file("a.html", ...)` in a code block) and then says the file exists no longer gets away with it: it is told to make a real call, at most twice per request, also when the typed call is in the first part of a continued reply. If it still only typed it, a warning after the answer says no file was written.
+- A tool call the model types as text now runs for real, through the same permission check as any call, when it can be read: like a shell command
+  (`write_file trie.cpp "..."`) or Python in a code block, or JSON on its own line. Before, only a reply that was nothing but one JSON object was. Whatever
+  the reply said after the call was a guess about its result (a search that "found nothing", a program that "ran"), so it is dropped from the conversation,
+  where the model would copy it in its next reply.
+- A reply that says a file was saved (`README.md` has been saved to ...) when nothing was written in the request is sent back to save it, and reported if it isn't.
+- A model that shows the code of a file you asked for, instead of saving it, no longer costs you minutes and leaves no file: the harness asks you
+  once and saves it (`dijkstra.cpp`, the name found in the code, your request or the answer; never over a file of yours it hasn't read), and the request
+  ends there. Before, the model was told to save it, which `qwen3:4b-instruct` did 0 times in 4: it pasted the file again and said "saved".
+- "Give me the code for ..." is no longer taken for a request to save a file, which pushed a small model into pretending it had. The file name
+  suggested for C++, C, Java, Rust, Go, TypeScript, CSS and Markdown has the right extension instead of `.txt`.
 - A summary of a long chat lists the files really written or edited, taken from tool results, so it can't repeat a false "files created".
 - The project journal no longer invents work. Starting it in a chat where nothing has happened writes an empty outline without asking the model, an update with no new work asks nothing, and an empty outline doesn't mark the session as having read untrusted content.
 - Web page: the permission card shows Yes, Always (when available) and No, plus a "No, do this instead" box whose text reaches the model; an open file closes with a × button or Esc.

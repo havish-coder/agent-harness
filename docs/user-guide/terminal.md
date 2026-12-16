@@ -112,8 +112,11 @@ agent would wait for it until the timeout; [background tasks](background-tasks.m
 To run a file yourself, type `!python file.py` ([commands](commands.md)).
 
 Small models sometimes paste a long script into the answer instead of saving it. When a file was asked for and the
-answer holds a code block of 25 lines or more with no `write_file` call, the harness sends the model back once to save it
-(follow-up F1).
+answer shows its code without saving it, the harness saves it for the model: you are asked once, with the file's name and content,
+as for any write, and the request ends with `Created dijkstra.cpp (130 lines).` The name comes from the code's first line, your
+request or the answer (`program.py` when none of them has one), and a file you already have is never replaced: the new one becomes
+`dijkstra-2.cpp`. "Give me the code for ..." only shows it; "save it" afterwards saves it. Earlier versions asked the model to save
+the code itself, which `qwen3:4b-instruct` never did: it pasted the whole file again and said it was saved.
 
 ## When the model server has a problem
 Temporary failures (a crashed GPU runner, an overloaded or rate-limited cloud API, a dropped

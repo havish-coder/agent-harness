@@ -3,6 +3,7 @@
 This file is the heart of the harness. Everything else (tools, policy, context, UI) plugs in
 around these few lines.
 """
+import ast
 import inspect
 import json
 import re
@@ -34,7 +35,7 @@ from harness.security.permissions import CHANGES, AskForChanges, Decision, Permi
 from harness.security.redact import redact
 from harness.security.taint import fence
 from harness.tools.base import Tool
-from harness.tools.registry import ToolRegistry
+from harness.tools.registry import ToolRegistry, validate_arguments
 
 # on_event(kind, data) lets a UI show progress without the loop knowing anything about UIs.
 # See docs/reference/events.md for the full list.
@@ -65,6 +66,18 @@ NAME_KEYS, ARG_KEYS = ("name", "function", "tool"), ("arguments", "parameters") 
 NOT_WRITTEN = ("(harness: no file was written in this request: the model typed {names} as text instead of running them. "
                "Nothing it describes exists.)")
 NOT_CHECKED = "(harness: {names} {verb} typed as text, not run: what the reply says about the result was not checked.)"
+RECOVERED = "the model typed {name} as text: running it for real. Ignore what it said about the result"
+SAVING = "the model showed the code without saving it: saving it as {name}"
+NOT_SAVED = "(harness: no file was written in this request, so {names} was not saved, whatever the reply says.)"
+# Where a typed call can be: a code fence, <tool_call> tags, or a line that is one JSON object (follow-up F3).
+FENCED = re.compile(r"^[ \t]*```[^\n]*\n(.*?)^[ \t]*```", re.S | re.M)
+TYPED = re.compile(FENCED.pattern + r"|<tool_call>\s*(.*?)\s*</tool_call>|^[ \t]*(\{[^\n]*\})[ \t]*$", re.S | re.M)
+SHELL_WORD = re.compile(r""""(?:\\.|[^"\\])*"|'[^']*'|[^\s"']+""", re.S)
+SHELL_STYLE = re.compile(rf"(\w+)((?:[ \t]+(?:{SHELL_WORD.pattern}))+)[ \t]*(?:\n|$)", re.S)
+SHELL_COMMANDS = {"grep"}          # a tool of ours that is also a program: ```bash grep TODO src``` is advice, not a call
+CLAIM = re.compile(r"(?:\bI(?:['’]ve| have)?(?: (?:now|just|also|already|successfully))* (?:saved|created|written|wrote|updated)\b"
+                   r"|\b(?:has|have) been (?:successfully )?(?:saved|created|written|updated)\b|\bsaved file\b|\bfile saved\b)"
+                   r"[^\n`]*`([\w./\\ -]*\w\.[A-Za-z]\w{0,7})`", re.I)
 HOOK_REFUSAL ="a hook refused it:"
 
 
@@ -105,6 +118,7 @@ class Agent:
         self.keep_recent = max(1, keep_recent)   # ... but not the newest this many (at least the newest one)
         self.auto_compact = auto_compact   # summarise the older conversation when clearing isn't enough (Lesson 39)
         self.call_notes = call_notes       # text to show beside a result: a folder's own notes (Lesson 41)
+        self.save_code: Callable[[str], list[ToolCall]] | None = None     # the write_file calls for code a reply shows but doesn't save (follow-up F4)
         self.finish_check = finish_check   # says what is still open when the model tries to finish; the agent asks it to carry on (Lesson 44)
         self.on_request = on_request       # looks at a new request and may add a note to it (the todo list from numbered items, Lesson 44)
         self.notices = notices             # things that happened while the model was busy (a background task ended), said between steps (Lesson 48)
@@ -145,6 +159,10 @@ class Agent:
                         for m in self.messages[self.turn_start:])
             line = (NOT_WRITTEN if {"write_file", "edit_file", "run_shell"} & set(names) and not wrote else NOT_CHECKED
                     ).format(names=", ".join(f"{n}(...)" for n in names), verb="was" if len(names) == 1 else "were")
+        else:
+            files = self.unwritten(answer)
+            line = NOT_SAVED.format(names=", ".join(files)) if files else None
+        if line:
             self.on_event("not_run", line)
             if last:
                 last.content = (last.content or "") + "\n\n" + line     # so the model sees it next turn too
@@ -213,6 +231,7 @@ class Agent:
                     self.context.observe(status, reply.usage.input_tokens)
                 self.usage += reply.usage
                 self.recover_call(reply.message)
+                saving = self.save_shown(reply, "".join(parts))
                 self.add(reply.message)
                 self.on_event("model_reply", reply)
 
@@ -267,6 +286,18 @@ class Agent:
                         self.add(Message.tool_result(call, self.mark_untrusted(call, result, ran) + from_hooks + note))
                 for call, text in skipped:
                     self.add(Message.tool_result(call, text))
+                if saving:                            # the harness wrote the files: nothing is left for the model to say, unless it was to run them
+                    note = self.open_work()
+                    if note:
+                        self.nudges += 1
+                        self.add(Message.user(note))
+                        self.on_event("nudge", note)
+                        continue
+                    results = [(c.arguments["path"], next(m.content for m in reversed(self.messages) if m.tool_call_id == c.id).split("\n")[0]) for c in calls]
+                    answer = "\n".join(r if r.startswith(("Created", "Overwrote")) else f"`{path}` was not saved: {r}" for path, r in results)
+                    self.add(Message("assistant", answer))
+                    self.stop_reason = "completed"
+                    return answer
 
             self.stop_reason = "max_steps"
             return f"(stopped: reached the limit of {self.max_steps} steps without a final answer)"
@@ -287,37 +318,85 @@ class Agent:
             raise
 
     def recover_call(self, message: Message) -> None:
-        """A small model sometimes types its call as text. When the whole reply is ONE JSON object naming a visible tool (optionally in a
-        ```json fence or <tool_call> tags), make it a real call: it goes through prepare/permissions like any other."""
+        """A small model sometimes types its call as text: as JSON, as Python, or like a shell command (follow-up F3). Make the first one that
+        reads as a valid call to a visible tool a real one: it goes through prepare/permissions like any other. What the reply said after it
+        was a guess about the result, so it leaves the conversation: left in, the model copies it in its next reply."""
         if message.tool_calls:
             return
-        text = (message.content or "").strip()
-        found = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```|<tool_call>\s*(.*?)\s*</tool_call>", text, re.S)
-        if found:
-            text = found[1] or found[2]
+        text = message.content or ""
+        for start, body in [(0, text.strip()), *((m.start(), m[1] or m[2] or m[3] or "") for m in TYPED.finditer(text))]:
+            call = self.read_call(body)
+            if call:
+                message.tool_calls, message.content = [call], text[:start].rstrip()
+                self.on_event("recovered_call", call)
+                return
+
+    def save_shown(self, reply: Reply, before: str) -> bool:
+        """The reply shows the code of a file that was asked for, and no call: make the write_file calls it should have made (follow-up F4).
+        Asking a small model to do it doesn't work: it pastes the file again and says "saved". `before`: the earlier parts of a cut-off reply."""
+        if self.save_code is None or reply.message.tool_calls or self.denied or reply.stop_reason == "max_tokens":
+            return False
+        calls = self.save_code(before + (reply.message.content or ""))
+        if calls:
+            reply.message.tool_calls = calls
+            reply.message.content = "" if before else reply.message.content.split("```")[0].rstrip()      # the code is in the call: once is enough
+            for call in calls:
+                self.on_event("saving_code", call)
+        return bool(calls)
+
+    def read_call(self, body: str) -> ToolCall | None:
+        """The tool call this text spells, or None: {"name": ..., "arguments": {...}}, name("a", key="b"), or name a "b"."""
+        body = body.strip()
+        name, args, values = None, {}, []
         try:
-            data = json.loads(text)
-        except ValueError:
-            return
-        if not isinstance(data, dict) or data.keys() - {*NAME_KEYS, *ARG_KEYS}:
-            return
-        names, args = [k for k in NAME_KEYS if k in data], [k for k in ARG_KEYS if k in data]
-        if len(names) != 1 or len(args) > 1 or not isinstance(data[names[0]], str):
-            return
-        arguments = data[args[0]] if args else {}
-        tool = self.tools.get(data[names[0]])
-        if not isinstance(arguments, dict) or tool is None or not self.tools.shown(tool):
-            return
-        call = ToolCall("call_" + secrets.token_hex(4), tool.name, arguments)
-        message.tool_calls, message.content = [call], ""
-        self.on_event("recovered_call", call)
+            if body.startswith("{"):
+                data = json.loads(body)
+                names, keys = [k for k in NAME_KEYS if k in data], [k for k in ARG_KEYS if k in data]
+                if len(names) == 1 and len(keys) <= 1 and not data.keys() - {*NAME_KEYS, *ARG_KEYS}:
+                    name, args = data[names[0]], data[keys[0]] if keys else {}
+            elif re.match(r"\w+\(", body):
+                node = ast.parse(body).body[0]
+                if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Name):
+                    name, values = node.value.func.id, [ast.literal_eval(v) for v in node.value.args]
+                    args = {k.arg: ast.literal_eval(k.value) for k in node.value.keywords}
+            else:
+                line = SHELL_STYLE.match(body)
+                if line and line[1] not in SHELL_COMMANDS:     # json.loads decodes \n and \" without touching other characters
+                    name, values = line[1], [json.loads(w, strict=False) if w[0] == '"' else w.strip("'") for w in SHELL_WORD.findall(line[2])]
+        except (ValueError, SyntaxError, IndexError):
+            return None
+        tool = self.tools.get(name) if isinstance(name, str) else None
+        if tool is None or not self.tools.shown(tool) or not isinstance(args, dict) or len(values) > len(tool.parameters["properties"]):
+            return None
+        args = dict(zip(tool.parameters["properties"], values, strict=False)) | args          # the arguments without a name, in the tool's order
+        # a JSON call says which tool it means, so a wrong argument comes back as an error the model can read; the other two may just be code
+        if not body.startswith("{") and validate_arguments(args, tool.parameters):
+            return None
+        return ToolCall("call_" + secrets.token_hex(4), tool.name, args)
 
     def typed_calls(self, text: str) -> list[str]:
-        """Visible tools this text calls as typed code: `name("...")` or `name(path=...)` at a line start (follow-up F2). A `def name(` line
-        or a `.name(` method call doesn't match, so a reply that explains code isn't taken for a call."""
-        names = [t.name for t in self.tools if self.tools.shown(t)]
-        found = re.finditer(rf"^[ \t]*({'|'.join(map(re.escape, names))})\([ \t]*([\"']|\w+=)", text or "", re.M) if names else []
-        return list(dict.fromkeys(m[1] for m in found))
+        """Visible tools this text calls as typed code: `name("...")` or `name(path=...)` at a line start (follow-up F2), or `name something` in a
+        code fence (F3). A `def name(` line or a `.name(` method call doesn't match, so a reply that explains code isn't taken for a call."""
+        shown = [t.name for t in self.tools if self.tools.shown(t)]
+        if not shown:
+            return []
+        names, text = "|".join(map(re.escape, shown)), text or ""
+        found = [m[1] for m in re.finditer(rf"^[ \t]*({names})\([ \t]*([\"']|\w+=)", text, re.M)]
+        for fence_ in FENCED.finditer(text):
+            found += [n for n in re.findall(rf"^[ \t]*({names})[ \t]+[\w.\"'/~-]", fence_[1], re.M) if n not in SHELL_COMMANDS]
+        return list(dict.fromkeys(found))
+
+    def unwritten(self, text: str) -> list[str]:
+        """Files this text says were saved although nothing was changed in this request (follow-up F3). Believed: a file written earlier in this chat.
+        ponytail: only names in backticks count, and "I updated `a.py`" passes if a.py was written earlier; compare file stamps if that bites."""
+        readers = {t.name for t in self.tools if t.read_only is True and t.name != "delegate"}
+        done = {m.tool_call_id: m.tool_name for m in self.messages if m.role == "tool" and not (m.content or "").startswith(("Error", "The user denied", "The main agent denied"))}
+        now = {m.tool_call_id for m in self.messages[self.turn_start:] if m.role == "tool"}
+        if any(i in now and name not in readers for i, name in done.items()):
+            return []
+        wrote = {str(c.arguments.get("path", "")).replace("\\", "/").rsplit("/", 1)[-1] for m in self.messages for c in m.tool_calls
+                 if c.id in done and c.name in ("write_file", "edit_file")}
+        return [n for n in dict.fromkeys(CLAIM.findall(text or "")) if n.replace("\\", "/").rsplit("/", 1)[-1] not in wrote]
 
     def close_open_calls(self, why: str) -> int:
         """Answer every call of this turn's last tool-calling message that has no result yet, so the history stays valid. Returns how many."""

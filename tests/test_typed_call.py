@@ -12,9 +12,9 @@ from harness.session import TYPED_NUDGE
 from harness.tui.rich_ui import RichUI
 from tests.test_todo import make_session
 
-# trimmed from the real chat (replies 5 and 16)
-FAKE_WRITE = 'I will create the files.\n\n```python\nwrite_file("course-tracker.html", "<!DOCTYPE html>\\n<html>...</html>")\n```\n'
-FAKE_LIST = '```python\nlist_dir(".")\n```\nThe files are created in the workspace root.'
+# trimmed from the real chat (replies 5 and 16), without its code fence: in a fence the call would run for real (follow-up F3, test_typed_shell.py)
+FAKE_WRITE = 'I will create the files.\n\nwrite_file("course-tracker.html", "<!DOCTYPE html>\\n<html>...</html>")\n'
+FAKE_LIST = 'list_dir(".")\nThe files are created in the workspace root.'
 EXPLAIN = "The helper looks like this:\n\n```python\ndef write_file(path, content):\n    self.write_file(path, content)\n```\nIt saves text."
 
 
@@ -36,7 +36,7 @@ def test_a_typed_write_is_nudged_then_reported_without_changing_the_answer(tmp_p
 
 
 def test_typed_reads_are_reported_as_not_checked(tmp_path, monkeypatch):
-    reply = '```python\nlist_dir(".")\nglob("*.html")\n```\nThe files exist.'
+    reply = 'list_dir(".")\nglob("*.html")\nThe files exist.'
     s, answer, notes, lines = ask(tmp_path, monkeypatch, text(reply), text(reply), text(reply))
     assert answer == reply and lines == ["(harness: list_dir(...), glob(...) were typed as text, not run: what the reply says about the result was not checked.)"]
 

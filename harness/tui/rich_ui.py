@@ -16,7 +16,7 @@ from rich.segment import Segment
 from rich.syntax import Syntax
 from rich.text import Text
 
-from harness.agent import note_line
+from harness.agent import RECOVERED, SAVING, note_line
 from harness.context.rolling import describe as describe_roll
 from harness.security.permissions import CHANGES
 from harness.tui.latex import render_math
@@ -201,6 +201,11 @@ class RichUI:
             self.stop_spinner()
             self.stop_live()
             self.console.print(Text(f"  ↺ {note_line(data)} — asking the agent to carry on", style=self.dim))
+            self.start_spinner()
+        elif kind in ("recovered_call", "saving_code"):
+            self.stop_spinner()
+            self.stop_live()
+            self.console.print(Text("  ↺ " + (RECOVERED.format(name=data.name) if kind == "recovered_call" else SAVING.format(name=data.arguments["path"])), style=self.dim))
             self.start_spinner()
         elif kind == "not_run":
             self.stop_spinner()
