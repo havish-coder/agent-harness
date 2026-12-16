@@ -10,6 +10,8 @@ def no_hardware_probe(monkeypatch):
     machine where nothing can be found out (Lesson 59). tests/test_hardware.py tests the probing itself, with faked answers."""
     monkeypatch.setattr("harness.context.windows.model_facts", lambda *a, **k: None)
     monkeypatch.setattr("harness.context.windows.usable_memory", lambda *a, **k: None)
+    for name in ("OLLAMA_FLASH_ATTENTION", "OLLAMA_KV_CACHE_TYPE"):      # `harness setup` may have set these on this machine
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture(autouse=True)
