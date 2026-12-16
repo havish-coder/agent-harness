@@ -40,7 +40,7 @@ from urllib.parse import parse_qs, urlparse
 import httpx
 
 from harness import config, plugins
-from harness.agent import REASON_CHARS
+from harness.agent import REASON_CHARS, note_line
 from harness.chats import ChatLocked, ChatStore
 from harness.cli import announce, handle_line, trust_question
 from harness.commands import apply_trust, load_commands, resume_text
@@ -122,7 +122,8 @@ NOTES = {                  # events the page shows as one line
     "compact_failed": lambda why: f"couldn't summarise: {why}",
     "rolling": describe_roll,
     "microcompact": lambda m: f"cleared {len(m.cleared)} old tool results (~{m.saved:,} tokens)",
-    "nudge": lambda _: "the todo list still has open items: asking the agent to carry on",
+    "nudge": lambda note: f"{note_line(note)} — asking the agent to carry on",
+    "not_run": lambda line: line,
     "notice": lambda text: text,
     "subagent_approval": lambda d: ("✓ " if d[0] else "✗ ") + d[1],
     "interrupted": lambda _: "stopped part-way: kept the calls that ran, files may be changed",
@@ -159,7 +160,7 @@ def event_json(kind: str, data) -> dict | None:
     if kind == "rolled_back":
         return {"type": kind}
     if kind in NOTES:
-        return {"type": "note", "text": NOTES[kind](data)}
+        return {"type": "note", "text": NOTES[kind](data), "warn": kind == "not_run"}
     return None
 
 

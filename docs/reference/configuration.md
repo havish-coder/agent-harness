@@ -32,7 +32,7 @@ variable `HARNESS_<NAME>` (upper case) and most as a flag. How the layers combin
 | `todo` | boolean | `true` | | Give the agent the `todo_write` tool, the prompt sentence that says when to use it, and the nudge when it tries to finish with items open ([todo](../user-guide/todo.md)). A project may set it. |
 | `graph` | boolean | `true` | | Give the agent the code-graph tools (`context_for`, `find_symbol`, `read_symbol`, `related`, `repo_map`) and the prompt sentence that says to use them before reading whole files ([code graph](../user-guide/code-graph.md)). The index is kept in `.harness/graph/`. A project may set it. |
 | `file_history` | boolean | `true` | | Keep a copy of each file before `edit_file` or `write_file` changes it, for `/undo` and `/rewind` ([undo](../user-guide/undo.md)). Not accepted from project settings. |
-| `max_output_tokens` | integer | `4096` | | Longest reply the model may write, in tokens. Stops a model that keeps repeating itself; a reply cut off here ends with a note. |
+| `max_output_tokens` | integer | `8192` | | Longest reply the model may write, in tokens. Stops a model that keeps repeating itself; a reply cut off here ends with a note. |
 | `max_steps` | integer | `20` | `--max-steps` | Maximum model calls per request. |
 | `stream` | boolean | `true` | `--no-stream` | Show answers as they are generated. |
 | `think` | boolean | `false` | `--think` | Ask thinking models for separate reasoning. |

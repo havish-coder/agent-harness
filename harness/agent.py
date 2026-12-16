@@ -19,6 +19,7 @@ from harness.context.compact import (
     MIN_HEAD_TOKENS,
     Compaction,
     current_request,
+    files_line,
     rebuild,
     split,
     summarise,
@@ -51,6 +52,8 @@ PARENT_DENIED = ("The main agent denied this tool call, so it did not run. Do no
 REASON_CHARS = 500  # of the reason a "no" carries (upgrade U11)
 MAX_NUDGES = 2    # a model that finishes with work open is sent back at most this many times per request (Lesson 44)
 MAX_CONTINUES = 2  # a reply cut off by the output limit is continued at most this many times per request (upgrade U3)
+CUT_NOTE = ("[Note from the harness: your reply was cut off by the output limit. "
+            "Continue exactly where it stopped: no recap, no repeated text.]")
 MAX_SEARCHES = 3   # after this many web_search calls in one request, the model is told to act (upgrade U17)
 SEARCH_NOTE = ("[Note from the harness: You have searched 3 times. Act on what you found, or check this machine with run_shell, "
                "instead of searching again.]")
@@ -59,7 +62,15 @@ MAX_CALLS_PER_REPLY = 8   # a small model can put 100 calls in one reply: only t
 TOO_MANY = "Error: too many calls in one reply ({n}). Do at most {max} at a time; the first {max} ran."
 SAME_CALL = "Same call as above; see its result."
 NAME_KEYS, ARG_KEYS = ("name", "function", "tool"), ("arguments", "parameters")   # how models spell a call typed as text
+NOT_WRITTEN = ("(harness: no file was written in this request: the model typed {names} as text instead of running them. "
+               "Nothing it describes exists.)")
+NOT_CHECKED = "(harness: {names} {verb} typed as text, not run: what the reply says about the result was not checked.)"
 HOOK_REFUSAL ="a hook refused it:"
+
+
+def note_line(note: str) -> str:
+    """A harness note as one short line for a UI: its first sentence, without the "[Note from the harness: " frame (follow-up F2)."""
+    return re.split(r"\n|(?<=\.) ", note.removeprefix("[Note from the harness: ").removesuffix("]"), maxsplit=1)[0][:120].rstrip(".")
 NO_APPROVER = ("Error: this tool call can change things and needs the user's approval, "
                "but approval isn't possible in this session. Use read-only tools only.")
 NOT_TRUSTED = (" It was blocked because this folder isn't trusted, so what the agent read counts as untrusted content: "
@@ -126,6 +137,20 @@ class Agent:
 
     def run(self, user_input: str) -> str:
         """Handle one user message. May call the model and tools many times."""
+        answer = self._run(user_input)
+        last = self.messages[-1] if self.messages[-1].role == "assistant" and len(self.messages) - 1 >= self.turn_start else None   # this request's reply only
+        names = self.typed_calls(answer + "\n" + (last.content if last else ""))
+        if names:         # the answer stays as it was (a UI compares it with what it streamed); the harness says what is false about it (follow-up F2)
+            wrote = any(m.role == "tool" and m.tool_name in ("write_file", "edit_file") and not (m.content or "").startswith("Error")
+                        for m in self.messages[self.turn_start:])
+            line = (NOT_WRITTEN if {"write_file", "edit_file", "run_shell"} & set(names) and not wrote else NOT_CHECKED
+                    ).format(names=", ".join(f"{n}(...)" for n in names), verb="was" if len(names) == 1 else "were")
+            self.on_event("not_run", line)
+            if last:
+                last.content = (last.content or "") + "\n\n" + line     # so the model sees it next turn too
+        return answer
+
+    def _run(self, user_input: str) -> str:
         if self.hooks:
             blocked, user_input = self.prompt_hooks(user_input)
             if blocked:
@@ -197,8 +222,7 @@ class Agent:
                     if reply.stop_reason == "max_tokens" and self.continues < MAX_CONTINUES:
                         parts.append(reply.message.content)       # carry on exactly where it stopped (upgrade U3)
                         self.continues += 1
-                        self.add(Message.user("[Note from the harness: your reply was cut off by the output limit. "
-                                              "Continue exactly where it stopped: no recap, no repeated text.]"))
+                        self.add(Message.user(CUT_NOTE))
                         self.on_event("continue", self.continues)
                         continue
                     if reply.stop_reason == "max_tokens":
@@ -287,6 +311,13 @@ class Agent:
         call = ToolCall("call_" + secrets.token_hex(4), tool.name, arguments)
         message.tool_calls, message.content = [call], ""
         self.on_event("recovered_call", call)
+
+    def typed_calls(self, text: str) -> list[str]:
+        """Visible tools this text calls as typed code: `name("...")` or `name(path=...)` at a line start (follow-up F2). A `def name(` line
+        or a `.name(` method call doesn't match, so a reply that explains code isn't taken for a call."""
+        names = [t.name for t in self.tools if self.tools.shown(t)]
+        found = re.finditer(rf"^[ \t]*({'|'.join(map(re.escape, names))})\([ \t]*([\"']|\w+=)", text or "", re.M) if names else []
+        return list(dict.fromkeys(m[1] for m in found))
 
     def close_open_calls(self, why: str) -> int:
         """Answer every call of this turn's last tool-calling message that has no result yet, so the history stays valid. Returns how many."""
@@ -399,7 +430,7 @@ class Agent:
         untrusted = bool(self.fence_untrusted and taint is not None and taint.active)
         before = sum(message_tokens(m) for m in self.messages)
         start = len(self.messages) - len(tail)
-        rebuilt = rebuild(self.messages[0], summary, request, tail, untrusted, self.carry() if self.carry else "")
+        rebuilt = rebuild(self.messages[0], summary, request, tail, untrusted, self.carry() if self.carry else "", files_line(head))
         # the kept messages now start at index 2 (after the system prompt and the summary); a turn that began in the
         # summarised part is rolled back to just after the summary
         self.turn_start = 2 + self.turn_start - start if self.turn_start >= start else 2

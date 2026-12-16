@@ -472,8 +472,8 @@ def test_rewinding_the_conversation_takes_the_list_back_to_what_it_was(tmp_path,
 # --- showing it ---------------------------------------------------------------------------------------------------------------
 
 def test_the_terminal_says_when_it_sends_the_model_back(capsys):
-    PlainUI()("nudge", "[Note from the harness: ...]")
-    assert "unfinished items" in capsys.readouterr().out
+    PlainUI()("nudge", "[Note from the harness: your todo list still has unfinished items:\n- a]")
+    assert "your todo list still has unfinished items: " in capsys.readouterr().out
 
 
 def test_the_whole_checklist_is_shown_not_cut_short(capsys):

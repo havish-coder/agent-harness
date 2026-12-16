@@ -16,6 +16,7 @@ from rich.segment import Segment
 from rich.syntax import Syntax
 from rich.text import Text
 
+from harness.agent import note_line
 from harness.context.rolling import describe as describe_roll
 from harness.security.permissions import CHANGES
 from harness.tui.latex import render_math
@@ -58,6 +59,8 @@ class Tail:
 
 
 class RichUI:
+    pending_warn = ""       # the harness's "not run" line, printed after the answer so a reprinted answer can't bury it
+
     def __init__(self, console: Console | None = None, spinner: bool = True, clock=time.monotonic):
         self.console = console or Console(highlight=False)
         self.console.push_theme(HUD)         # named styles (hud.title ...); the classic look never asks for them
@@ -197,8 +200,12 @@ class RichUI:
         elif kind == "nudge":
             self.stop_spinner()
             self.stop_live()
-            self.console.print(Text("  ↺ the todo list still has unfinished items: asking the agent to carry on", style=self.dim))
+            self.console.print(Text(f"  ↺ {note_line(data)} — asking the agent to carry on", style=self.dim))
             self.start_spinner()
+        elif kind == "not_run":
+            self.stop_spinner()
+            self.stop_live()
+            self.pending_warn = "  " + data         # printed by answer(), after the answer: a reprinted answer must not bury it
         elif kind == "interrupted":
             self.stop_spinner()
             self.stop_live()
@@ -235,6 +242,9 @@ class RichUI:
             self.lead()
             self.console.print(self.markdown(text))
         self.last_streamed = ""
+        if self.pending_warn:
+            self.warn(self.pending_warn)
+            self.pending_warn = ""
 
     def retry(self, notice):
         self.stop_spinner()

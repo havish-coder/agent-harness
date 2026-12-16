@@ -14,6 +14,7 @@ Things this module is careful about:
   since otherwise compaction would turn a web page's text into something that looks like our own words;
 - a summary that is empty, too long or a failed model call changes nothing.
 """
+import re
 from dataclasses import dataclass, field
 
 from harness.context.micro import describe_call
@@ -175,13 +176,30 @@ def current_request(head: list[Message], tail: list[Message]) -> str | None:
     return next((m.content for m in reversed(head) if m.role == "user" and not is_summary(m)), None)
 
 
-def rebuild(system: Message, summary: str, request: str | None, tail: list[Message], untrusted: bool, carry: str = "") -> list[Message]:
+FILES_LINE = "Files written or edited in this chat (from tool results): "
+
+
+def files_line(head: list[Message]) -> str:
+    """What was really written, from tool results that didn't fail, not from the model's words: a summary once said
+    "Files created: ..." about a reply that only typed write_file(...) as text. An earlier summary's line is carried forward."""
+    ok = {m.tool_call_id for m in head if m.role == "tool" and not (m.content or "").startswith("Error")}
+    names = [c.arguments.get("path", "?") for m in head for c in m.tool_calls if c.name in ("write_file", "edit_file") and c.id in ok]
+    for m in head:
+        found = re.search(re.escape(FILES_LINE) + r"(.*)", m.content) if is_summary(m) else None
+        names += found[1].split(", ") if found else []
+    names = [n for n in dict.fromkeys(names) if n != "none"]
+    return FILES_LINE + (", ".join(names) or "none")
+
+
+def rebuild(system: Message, summary: str, request: str | None, tail: list[Message], untrusted: bool, carry: str = "", files: str = "") -> list[Message]:
     """The conversation after compaction: the system prompt, one user message holding the summary, then the kept
     messages. (A kept message that is also from the user follows it as a second user turn; providers accept that.)"""
     body = summary if not untrusted else fence(summary, "summary of earlier steps")
     parts = [f"{SUMMARY_START}, written when the window filled. Older messages were removed.]"]
     if request:
         parts.append("The user's current request, word for word:\n" + (request if len(request) <= REQUEST_CAP else request[:REQUEST_CAP] + " ..."))
+    if files:                                  # computed from tool results, so a false "files created" in the summary can't stand alone
+        parts.append(files)
     parts.append(body)
     if carry:                                  # state the harness holds, repeated word for word: a summary must not lose it (Lesson 44)
         parts.append(carry)

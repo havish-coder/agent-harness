@@ -47,7 +47,7 @@ class Settings:
     temperature: float | None = None
     context_window: int | str = "auto"  # tokens, or "auto": sized from the GPU and the model (Lesson 59); a local model's num_ctx
     min_speed: float = 25.0             # tokens a second the window may cost: auto picks the largest window that still writes this fast (scale S2)
-    max_output_tokens: int = 4096       # per reply; stops a model stuck repeating itself
+    max_output_tokens: int = 8192       # per reply; stops a model stuck repeating itself (4096 cut a 16K-char write_file in half)
     max_steps: int = 20
     stream: bool = True
     think: bool = False

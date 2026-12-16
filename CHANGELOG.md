@@ -15,7 +15,12 @@ is below 1.0, minor releases may contain breaking changes.
 - Tool descriptions say when to use each tool, not how it works: 2,166 tokens for the 23 tools instead of 3,216.
 - Nudges: a model that pastes a long program for any create, build or make request (not only "file" or "script") is sent back to save it; one whose last command failed and that changed nothing is sent back to fix it and run it again; after 3 web searches in one request it is told to act on what it found or check this machine.
 
+- `max_output_tokens` is 8,192 by default instead of 4,096 (a long `write_file` was cut in half), and never more than a quarter of the window, the room already kept for the reply: 2,048 at 8K.
+- The "asking the agent to carry on" line says the real reason. Before, it always said the todo list had open items.
+
 ### Fixed
+- A model that types a tool call as text (`write_file("a.html", ...)` in a code block) and then says the file exists no longer gets away with it: it is told to make a real call, at most twice per request, also when the typed call is in the first part of a continued reply. If it still only typed it, a warning after the answer says no file was written.
+- A summary of a long chat lists the files really written or edited, taken from tool results, so it can't repeat a false "files created".
 - The project journal no longer invents work. Starting it in a chat where nothing has happened writes an empty outline without asking the model, an update with no new work asks nothing, and an empty outline doesn't mark the session as having read untrusted content.
 - Web page: the permission card shows Yes, Always (when available) and No, plus a "No, do this instead" box whose text reaches the model; an open file closes with a × button or Esc.
 

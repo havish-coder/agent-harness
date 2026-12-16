@@ -19,7 +19,7 @@ from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 from harness import config
-from harness.agent import Agent, _accepts
+from harness.agent import CUT_NOTE, Agent, _accepts
 from harness.agents import (
     MAX_REPORT_CHARS,
     MAX_TASK_CHARS,
@@ -118,6 +118,9 @@ CLEARING_RULE = ("When the window fills, old tool results are replaced by a note
 # The harness's own words when a long code block was answered instead of saved (follow-up F1); said once per request.
 CODE_NUDGE = ("[Note from the harness: you put code in your answer but didn't save it. Save it with write_file (for example {name}), tell the user the path, "
               "and if they asked you to run it, run it with run_shell.]")
+# A small model typed `write_file("a.html", "...")` in its prose and then said the file existed (follow-up F2).
+TYPED_NUDGE = ("[Note from the harness: you typed {names} as text. Text in your reply runs nothing: no file was created and nothing was listed. "
+               "Make a real tool call instead.]")
 FAIL_NUDGE = ("[Note from the harness: The last command failed ({status}). Read the error, fix it with edit_file, and run it again "
               "- or say why it can't be fixed.]")
 VERIFY_NUDGE = ("[Note from the harness: You changed files but didn't run them. Run it with run_shell to check before you answer.]")
@@ -311,7 +314,7 @@ class Session:
         s = self.settings
         return make_provider(s.provider, model, s.base_url, temperature=s.temperature,
                              think=True if s.think else None, context_window=self.window,
-                             max_output_tokens=s.max_output_tokens, keep_alive=s.keep_alive)
+                             max_output_tokens=min(s.max_output_tokens, self.window // 4), keep_alive=s.keep_alive)
 
     def account(self, kind, data) -> None:
         """What every event changes in the session, whichever agent it came from: cost, limits, which calls ran, what changed."""
@@ -879,7 +882,18 @@ class Session:
 
     def finish_check(self) -> str | None:
         """Open todos first, then code answered instead of saved (follow-up F1), then a command that failed and was left (upgrade U17)."""
-        return (self.open_todos() if self.settings.todo else None) or self.unsaved_code() or self.failed_run() or self.unverified()
+        return (self.open_todos() if self.settings.todo else None) or self.typed_call() or self.unsaved_code() or self.failed_run() or self.unverified()
+
+    def typed_call(self) -> str | None:
+        """The answer has a visible tool's call typed as text, not made (follow-up F2): say what that did. The agent allows two such notes per request."""
+        parts = []                    # a reply cut off and continued is several messages: the fake call may be in an earlier one
+        for m in reversed(self.agent.messages[self.agent.turn_start:]):
+            if m.role == "assistant":
+                parts.insert(0, m.content or "")
+            elif m.content != CUT_NOTE:
+                break
+        names = self.agent.typed_calls("\n".join(parts))
+        return TYPED_NUDGE.format(names=", ".join(f"{n}(...)" for n in names)) if names else None
 
     def unverified(self) -> str | None:
         """The request asked to run/fix/test/check, files were changed, and no run_shell exited 0 after the last change: say so, once."""

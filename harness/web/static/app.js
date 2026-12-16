@@ -378,7 +378,7 @@ function show(e, live = true) {
       logLine("warn", "request removed from the conversation", live);
       break;
     case "note":
-      logLine("dim", e.text, live);
+      logLine(e.warn ? "warn" : "dim", e.text, live);
       termLine("warn", e.text, live);
       break;
     case "info":

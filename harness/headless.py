@@ -26,6 +26,8 @@ class HeadlessUI:
     def __call__(self, kind, data):
         if kind == "model_reply":
             self.steps += 1
+        elif kind == "not_run":
+            print(data, file=sys.stderr)
         if self.fmt == "stream-json":
             # not at the top: the server imports cli, which imports this
             from harness.web.server import event_json

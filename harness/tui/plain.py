@@ -8,6 +8,7 @@ import os
 import threading
 from contextlib import nullcontext
 
+from harness.agent import note_line
 from harness.context.rolling import describe as describe_roll
 from harness.security.permissions import CHANGES
 from harness.tui.latex import render_math
@@ -24,6 +25,7 @@ def enable_ansi() -> None:
 
 class PlainUI:
     """Prints the agent's events as they happen, including streamed text."""
+    pending_warn = ""       # the harness's "not run" line, printed after the answer so a reprinted answer can't bury it
 
     def __init__(self):
         self.mid_line = False      # inside a streamed line that hasn't ended yet
@@ -129,7 +131,9 @@ class PlainUI:
                 print(f"{DIM}  ↳ {name} finished: {info['calls']} tool calls, ~{info['tokens']:,} tokens, {info['seconds']:.0f} s{RESET}")
         elif kind == "nudge":
             self.end_line()
-            print(f"{DIM}  (the todo list still has unfinished items: asking the agent to carry on){RESET}")
+            print(f"{DIM}  ({note_line(data)} — asking the agent to carry on){RESET}")
+        elif kind == "not_run":
+            self.pending_warn = "  " + data         # printed by answer(), after the answer: a reprinted answer must not bury it
         elif kind == "interrupted":
             self.end_line()
             print(f"{DIM}  (stopped part-way: kept the calls that ran, files may be changed){RESET}")
@@ -151,6 +155,9 @@ class PlainUI:
         if text.strip() != self.last_streamed.strip():
             print(f"\n{BOLD}agent>{RESET} {text}")
         self.last_streamed = ""
+        if self.pending_warn:
+            self.warn(self.pending_warn)
+            self.pending_warn = ""
 
     def retry(self, notice):
         """Called by RetryingProvider before it waits and tries again."""

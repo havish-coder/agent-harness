@@ -215,7 +215,7 @@ of cache per 8K are "1.1 GB" in one and "1.2 GB" in the other.
   ([choosing a model](models.md)).
 
 ### What else changes with the size
-The harness plans everything from the window: a quarter is kept for the reply (at most `max_output_tokens`, 4,096),
+The harness plans everything from the window: a quarter is kept for the reply (at most `max_output_tokens`, 8,192),
 the system prompt may use a quarter (so a bigger window shows more of the workspace listing), [tool search](tool-search.md)
 stops holding tools back once their definitions are under 15% of it, and clearing and summarising start later.
 
