@@ -65,6 +65,9 @@ class Tool:
     enabled: Callable[[], bool] | None = None
     # A tool that can wait to be described to the model until it asks for it with tool_search (Lesson 50). Whether it does wait is decided by the session.
     deferrable: bool = False
+    # False for a tool that is not read-only yet leaves the project's files alone (the web, stopping a background task, the
+    # notes): plan mode lets it ask instead of refusing. The default is True, so a tool that says nothing stays refused.
+    changes_project: bool = True
 
     def is_enabled(self) -> bool:
         if self.enabled is None:
@@ -104,7 +107,7 @@ def tool(fn: Callable | None = None, *, name: str | None = None, read_only: Flag
          concurrency_safe: Flag = False, destructive: Flag = False,
          max_result_chars: int = DEFAULT_MAX_RESULT_CHARS, subject: str | None = "auto",
          content_kind: str | None = None, clearable: bool = False, enabled: Callable[[], bool] | None = None,
-         deferrable: bool = False) -> Any:
+         deferrable: bool = False, changes_project: bool = True) -> Any:
     """Turn a function into a `Tool`. Use as `@tool` or `@tool(read_only=True, ...)`.
 
     - name: the function name (or `name=`)
@@ -117,6 +120,7 @@ def tool(fn: Callable | None = None, *, name: str | None = None, read_only: Flag
     - clearable: an old result may be replaced by a note when the window fills; the model can call the tool again
     - enabled: a function; while it returns False the tool is not shown to the model and can't be called
     - deferrable: the tool's definition may be held back until the model finds it with tool_search
+    - changes_project: False when it is not read-only but leaves the project's files alone; plan mode lets it ask
     """
     def build(f: Callable) -> Tool:
         description, arg_docs = parse_docstring(f)
@@ -140,6 +144,7 @@ def tool(fn: Callable | None = None, *, name: str | None = None, read_only: Flag
             clearable=clearable,
             enabled=enabled,
             deferrable=deferrable,
+            changes_project=changes_project,
         )
 
     return build(fn) if fn is not None else build

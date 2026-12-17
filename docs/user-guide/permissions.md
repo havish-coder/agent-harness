@@ -73,7 +73,7 @@ system does.
 
 1. a **deny** rule refuses the call, in every mode;
 2. a **protected path**, or an **ask** rule, asks, in every mode (bypass included);
-3. the **mode**: `plan` refuses changes (the web changes nothing here, so it asks), `bypass` runs everything else, `accept-edits` runs file edits;
+3. the **mode**: `plan` refuses what changes the project (the web, your saved notes and stopping a background task don't, so they ask), `bypass` runs everything else, `accept-edits` runs file edits;
 4. an **allow** rule runs the call;
 5. reading runs;
 6. anything else asks.
@@ -99,13 +99,19 @@ More rules for **allow**, because it grants something:
   `> ../x`, `> ~/.bashrc` or `> /etc/...` are not covered.
 - A command the reader **can't fully follow** (a here-document, `eval $x`, a program name held in a
   variable, an unbalanced quote, arithmetic `$((...))`, any `${...}` but a plain `${NAME}`, a variable set on its own as in
-  `x=1; echo $x`, `printf -v`, a carriage return, most PowerShell syntax) is never covered by a pattern: it asks, and
+  `x=1; echo $x`, `printf -v`, codes in `$'\x2f'`, a carriage return, most PowerShell syntax) is never covered by a pattern: it asks, and
   the question says so. `allow run_shell` (the whole tool) and an "always" answer still apply.
 
 A few commands **need no rule at all** when nothing in them reaches outside the workspace:
 `cd` into a folder inside it, `pwd`, `echo`, `printf`, `true`, `false` and `sleep`. They count as
-reading, so `cd project && pwd` runs even in `default` and `plan` mode. `echo x > file`, `cd ..`
+reading, so `cd project && pwd` runs even in `default` and `plan` mode. `echo x > file`, `echo ../*`, `cd ..`
 and `cd ~` don't qualify.
+
+In a bash shell the same holds for `ls`, `cat`, `head`, `tail`, `wc` and `grep` with their everyday options (`ls -la src`, `head -n 20 a.py`,
+`grep -rn word .`, `ls | head -5`): they read what `read_file` can read. They ask like any command when a path leaves the workspace, when the
+shell would fill something in (`*`, `{a,b}`, `~`, `$NAME`), with other options (`grep -R`, `tail -f`, `wc --files0-from`), after a `cd`, and when
+they read or write through `<` or `>`. A program given by its path (`./ls`, `./echo`) is never one of these: it is a file in your project.
+In PowerShell only the first list needs no rule. `find`, `sort`, `git` and the rest ask: they have options that write files or run programs.
 
 The question for a command also lists what the reader noticed, in plain words:
 

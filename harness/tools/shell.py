@@ -236,7 +236,7 @@ def make_shell_tools(ws: Workspace, shell: Shell | None = None, env_keep=(), san
             tasks.wait(found, min(int(wait), 120))
         return tasks.output(found, max(1, min(int(lines), 400)))
 
-    @tool(deferrable=True, read_only=False, concurrency_safe=False)
+    @tool(deferrable=True, read_only=False, concurrency_safe=False, changes_project=False)
     def task_stop(task: str) -> str:
         """Stop a background task by id (like bg-1)."""
         found = find(task)

@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 from urllib.parse import urlsplit
 
-from harness.security.shell import Analysis, Part, analyze, part_writes
+from harness.security.shell import NOT_FILES, Analysis, Part, analyze, part_writes
 from harness.security.taint import Taint
 from harness.workspace import OutsideWorkspace, Workspace
 
@@ -30,7 +30,7 @@ MODES = ("default", "accept-edits", "plan", "bypass")
 MODE_HELP = {
     "default": "ask before anything that changes something",
     "accept-edits": "file edits in the workspace run without asking; commands still ask",
-    "plan": "read-only: tools that change things are refused",
+    "plan": "read-only: what changes the project is refused; reading commands run, the web and notes still ask",
     "bypass": "everything runs without asking, except deny rules and protected paths",
 }
 
@@ -164,6 +164,11 @@ def protected_reason(rel: str) -> str | None:
 # redirection (`echo x > f`) or a path outside the workspace they are no longer "safe".
 SAFE_PROGRAMS = {"cd", "pushd", "popd", "pwd", "echo", "printf", "true", "false", "sleep", "set-location",
                  "get-location", "write-output"}
+# Reading commands that need no rule (posix only): program -> the option words it may carry. Everything else (long options,
+# grep -R and -f, ls -L, tail -f) refuses, and so does any word that isn't a plain path inside the workspace.
+# ponytail: a quoted grep pattern with special characters asks, because the quotes are gone once the command is read; the grep tool takes any pattern.
+READERS = {"ls": r"-[aAlhtrS1dFpR]+", "cat": r"-[nAbsETv]+", "head": r"-\d+|-[nc]\d*", "tail": r"-\d+|-[nc]\d*",
+           "wc": r"-[clmwL]+", "grep": r"-[rinlcvwxEFHhoqs]+|-[ABCm]\d*"}
 # Programs that read the files named in their arguments; naming a protected folder is fine for them.
 VIEWERS = {"cat", "head", "tail", "less", "more", "ls", "dir", "wc", "grep", "rg", "type", "stat", "file",
            "diff", "tree", "get-content", "get-childitem", "select-string"}
@@ -263,9 +268,9 @@ class Permissions:
         if kind == "url" and tainted and subject and (urlsplit(subject).query or urlsplit(subject).fragment):
             return ask("the address carries data and this chat has read content you may not trust: "
                        "that is how a hidden instruction sends your data out")
-        if self.mode == "plan" and not read_only and getattr(tool, "content_kind", None) != "web":      # 3: the web changes nothing here, and asks as always
-            return Decision("deny", "plan mode is on: only tools that read are allowed. "
-                                    "Describe the change instead of making it")
+        if self.mode == "plan" and not read_only and getattr(tool, "changes_project", True):      # 3: the web, notes and stopping a task leave the files alone, and ask as always
+            return Decision("deny", "plan mode is on: only what reads is allowed (read_file, grep, and the commands ls, cat, head, tail, wc, "
+                                    "grep and pwd on files in the workspace). Describe the change instead of making it")
         if self.mode == "bypass" and not tainted:
             return Decision("allow", "bypass mode")
         if self.mode == "accept-edits" and kind == "path" and not read_only and not tainted:
@@ -313,17 +318,36 @@ class Permissions:
             return False
         return True
 
-    def safe_part(self, part: Part) -> bool:
-        """A command that only moves around or prints: no rule needed."""
-        if part.wrappers or part.program not in SAFE_PROGRAMS:
-            return False
+    def safe_part(self, part: Part, analysis: Analysis) -> bool:
+        """A command that only moves around, prints or reads inside the workspace: no rule needed."""
+        if part.wrappers or part.program not in SAFE_PROGRAMS | READERS.keys() or re.search(r"[/\\]", part.words[0]):
+            return False                                 # `./echo` is a program in this folder, not the safe one
+        if part.program in READERS:
+            # After a cd, a link inside the new folder can lead outside, and paths are only checked from the root.
+            return analysis.dialect == "posix" and self.reads_inside(part) and not any(
+                p.program in ("cd", "pushd", "popd") for p in analysis.parts)
+        if any(re.search(r"[*?\[{]", w) and re.search(r"[/\\]", w) for w in part.words[1:]):
+            return False                                 # `echo ../*` lists names outside the workspace (or on a network share)
         if part.program in ("cd", "pushd", "set-location"):
             return len(part.words) == 2 and not part.dynamic[1] and self.inside(part.words[1])
         return part.program != "popd" or len(part.words) == 1
 
+    def reads_inside(self, part: Part) -> bool:
+        """`cat a.txt`, `grep -rn word .`: only the listed options, plain paths inside the workspace, no input redirection."""
+        for op, target in part.redirects:
+            if not (target.lower() in NOT_FILES or (op.lstrip("0123456789") == ">&" and re.fullmatch(r"\d+|-", target))):
+                return False
+        for word, dynamic in zip(part.words[1:], part.dynamic[1:], strict=True):
+            if dynamic or (word.startswith("-") and word != "-"):
+                if dynamic or not re.fullmatch(READERS[part.program], word):
+                    return False
+            elif re.search(r"[*?\[\]{}~$]", word) or not self.inside(word):
+                return False
+        return True
+
     def is_safe(self, analysis: Analysis) -> bool:
         return (analysis.understood and bool(analysis.parts) and not analysis.writes
-                and all(self.safe_part(p) for p in analysis.parts))
+                and all(self.safe_part(p, analysis) for p in analysis.parts))
 
     def command_protected(self, analysis: Analysis) -> str | None:
         """Why this command always asks: it writes to, or names, a protected place."""
@@ -378,7 +402,7 @@ class Permissions:
             return None
         used = None
         for part in analysis.parts:
-            if self.safe_part(part) and not part_writes(part):
+            if self.safe_part(part, analysis) and not part_writes(part):
                 continue
             used = None if part.wrappers else next((r for r in patterns if match_command(r.pattern, part.text)), None)
             if used is None:

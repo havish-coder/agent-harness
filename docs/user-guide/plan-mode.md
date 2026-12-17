@@ -1,6 +1,6 @@
 # Plan mode
 
-For a change you want to approve **before** anything happens, tell the agent to plan first. In plan mode it can read, search and think, but **nothing that changes anything runs**. When it knows what to do, it shows you a plan, and
+For a change you want to approve **before** anything happens, tell the agent to plan first. In plan mode it can read, search and think, look around with `ls`, `cat`, `head`, `tail`, `wc`, `grep` and `pwd`, and ask you to let it use the web, but **nothing that changes your project runs**. When it knows what to do, it shows you a plan, and
 only your answer lets it start.
 
 ```text

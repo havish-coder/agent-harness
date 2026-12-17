@@ -215,7 +215,7 @@ def make_memory_tools(memory: AutoMemory, taint: Taint) -> list[Tool]:
             shown += f"\n!! this chat has read content you may not trust ({', '.join(taint.sources[:2])}): the note will be marked untrusted"
         return shown
 
-    @tool(deferrable=True, read_only=False, concurrency_safe=False)
+    @tool(deferrable=True, read_only=False, concurrency_safe=False, changes_project=False)
     def remember(title: str, kind: str, description: str, details: str = "") -> str:
         """Save a note for later chats in this project.
 
@@ -243,7 +243,7 @@ def make_memory_tools(memory: AutoMemory, taint: Taint) -> list[Tool]:
         text = f"{note.title} ({note.kind}, saved {note.saved}): {note.description}" + (f"\n{note.details}" if note.details else "")
         return fence(text, f"saved note '{note.title}' (written after untrusted content was read)") if note.tainted else text
 
-    @tool(deferrable=True, read_only=False, concurrency_safe=False, destructive=True)
+    @tool(deferrable=True, read_only=False, concurrency_safe=False, destructive=True, changes_project=False)
     def forget(title: str) -> str:
         """Delete a saved note by title."""
         note = memory.forget(title)

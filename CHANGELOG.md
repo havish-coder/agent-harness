@@ -18,6 +18,8 @@ is below 1.0, minor releases may contain breaking changes.
   calls arrive whole: Ollama drops one the model got slightly wrong without an error. Nothing to download; Ollama takes over when it can't be used.
 
 ### Changed
+- Plan mode refuses what changes the project and nothing else (ADR 0070). `ls`, `cat`, `head`, `tail`, `wc` and `grep` on files in the workspace run, in plan mode and without a question in the others (bash only);
+  saving or deleting a note and stopping a background task ask instead of being refused.
 - The web page has a new layout: the conversation with its message box in the middle and the terminal under it; Control Center, Plan, Run Graph (with Expand) and Event Log in a right column; an explorer with project-wide search; a context bar split into instructions, tools, you, agent and tool results; tool calls as cards; GPU memory, speed and git branch (new `GET /api/find` and `GET /api/machine`; `parts` on the `context` event and `status`, `tok_s` on `model_reply`).
 - Folder trust is asked once. The first time you start in a folder you haven't answered about (terminal, or the web page's first load), the harness asks "Is <folder> your own project?" and remembers both answers in `trusted-folders.json` (a new `untrusted` list; older files still load). Yes means reading files there no longer taints the chat, so bypass, accept-edits and "always" work as set; the home folder or a drive root warns and defaults to no. `/trust` and `/untrust` still change it. `-p` never asks: its refusal now says to run `/trust` in the folder or use the new `--trust` (this run only, nothing saved).
 - The system prompt is rewritten around one short coding loop (look → write the file → run it → read the error, fix and re-run, up to 3 tries → report), with `web_search` only for what isn't on this machine or in the project. At a 32K window it is 670 tokens instead of 1,440. The workspace listing shows folders with file counts (130 tokens instead of 795).
@@ -33,6 +35,7 @@ is below 1.0, minor releases may contain breaking changes.
   before every command (`BASH_ENV`), and with file edits accepted the agent could write that file itself. Ignored names are listed at start; put them in `~/.harness/.env`. Writing a `.env` now always asks.
 - Shell commands that hide another command no longer count as "reads only" or match an allow pattern: arithmetic and `${...}` expansions, `$` before a line break, carriage returns, `printf -v`, a variable set
   earlier in the line, and in PowerShell mixed quotes, comments and curly quotes. PowerShell's `*>` counts as writing a file. Such a command now asks.
+- `./echo hi` no longer counts as `echo`: a program given by its path is a file in the project, and it ran without a question, in plan mode too. `echo ../*`, which lists names outside the workspace, asks.
 
 ### Fixed
 - `edit_file` accepts a change whose old text isn't copied exactly when it is clear what is meant (the same lines with other indentation, or the whole new version of a Python function), and no longer

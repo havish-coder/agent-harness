@@ -322,9 +322,9 @@ def test_off_means_no_tools_and_no_prompt_text(tmp_path, monkeypatch):
     assert "are off" in run(s, "/memory") and "are off" in run(s, "/memory forget x")
 
 
-def test_plan_mode_cannot_save_notes(tmp_path, monkeypatch):
+def test_plan_mode_asks_before_saving_a_note(tmp_path, monkeypatch):   # a note is not a change to the project (Stage B)
     s = make_session(tmp_path, monkeypatch, permission_mode="plan")
-    assert decide(s, "remember", **REMEMBER).action == "deny"
+    assert decide(s, "remember", **REMEMBER).action == "ask"
 
 
 def test_the_setting_is_checked_and_a_project_cannot_choose_it(tmp_path, monkeypatch):

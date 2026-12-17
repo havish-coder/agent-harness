@@ -242,7 +242,7 @@ def fetch(url: str, allow_local=(), resolver: Resolver = socket.getaddrinfo, tra
 
 def make_web_tools(allow_local=(), resolver: Resolver = socket.getaddrinfo, transport=None) -> list[Tool]:
 
-    @tool(read_only=False, concurrency_safe=True, max_result_chars=MAX_CHARS + 1_000, content_kind="web", clearable=True)
+    @tool(read_only=False, concurrency_safe=True, max_result_chars=MAX_CHARS + 1_000, content_kind="web", clearable=True, changes_project=False)
     def web_fetch(url: str, max_chars: int | None = None) -> str:
         # The wording is measured (Lesson 32): a description that listed what the tool can't reach made
         # qwen3:4b-instruct answer "I cannot fetch web pages" instead of calling it. The limits are
@@ -284,7 +284,7 @@ def make_web_tools(allow_local=(), resolver: Resolver = socket.getaddrinfo, tran
 
 def make_web_search(resolver: Resolver = socket.getaddrinfo, transport=None) -> list[Tool]:
 
-    @tool(read_only=False, concurrency_safe=True, subject="query", content_kind="web", clearable=True)
+    @tool(read_only=False, concurrency_safe=True, subject="query", content_kind="web", clearable=True, changes_project=False)
     def web_search(query: str, max_results: int = 8) -> str:
         # subject="query": rules and the taint label name what was searched. Not deferrable: a small model didn't find web_fetch behind tool_search (scale S1). Worded like web_fetch's.
         """Search the web. Only for information that isn't in the project or on this machine, or when the user asks. Read a result with web_fetch.

@@ -153,6 +153,15 @@ def test_powershell_all_streams_redirection_is_a_write(command):
     assert analyze(command, "powershell").writes == ["out.txt"]
 
 
+@pytest.mark.parametrize("command", ["cat $'..\\x2fsecret.txt'", "$'\\x72m' x", "echo $'a\\nb'"])
+def test_an_escape_inside_dollar_quotes_is_opaque(command):
+    assert not analyze(command).understood
+
+
+def test_plain_dollar_quotes_are_fine():
+    assert analyze("echo $'plain'").understood
+
+
 def test_ordinary_variables_are_fine():
     analysis = analyze("echo $HOME ${USER} \"$PWD\" | wc -c")
     assert analysis.understood and [p.program for p in analysis.parts] == ["echo", "wc"]

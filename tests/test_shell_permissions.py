@@ -1,4 +1,7 @@
 """Lesson 30: permission rules read the whole command, and secrets stay out of its environment."""
+import os
+import subprocess
+
 import pytest
 
 from harness.messages import ToolCall
@@ -152,10 +155,86 @@ def test_moving_around_and_printing_needs_no_question(ws, shell, command):
 
 @pytest.mark.parametrize("command", [
     "cd ..", "cd /", "cd ~", "cd $HOME", "cd -", "cd", "cd project extra", "echo hi > out.txt", "echo $(rm x)",
-    "echo hi; rm x", "ls",
+    "echo hi; rm x",
 ])
 def test_those_commands_stop_being_safe_when_they_reach_out(ws, shell, command):
     assert decide(Permissions(ws), shell, command).action == "ask"
+
+
+# --- read-only commands (Stage B) -----------------------------------------------------------
+
+@pytest.fixture
+def files(ws):
+    (ws.root / "sub").mkdir(exist_ok=True)
+    (ws.root / "a.txt").write_text("word\n", encoding="utf-8")
+    (ws.root / "sub" / "a.txt").write_text("word\n", encoding="utf-8")
+
+
+READS = ["echo *.txt", "echo \"what?\"", "printf '%s\\n' x", "echo $'plain'", "ls", "ls -la sub", "cat a.txt", "head -n 5 a.txt", "tail -5 a.txt", "wc -l a.txt", "grep -rn word .",
+         "ls | head -3", "cat a.txt 2>/dev/null", "cat a.txt 2>&1", "ECHO hi", "echo.exe hi", "cd project && pwd"]
+NOT_READS = ["./echo hi", "./ls", "sub/../echo hi", "./sleep 1", "/tmp/x/pwd", "cat ../x", "cat /etc/passwd", "cat < ../x",
+             "cat {..,.}/x", "cat *.txt", "cat ~/x", "cat $HOME/x", "grep -f ../x .", "grep -R x .", "grep --file=../x .",
+             "wc --files0-from=../x", "tail -f a.txt", "cat a.txt > b.txt", "ls && rm x", "cd sub && cat a.txt",
+             "timeout 5 cat a.txt", "cat $'..\\x2fsecret.txt'", "echo ../*", "echo ../{a,b}*", "printf '%s\\n' ../*", "echo /c/*",
+             "echo $HOME/*", "echo //host/share/*", "ls -L", "cat -", "grep x $(pwd)", "cat a.txt <<< x"]
+
+
+@pytest.mark.parametrize("command", READS)
+def test_reading_commands_run_in_default_and_plan_mode(ws, shell, files, command):
+    for mode in ("default", "plan"):
+        assert decide(Permissions(ws, mode), shell, command).action == "allow", mode
+
+
+@pytest.mark.parametrize("command", NOT_READS)
+def test_other_commands_ask_and_plan_mode_refuses(ws, shell, files, command):
+    assert decide(Permissions(ws), shell, command).action == "ask"
+    assert decide(Permissions(ws, "plan"), shell, command).action == "deny"
+
+
+def test_a_link_pointing_outside_is_refused(ws, shell, files, tmp_path_factory):
+    outside = tmp_path_factory.mktemp("outside")
+    (outside / "secret.txt").write_text("s", encoding="utf-8")
+    for link in (ws.root / "link", ws.root / "sub" / "link"):
+        try:
+            os.symlink(outside, link, target_is_directory=True)
+        except OSError:           # Windows without the symlink privilege: a junction needs none
+            made = subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(outside)], capture_output=True) if os.name == "nt" else None
+            if made is None or made.returncode != 0:
+                pytest.skip("can't make a link here")
+    assert decide(Permissions(ws), shell, "cat link/secret.txt").action == "ask"
+    assert decide(Permissions(ws), shell, "cd sub && cat link/secret.txt").action == "ask"
+    assert decide(Permissions(ws, "plan"), shell, "cd sub && cat link/secret.txt").action == "deny"
+
+
+def test_readers_in_powershell_still_ask(ws, shell, files):
+    shell.dialect = "powershell"
+    assert decide(Permissions(ws), shell, "ls").action == "ask"
+    assert decide(Permissions(ws), shell, "cat a.txt").action == "ask"
+
+
+def test_rules_still_beat_a_reader(ws, shell, files):
+    assert decide(perms_with(ws, ("deny", "run_shell(cat*)")), shell, "cat a.txt").action == "deny"
+    assert decide(perms_with(ws, ("ask", "run_shell(cat*)")), shell, "cat a.txt").action == "ask"
+
+
+def test_a_reader_after_untrusted_content_is_still_allowed(ws, shell, files):
+    perms = Permissions(ws)
+    perms.taint.add("web", "a page")
+    assert decide(perms, shell, "cat a.txt").action == "allow"
+
+
+def test_a_reader_in_a_pipeline_rides_on_an_allow_rule(ws, shell, files):
+    perms = perms_with(ws, ("allow", "run_shell(pytest*)"))
+    assert decide(perms, shell, "pytest -q | head -5").action == "allow"
+    assert decide(perms, shell, "cd sub && pytest -q | head -5").action == "ask"
+    shell.dialect = "powershell"
+    assert decide(perms, shell, "pytest -q | head -5").action == "ask"
+
+
+def test_a_deny_rule_sees_a_statement_after_a_carriage_return_in_powershell(ws, shell):
+    shell.dialect = "powershell"
+    perms = perms_with(ws, ("deny", "run_shell(Remove-Item*)"), mode="bypass")
+    assert decide(perms, shell, "echo hi\rRemove-Item x").action == "deny"
 
 
 DISGUISED = [

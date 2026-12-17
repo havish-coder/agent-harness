@@ -150,6 +150,25 @@ def test_plan_mode_denies_changes_and_allows_reads(ws, tools):
     assert decide(perms, tools, "grep", pattern="hi").action == "allow"
 
 
+def test_plan_mode_refuses_edits_and_unknown_tools_but_lets_the_web_and_notes_ask(ws, tmp_path):
+    from harness.automemory import AutoMemory, make_memory_tools
+    from harness.security.taint import Taint
+    from harness.tasks import TaskManager
+    from harness.tools.base import Tool
+    everything = {t.name: t for t in default_tools(ws, web=True, web_search=True, tasks=TaskManager(tmp_path / "tasks"))
+                  + make_memory_tools(AutoMemory(tmp_path / "notes"), Taint())}
+    perms = Permissions(ws, "plan")
+    for name, args in (("web_search", {"query": "x"}), ("web_fetch", {"url": "https://example.com"}),
+                       ("task_stop", {"task": "bg-1"}), ("remember", {"title": "t", "kind": "user", "description": "d"}),
+                       ("forget", {"title": "t"})):
+        assert not everything[name].changes_project and decide(perms, everything, name, **args).action == "ask", name
+    assert decide(perms, everything, "write_file", path="a.py", content="x").action == "deny"
+    assert decide(perms, everything, "edit_file", path="a.py", old_string="a", new_string="b").action == "deny"
+    mcp = Tool("mcp__x__do", "d", {"type": "object", "properties": {}}, lambda: "")
+    assert mcp.changes_project and perms.decide(ToolCall("1", mcp.name, {}), mcp).action == "deny"
+    assert "ls, cat, head, tail, wc, grep" in decide(perms, everything, "write_file", path="a.py", content="x").reason
+
+
 def test_accept_edits_allows_file_changes_only(ws, tools):
     perms = Permissions(ws, "accept-edits")
     assert decide(perms, tools, "write_file", path="a.py", content="x").action == "allow"

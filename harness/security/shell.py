@@ -23,9 +23,10 @@ SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "ash"}
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 # Text in which a command hides inside something we don't read: $(( and $[ (arithmetic evaluates a[$(cmd)], also
 # through a variable), any ${...} but plain ${NAME}, and `$` + backslash-newline (bash joins the lines: $\<newline>(cmd)
-# is $(cmd), even in double quotes). One check on the raw text; it also fires inside single quotes, which is only a
+# is $(cmd), even in double quotes), and $'...' with a backslash (bash decodes \x2f and the like; our reader doesn't).
+# One check on the raw text; it also fires inside single quotes, which is only a
 # needless question.
-DISGUISE = re.compile(r"\$\(\(|\$\[|\$\{(?![A-Za-z_0-9]+\})|\$\\\n")
+DISGUISE = re.compile(r"\$\(\(|\$\[|\$\{(?![A-Za-z_0-9]+\})|\$\\\n|\$'[^']*\\")
 REDIRECT = re.compile(r"&>>|&>|>>|>\||>&|>|<<<|<<-|<<|<>|<&|<")
 NOT_FILES = {"/dev/null", "/dev/stdout", "/dev/stderr", "nul", "$null"}
 
@@ -68,6 +69,7 @@ class Analysis:
     opaque: list[str] = field(default_factory=list)   # why the analysis may be incomplete
     notes: list[str] = field(default_factory=list)    # risks worth showing in an approval question
     nested: bool = False                               # some parts come from $(...), `...` or sh -c
+    dialect: str = "posix"                             # how the text was read: "posix" or "powershell"
 
     @property
     def understood(self) -> bool:
@@ -301,7 +303,7 @@ def strip_wrappers(words: list[Word]) -> tuple[list[Word], list[str]]:
 
 def analyze(command: str, dialect: str = "posix") -> Analysis:
     """Split `command` into the simple commands it would run, with notes about risks."""
-    result = Analysis(command)
+    result = Analysis(command, dialect=dialect)
     if dialect == "powershell":
         analyze_powershell(command, result)
     else:
@@ -427,7 +429,7 @@ def analyze_powershell(command: str, result: Analysis) -> None:
         result.opaque.append("PowerShell syntax beyond simple commands is not analyzed")
     if re.search(r"[`$(){}@&]|(?<![\w-])-(?:enc|encodedcommand|command|c)\b", stripped.replace("&&", ""), re.IGNORECASE):
         result.opaque.append("PowerShell syntax beyond simple commands is not analyzed")
-    for piece in re.split(r"\|\||&&|[;|\n]", command):
+    for piece in re.split(r"\|\||&&|[;|\n\r]", command):
         piece = piece.strip()
         if not piece:
             continue
