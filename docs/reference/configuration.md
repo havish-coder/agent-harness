@@ -70,7 +70,7 @@ Environment values are converted to the setting's type: booleans accept `1`, `tr
 | user | `~/.harness/settings.json` (or `$HARNESS_HOME/settings.json`) |
 | project | `<workspace>/.harness/settings.json` |
 | local | `<workspace>/.harness/settings.local.json` (keep it out of git: a tracked one counts as project settings until you `/trust` the folder) |
-| secrets | `~/.harness/.env`, `<workspace>/.env` |
+| secrets | `~/.harness/.env` (any variable), `<workspace>/.env` (the providers' API keys only) |
 
 ## Validation
 | Problem | Result |
@@ -82,6 +82,7 @@ Environment values are converted to the setting's type: booleans accept `1`, `tr
 | a value that looks like an API key (`sk-...`, `sk-ant-...`, `gsk_...`, `AIza...`) | error |
 | project settings that set `provider` or `base_url` | warning showing the values |
 | a workspace `.env` not ignored by git | warning |
+| a workspace `.env` that sets anything but a provider's API key | warning naming the variables; they are ignored |
 | project settings that set `status_line` (it runs a program), `additional_directories` (it widens access) `permission_mode` (it decides what runs without asking), `shell_env_keep` (it hands your secrets to commands) or `fence_untrusted` (it removes a protection) or `web_allow_local` (it lets web_fetch reach your own network) | warning; the value is ignored |
 | project or `settings.local.json` settings that set `mcp_servers` (it starts programs, and a repository could ship either file) | warning; the value is ignored |
 | an `mcp_servers` entry without a `command`, with an unknown key, a name that isn't 1-30 letters, digits, `-` or `_` (or contains `__`), `args` or `env` that aren't lists of strings, or `trusted` that isn't a boolean | error |

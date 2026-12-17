@@ -42,7 +42,8 @@ Earlier basics still hold:
   approval first, showing a diff for file changes. Shell commands run with your rights (minus
   secret environment variables): read them before approving.
 - API keys belong in environment variables or a git-ignored `.env` file; settings files that
-  contain something that looks like a key are refused.
+  contain something that looks like a key are refused. A project's `.env` can set only the
+  providers' API keys; every other name in it is ignored.
 - A project's own settings (`<workspace>/.harness/settings.json`) can't set anything that runs a
   program (`status_line`; hooks only in a folder you trust), grant access or approvals, or switch
   a protection off. Settings that change where prompts are sent (`provider`, `base_url`) are

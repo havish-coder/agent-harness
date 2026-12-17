@@ -22,6 +22,7 @@ from pathlib import Path
 
 from harness.hooks import HookError, check_hooks
 from harness.mcp import check_servers
+from harness.providers.factory import OPENAI_COMPATIBLE
 from harness.security.permissions import MODES, Rule, RuleError
 from harness.security.sandbox import MODES as SANDBOX_MODES
 from harness.security.secrets import SECRET_VALUES
@@ -389,19 +390,33 @@ def parse_dotenv(text: str) -> dict[str, str]:
 
 def load_dotenv(workspace: Path, environ=None) -> tuple[list[str], list[str]]:
     """Load ~/.harness/.env and <workspace>/.env into the environment, never overriding what's
-    already set. Returns (names loaded, warnings)."""
+    already set. Returns (names loaded, warnings). ~/.harness/.env is yours, so it may set any name.
+    A project's .env comes with the project (a clone, a download), so it may set only the providers'
+    API keys: a name like HARNESS_PERMISSION_MODE, BASH_ENV or PATH would turn approvals off or make
+    the harness run a program of the project's choosing."""
+    allowed = {key for _, key in OPENAI_COMPATIBLE.values() if key} | {"ANTHROPIC_API_KEY"}
     environ = os.environ if environ is None else environ
-    loaded, warnings = [], []
+    loaded, warnings, ignored = [], [], []
     for path in (USER_DIR / ".env", workspace / ".env"):
         if not path.is_file():
             continue
-        if path.parent == workspace and not ignored_by_git(workspace, path):
+        project = path.parent == workspace
+        if project and not ignored_by_git(workspace, path):
             warnings.append(f"{path.name} in the workspace is not ignored by git: it could be committed "
                             "with your keys in it. Add '.env' to .gitignore")
         for key, value in parse_dotenv(path.read_text(encoding="utf-8")).items():
-            if key not in environ:
-                environ[key] = value
-                loaded.append(key)
+            if key in environ:
+                continue
+            if project and key not in allowed:
+                ignored.append(key)
+                continue
+            environ[key] = value
+            loaded.append(key)
+    if ignored:   # names come from an untrusted file: print only a short, plain-looking form, never a value
+        shown = [k if re.fullmatch(r"\w{1,40}", k) else "(odd name)" for k in dict.fromkeys(ignored)]
+        more = f" and {len(shown) - 10} more" if len(shown) > 10 else ""
+        warnings.append(".env in the workspace may only set API keys (a project's file could turn approvals off or "
+                        f"run a program); ignored: {', '.join(shown[:10])}{more}. Put yours in ~/.harness/.env")
     return loaded, warnings
 
 

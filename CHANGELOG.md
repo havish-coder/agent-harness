@@ -28,6 +28,12 @@ is below 1.0, minor releases may contain breaking changes.
 - `max_output_tokens` is 8,192 by default instead of 4,096 (a long `write_file` was cut in half), and never more than a quarter of the window, the room already kept for the reply: 2,048 at 8K.
 - The "asking the agent to carry on" line says the real reason. Before, it always said the todo list had open items.
 
+### Security
+- A project's `.env` can set only the providers' API keys (ADR 0069). Before, it could set any variable, so a cloned project could switch approvals off (`HARNESS_PERMISSION_MODE=bypass`) or run a script
+  before every command (`BASH_ENV`), and with file edits accepted the agent could write that file itself. Ignored names are listed at start; put them in `~/.harness/.env`. Writing a `.env` now always asks.
+- Shell commands that hide another command no longer count as "reads only" or match an allow pattern: arithmetic and `${...}` expansions, `$` before a line break, carriage returns, `printf -v`, a variable set
+  earlier in the line, and in PowerShell mixed quotes, comments and curly quotes. PowerShell's `*>` counts as writing a file. Such a command now asks.
+
 ### Fixed
 - `edit_file` accepts a change whose old text isn't copied exactly when it is clear what is meant (the same lines with other indentation, or the whole new version of a Python function), and no longer
   applies one that would leave a working Python file with a syntax error. It and `write_file` say whether a Python file parses.

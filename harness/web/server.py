@@ -433,12 +433,12 @@ class WebApprover:
 def build_session(workspace: Path, flags: dict, ui: WebUI, fresh: bool = False) -> tuple[Session, object]:
     """What `harness` does at start, for one project and the command line's settings, with the page as the interface (Lesson 56:
     also when the page opens another project or connects another model)."""
-    load_dotenv(workspace)                                       # never overrides a variable that is already set
+    _, env_warnings = load_dotenv(workspace)                    # never overrides a variable that is already set
     settings, warnings = load_settings(workspace, flags)        # ConfigError: the caller keeps what it had
     ws = Workspace(workspace, extra_dirs=[workspace / Path(d).expanduser() for d in settings.additional_directories])
     commands = load_commands(workspace)
     styles, style_warnings = load_styles(workspace)
-    for warning in warnings + commands.warnings + style_warnings:
+    for warning in env_warnings + warnings + commands.warnings + style_warnings:
         ui.warn(f"warning: {warning}")
     session = Session(settings, ws, ui, WebApprover(ui), styles, interface="web", fresh=fresh)
     session.commands = commands

@@ -108,6 +108,51 @@ def test_what_cant_be_followed_is_reported(command, reason):
     assert any(reason in why for why in analysis.opaque), analysis.opaque
 
 
+@pytest.mark.parametrize("command", [
+    "echo $((1+$(touch A)))", "echo ${x:-$(touch A)}", "echo $[x]", "echo \"$\\\n(touch A)\"",
+    "echo $\\\n(touch A)", "echo $(echo $((1)))", "echo \"${x:-'}\" $(touch A) \"'}\"",
+    "x=1; echo $x", "PATH=.; sleep 1", "printf -v 'a[$(touch A)]' x", "printf $fmt x", "echo $(printf -v x y)",
+])
+def test_disguised_commands_are_opaque(command):
+    assert not analyze(command).understood
+
+
+@pytest.mark.parametrize("command", ["echo hi", "echo $HOME ${HOME}", "echo \"${HOME}\" $x", "printf 'a\\n'", "x=1 echo hi"])
+def test_plain_commands_are_still_understood(command):
+    assert analyze(command).understood
+
+
+def test_a_disguised_command_still_has_its_parts_parsed():
+    assert [p.program for p in analyze("echo $((1)); rm x").parts] == ["echo", "rm"]
+
+
+@pytest.mark.parametrize("command", [
+    "echo \"it's $(New-Item A) '\"", "echo hi\rRemove-Item x", "echo a #'\necho $(New-Item A) #'",
+    "echo \u2018x\u2019", "echo \u201cx\u201d", "echo 'a' \"'\" $(x)",
+])
+def test_powershell_disguises_are_opaque(command):
+    assert not analyze(command, "powershell").understood
+
+
+@pytest.mark.parametrize("command", ["echo 'a b'", "Get-ChildItem -Filter '*.py'", "git commit -m 'it is (done) $x'"])
+def test_powershell_plain_single_quotes_are_understood(command):
+    assert analyze(command, "powershell").understood
+
+
+@pytest.mark.parametrize("command", ["echo \"$\\\r\n(touch A)\"", "echo $\r(touch A)", "r\rm x", "echo a\r\necho b"])
+def test_a_carriage_return_is_opaque_because_git_bash_drops_it(command):
+    assert not analyze(command).understood
+
+
+def test_carriage_returns_are_removed_before_reading():
+    assert [p.text for p in analyze("r\rm x").parts] == ["rm x"]
+
+
+@pytest.mark.parametrize("command", ["echo a *> out.txt", "echo a *>> out.txt"])
+def test_powershell_all_streams_redirection_is_a_write(command):
+    assert analyze(command, "powershell").writes == ["out.txt"]
+
+
 def test_ordinary_variables_are_fine():
     analysis = analyze("echo $HOME ${USER} \"$PWD\" | wc -c")
     assert analysis.understood and [p.program for p in analysis.parts] == ["echo", "wc"]

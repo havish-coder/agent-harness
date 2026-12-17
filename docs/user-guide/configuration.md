@@ -88,6 +88,12 @@ that is already set in your environment is never overridden. If the workspace's 
 ignored by git, you get a warning, because one `git add .` would publish your keys. Add `.env`
 to the project's `.gitignore`.
 
+**A project's `.env` can only set the providers' API keys** (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY`,
+`OPENROUTER_API_KEY`, `GEMINI_API_KEY`). The file comes with the project, so any other name in it is ignored and you are told
+which: `HARNESS_PERMISSION_MODE` there would switch your approvals off, and `BASH_ENV` would run a script before every command.
+Put other variables in `~/.harness/.env`, which is yours and may set anything. Your own program can still read the project's
+`.env` itself, as it always does.
+
 ## A warning about shared project settings
 `provider` and `base_url` decide **where your prompts and your code are sent**. If a project's
 `.harness/settings.json` sets them (for example in a repository you just cloned), you'll see:

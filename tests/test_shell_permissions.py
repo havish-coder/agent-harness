@@ -158,6 +158,49 @@ def test_those_commands_stop_being_safe_when_they_reach_out(ws, shell, command):
     assert decide(Permissions(ws), shell, command).action == "ask"
 
 
+DISGUISED = [
+    "echo $((1+$(touch A)))", "echo ${x:-$(touch A)}", "echo \"${x:-'}\" $(touch A) \"'}\"",
+    "x='a[$(touch A)]'; echo $[x]", "echo \"$\\\n(touch A)\"", "printf -v 'a[$(touch A)]' x", "PATH=.; sleep 1",
+]
+
+
+@pytest.mark.parametrize("command", DISGUISED)
+def test_disguised_commands_ask_and_plan_mode_refuses(ws, shell, command):
+    assert decide(Permissions(ws), shell, command).action == "ask"
+    assert decide(Permissions(ws, "plan"), shell, command).action == "deny"
+
+
+@pytest.mark.parametrize("command", ["echo \"it's $(New-Item A) '\"", "echo hi\rRemove-Item x", "echo a #'\necho $(New-Item A) #'"])
+def test_powershell_disguises_ask_and_plan_mode_refuses(ws, shell, command):
+    shell.dialect = "powershell"
+    for mode, action in (("default", "ask"), ("plan", "deny")):
+        assert decide(Permissions(ws, mode), shell, command).action == action
+
+
+@pytest.mark.parametrize("command", ["echo \"$\\\r\n(touch PWN)\"", "echo $\r(touch A)", "echo a\r\necho b"])
+def test_carriage_returns_ask(ws, shell, command):
+    assert decide(Permissions(ws), shell, command).action == "ask"
+
+
+def test_a_deny_rule_sees_through_a_carriage_return(ws, shell):
+    assert decide(perms_with(ws, ("deny", "run_shell(rm *)")), shell, "r\rm x").action == "deny"
+
+
+def test_powershell_all_streams_redirection_asks(ws, shell):
+    shell.dialect = "powershell"
+    assert decide(Permissions(ws), shell, "echo a *> PWN").action == "ask"
+
+
+def test_allow_and_deny_rules_and_the_disguise(ws, shell):
+    assert decide(perms_with(ws, ("allow", "run_shell(echo *)")), shell, DISGUISED[0]).action == "ask"
+    assert decide(perms_with(ws, ("deny", "run_shell(rm *)")), shell, "echo $((1)); rm x").action == "deny"
+
+
+@pytest.mark.parametrize("command", ["echo hi", "echo $HOME", "echo \"${HOME}\"", "printf 'a\\n'"])
+def test_plain_echo_and_printf_stay_allowed(ws, shell, command):
+    assert decide(Permissions(ws), shell, command).action == "allow"
+
+
 def test_plan_mode_allows_safe_commands_and_refuses_the_rest(ws, shell):
     perms = Permissions(ws, "plan")
     assert decide(perms, shell, "cd project && pwd").action == "allow"

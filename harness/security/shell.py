@@ -21,6 +21,11 @@ KEYWORDS = {"if", "then", "else", "elif", "do", "while", "until", "!", "{"}
 ENDINGS = {"fi", "done", "esac", "}"}
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh", "ash"}
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+# Text in which a command hides inside something we don't read: $(( and $[ (arithmetic evaluates a[$(cmd)], also
+# through a variable), any ${...} but plain ${NAME}, and `$` + backslash-newline (bash joins the lines: $\<newline>(cmd)
+# is $(cmd), even in double quotes). One check on the raw text; it also fires inside single quotes, which is only a
+# needless question.
+DISGUISE = re.compile(r"\$\(\(|\$\[|\$\{(?![A-Za-z_0-9]+\})|\$\\\n")
 REDIRECT = re.compile(r"&>>|&>|>>|>\||>&|>|<<<|<<-|<<|<>|<&|<")
 NOT_FILES = {"/dev/null", "/dev/stdout", "/dev/stderr", "nul", "$null"}
 
@@ -85,7 +90,7 @@ def part_writes(part: Part) -> list[str]:
         bare = op.lstrip("0123456789")
         if target.lower() in NOT_FILES:
             continue
-        if bare in (">", ">>", ">|", "&>", "&>>", "<>") or (bare == ">&" and not re.fullmatch(r"\d+|-", target)):
+        if bare in (">", ">>", ">|", "&>", "&>>", "<>", "*>", "*>>") or (bare == ">&" and not re.fullmatch(r"\d+|-", target)):
             out.append(target)
     return out
 
@@ -313,6 +318,11 @@ def analyze_posix(command: str, result: Analysis, depth: int) -> None:
     if depth > 5:
         result.opaque.append("commands nested too deeply")
         return
+    if "\r" in command:                           # Git Bash drops carriage returns: read what it will really run
+        result.opaque.append("a carriage return: the shell may join the text around it")
+        command = command.replace("\r", "")
+    if DISGUISE.search(command):                  # still parsed below, so deny rules see the rest
+        result.opaque.append("arithmetic or an expansion that can run commands ($((, $[, ${...}) is not analyzed")
     inner: list[str] = []
     try:
         tokens = lex(command, inner)
@@ -363,6 +373,8 @@ def add_part(words: list[Word], redirects, result: Analysis, depth: int) -> None
             result.opaque.append(f"'{words[0].text}' is not analyzed")
         return
     words, wrappers = strip_wrappers(words)
+    if "assignment" in wrappers and not words:       # `PATH=.; sleep 1`: it changes what the later commands run
+        result.opaque.append("a variable is set on its own: it changes what later commands do")
     if not words:
         named = [w for w in wrappers if w != "assignment"]
         if named:                                         # `env` or `sudo` alone is still a command
@@ -376,6 +388,8 @@ def add_part(words: list[Word], redirects, result: Analysis, depth: int) -> None
         result.opaque.append(f"the program name '{words[0].text}' is decided at run time")
         return
     program = part.program
+    if program == "printf" and len(words) > 1 and (words[1].text.startswith("-") or words[1].dynamic):
+        result.opaque.append("printf with an option or a format decided at run time (printf -v sets a variable)")
     if program in SHELLS:
         script = shell_script(words)
         if script is not None:
@@ -407,7 +421,10 @@ def shell_script(words: list[Word]) -> Word | None:
 def analyze_powershell(command: str, result: Analysis) -> None:
     """PowerShell's grammar is much richer (script blocks, subexpressions, the call operator).
     Only simple pipelines of plain words are read; everything else is opaque."""
-    stripped = re.sub(r"'[^']*'", "''", command)
+    # Single-quoted text is plain only when no other quote, comment or newline could make a ' mean something else.
+    stripped = command if re.search(r"[\"#\n]", command) else re.sub(r"'[^']*'", "''", command)
+    if re.search(r"[\r\u2018-\u201f]", command):      # a carriage return ends a line; curly quotes are quotes to PowerShell
+        result.opaque.append("PowerShell syntax beyond simple commands is not analyzed")
     if re.search(r"[`$(){}@&]|(?<![\w-])-(?:enc|encodedcommand|command|c)\b", stripped.replace("&&", ""), re.IGNORECASE):
         result.opaque.append("PowerShell syntax beyond simple commands is not analyzed")
     for piece in re.split(r"\|\||&&|[;|\n]", command):

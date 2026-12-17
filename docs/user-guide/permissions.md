@@ -98,7 +98,8 @@ More rules for **allow**, because it grants something:
 - Redirections count: `python -m pytest > results.txt` is fine (inside the workspace), but
   `> ../x`, `> ~/.bashrc` or `> /etc/...` are not covered.
 - A command the reader **can't fully follow** (a here-document, `eval $x`, a program name held in a
-  variable, an unbalanced quote, most PowerShell syntax) is never covered by a pattern: it asks, and
+  variable, an unbalanced quote, arithmetic `$((...))`, any `${...}` but a plain `${NAME}`, a variable set on its own as in
+  `x=1; echo $x`, `printf -v`, a carriage return, most PowerShell syntax) is never covered by a pattern: it asks, and
   the question says so. `allow run_shell` (the whole tool) and an "always" answer still apply.
 
 A few commands **need no rule at all** when nothing in them reaches outside the workspace:
@@ -169,6 +170,7 @@ later, often without you noticing:
 | `.vscode/`, `.idea/` | the editor runs tasks and settings from them |
 | `.husky/`, `.pre-commit-config.yaml` | run on every commit |
 | `.github/workflows/` | CI runs it, often with secrets |
+| `.env` | the harness reads your API keys from it at start |
 | `.envrc` | direnv runs it when you enter the folder |
 | `.gitattributes` | can make git run filter programs |
 

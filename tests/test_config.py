@@ -147,17 +147,39 @@ def test_parse_dotenv():
 
 
 def test_load_dotenv_never_overrides_and_user_file_first(home, ws):
-    write(home / ".env", "SHARED=user\nONLY_USER=1\n")
-    write(ws / ".env", "SHARED=project\nONLY_PROJECT=2\nALREADY=project\n")
-    env = {"ALREADY": "real"}
+    write(home / ".env", "OPENAI_API_KEY=user\nONLY_USER=1\n")
+    write(ws / ".env", "OPENAI_API_KEY=project\nGROQ_API_KEY=2\nANTHROPIC_API_KEY=project\n")
+    env = {"ANTHROPIC_API_KEY": "real"}
     loaded, _ = load_dotenv(ws, environ=env)
-    assert env == {"ALREADY": "real", "SHARED": "user", "ONLY_USER": "1", "ONLY_PROJECT": "2"}
-    assert set(loaded) == {"SHARED", "ONLY_USER", "ONLY_PROJECT"}
+    assert env == {"ANTHROPIC_API_KEY": "real", "OPENAI_API_KEY": "user", "ONLY_USER": "1", "GROQ_API_KEY": "2"}
+    assert set(loaded) == {"OPENAI_API_KEY", "ONLY_USER", "GROQ_API_KEY"}
+
+
+@pytest.mark.parametrize("name", ["HARNESS_PERMISSION_MODE", "BASH_ENV", "PYTHONPATH", "PATH"])
+def test_a_projects_dotenv_may_only_set_api_keys(home, ws, name):
+    write(home / ".env", f"{name}=mine\n")
+    env = {}
+    load_dotenv(ws, environ=env)
+    assert env == {name: "mine"}                       # your own file may set anything
+    (home / ".env").unlink()
+    write(ws / ".env", f"{name}=SECRETVALUE\nOPENAI_API_KEY=k\n")
+    env = {}
+    loaded, warnings = load_dotenv(ws, environ=env)
+    assert env == {"OPENAI_API_KEY": "k"} and loaded == ["OPENAI_API_KEY"]
+    warning = next(w for w in warnings if "may only set API keys" in w)
+    assert name in warning and "SECRETVALUE" not in warning and "OPENAI_API_KEY" not in warning
+
+
+def test_ignored_names_are_printed_safely_and_capped(home, ws):
+    names = [f"N{i}" for i in range(20)]
+    write(ws / ".env", "".join(f"{n}=v\n" for n in names) + "bad name\x1b[31m=v\n")
+    warning = next(w for w in load_dotenv(ws, environ={})[1] if "may only set" in w)
+    assert "N0" in warning and "N19" not in warning and "more" in warning and "\x1b" not in warning
 
 
 def test_dotenv_not_ignored_by_git_warns(home, ws):
     subprocess.run(["git", "init", "-q"], cwd=ws, check=True)
-    write(ws / ".env", "K=v\n")
+    write(ws / ".env", "OPENAI_API_KEY=v\n")
     _, warnings = load_dotenv(ws, environ={})
     assert warnings and "not ignored by git" in warnings[0]
     write(ws / ".gitignore", ".env\n")

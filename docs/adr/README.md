@@ -75,3 +75,4 @@ Copy [the template](template.md) to `NNNN-short-title.md` with the next number.
 | [0066](0066-the-direct-engine-keeps-feed-forward-weights-in-ram.md) | A direct engine that keeps feed-forward weights, not whole layers, in RAM | Accepted |
 | [0067](0067-plan-mode-may-look-things-up-and-ends-in-a-plan.md) | Plan mode may look things up on the web, and ends in a plan | Accepted |
 | [0068](0068-an-approved-plan-is-built-in-small-steps-that-are-proved.md) | An approved plan is built in small steps, and a step counts when a command has proved it | Accepted; the target is not reached yet |
+| [0069](0069-a-projects-env-file-sets-only-api-keys-and-unclear-commands-ask.md) | A project's `.env` sets only API keys, and a command we can't read in full asks | Accepted |

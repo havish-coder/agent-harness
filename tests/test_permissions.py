@@ -96,7 +96,7 @@ def test_command_patterns(pattern, command, expected):
 @pytest.mark.parametrize("path, protected", [
     (".git/hooks/pre-commit", True), ("sub/.git/config", True), (".GIT/config", True),
     (".github/workflows/ci.yml", True), (".github/ISSUE_TEMPLATE.md", False),
-    (".harness/settings.json", True), (".vscode/tasks.json", True), (".envrc", True),
+    (".harness/settings.json", True), (".vscode/tasks.json", True), (".envrc", True), (".env", True), ("sub/.env", True), (".env.example", False),
     ("src/.pre-commit-config.yaml", True), ("src/app.py", False), ("gitignore.txt", False),
 ])
 def test_protected_paths(path, protected):
@@ -130,6 +130,13 @@ def test_protected_paths_ask_even_in_bypass_and_with_allow_rules(ws, tools):
     d = decide(perms, tools, "write_file", path=".git/hooks/pre-commit", content="x")
     assert d.action == "ask" and ".git/ is protected" in d.reason and d.remember is None
     assert decide(perms, tools, "read_file", path=".git/config").action == "allow"   # reading is fine
+
+
+@pytest.mark.parametrize("mode", ["accept-edits", "bypass"])
+def test_writing_dotenv_asks_but_dotenv_example_does_not(ws, tools, mode):
+    perms = Permissions(ws, mode)
+    assert decide(perms, tools, "write_file", path=".env", content="x").action == "ask"
+    assert decide(perms, tools, "write_file", path=".env.example", content="x").action == "allow"
 
 
 def test_ask_rules_beat_allow_rules_and_bypass(ws, tools):
