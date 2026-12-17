@@ -7,7 +7,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import time
@@ -15,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.request import urlopen
 
-from harness import config
+from harness import config, programs
 
 TOOLS = ("node", "git", "ollama")
 TTL = 24 * 3600
@@ -25,10 +24,11 @@ VERSION = re.compile(r"\d+(?:\.\d+)+")
 
 def version(name: str) -> str | None:
     """The tool's version, or None when it isn't installed or won't say (3 s)."""
-    if not shutil.which(name):
+    found = programs.find(name)
+    if not found:
         return None
     try:
-        done = subprocess.run([name, "--version"], capture_output=True, text=True, timeout=3)
+        done = subprocess.run([found, "--version"], capture_output=True, text=True, timeout=3)
         found = VERSION.search(done.stdout + done.stderr)
         return found[0] if found else "installed"
     except Exception:
@@ -47,7 +47,7 @@ def models(base_url: str) -> list[str]:
 def gather(base_url: str, provider: str) -> dict:
     with ThreadPoolExecutor(max_workers=len(TOOLS) + 1) as pool:
         found = {n: pool.submit(version, n) for n in TOOLS}
-        tags = pool.submit(models, base_url) if provider == "ollama" or shutil.which("ollama") else None
+        tags = pool.submit(models, base_url) if provider == "ollama" or programs.find("ollama") else None
         return {"tools": {n: f.result() for n, f in found.items() if f.result()}, "models": tags.result() if tags else []}
 
 

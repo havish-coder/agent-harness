@@ -109,3 +109,13 @@ def test_a_workspace_that_is_not_committed_is_an_error(repo):
 
 def test_the_flag_is_parsed():
     assert parse_args(["--worktree", "fix-cart"]).worktree == "fix-cart" and parse_args([]).worktree is None
+
+
+def test_an_untrusted_folder_gets_no_worktree_because_git_would_run_its_hooks_and_filters(repo, tmp_path, monkeypatch):
+    from harness import cli
+    monkeypatch.setattr(cli, "USER_DIR", tmp_path / "home")
+    with pytest.raises(SystemExit) as stop:
+        cli.main(["--workspace", str(repo), "--worktree", "x", "--plain"])
+    message = str(stop.value)
+    assert "without --worktree" in message and "trust" in message
+    assert not (repo / ".harness" / "worktrees").exists()

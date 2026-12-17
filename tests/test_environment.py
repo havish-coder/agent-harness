@@ -19,14 +19,14 @@ class Fake:
     def __init__(self, monkeypatch, programs, tags=TAGS):
         self.runs, self.urls, self.programs, self.tags = [], [], programs, tags
         monkeypatch.setattr(environment, "gather", REAL_GATHER)
-        monkeypatch.setattr(environment.shutil, "which", lambda name: f"/bin/{name}" if name in programs else None)
+        monkeypatch.setattr(environment.programs, "find", lambda name: f"/bin/{name}" if name in programs else None)
         monkeypatch.setattr(environment.subprocess, "run", self.run)
         monkeypatch.setattr(environment, "urlopen", self.urlopen)
 
     def run(self, cmd, **kw):
         self.runs.append(cmd)
         assert kw["timeout"] == 3
-        return subprocess.CompletedProcess(cmd, 0, self.programs[cmd[0]], "")
+        return subprocess.CompletedProcess(cmd, 0, self.programs[cmd[0].removeprefix("/bin/")], "")
 
     def urlopen(self, url, timeout):
         self.urls.append(url)
@@ -49,7 +49,7 @@ def test_the_probe_names_the_tools_and_the_models_and_marks_the_running_one(monk
     out = probe("http://localhost:11434/", "qwen3:4b-instruct", cache=cache)
     assert "node 20.11.1" in out and "git 2.45.0" in out and "ollama 0.5.7" in out and "Python 3." in out
     assert "Ollama models: llama3:8b, qwen3:4b-instruct (you are running on it)" in out
-    assert fake.urls == ["http://localhost:11434/api/tags"] and sorted(c[0] for c in fake.runs) == ["git", "node", "ollama"]
+    assert fake.urls == ["http://localhost:11434/api/tags"] and sorted(c[0] for c in fake.runs) == ["/bin/git", "/bin/node", "/bin/ollama"]
 
 
 def test_a_missing_tool_is_left_out_and_a_silent_server_adds_nothing(monkeypatch, cache):

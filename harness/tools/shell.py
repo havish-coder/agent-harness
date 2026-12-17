@@ -8,7 +8,6 @@ UTF-8 output on Windows, output caps that keep the end, and an exit code the mod
 """
 import os
 import re
-import shutil
 import signal
 import subprocess
 import sys
@@ -17,6 +16,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from harness import programs
 from harness.security.sandbox import Sandbox
 from harness.security.secrets import scrub_env
 from harness.tools.base import Tool, scaled, tool
@@ -59,7 +59,7 @@ PS_FLAGS = ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command"]
 def find_git_bash() -> Path | None:
     """Git for Windows' bash.exe (never System32's bash.exe, which starts WSL)."""
     candidates = []
-    git = shutil.which("git")
+    git = programs.find("git")
     if git:
         candidates += [parent / "bin" / "bash.exe" for parent in Path(git).parents]
     candidates.append(Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Git" / "bin" / "bash.exe")
@@ -74,15 +74,15 @@ def detect_shell(preference: str | None = None) -> Shell:
         if bash:
             return Shell("bash (Git for Windows)", [str(bash), "-c"],
                          "POSIX syntax, '&&' chains; Windows paths work with forward slashes.")
-        pwsh = shutil.which("pwsh") if preference in ("", "pwsh", "powershell") else None
+        pwsh = programs.find("pwsh") if preference in ("", "pwsh", "powershell") else None
         if pwsh and preference != "powershell":
             return Shell("PowerShell 7", [pwsh, *PS_FLAGS], "PowerShell syntax; chain commands with ';' or '&&'.",
                          PS_PREFIX, PS_SUFFIX)
-        return Shell("Windows PowerShell 5.1", ["powershell.exe", *PS_FLAGS],
+        return Shell("Windows PowerShell 5.1", [programs.find("powershell.exe") or os.path.expandvars(r"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"), *PS_FLAGS],
                      "PowerShell syntax. Chain commands with ';' ('&&' does not work in this version). "
                      "Use Get-ChildItem, Select-String, $env:NAME instead of ls -la, grep, $NAME.",
                      PS_PREFIX, PS_SUFFIX)
-    bash = shutil.which("bash") or "/bin/sh"
+    bash = programs.find("bash") or "/bin/sh"
     return Shell(Path(bash).name, [bash, "-c"], "POSIX shell syntax; chain commands with '&&'.")
 
 
@@ -99,7 +99,7 @@ def child_env(keep=()) -> dict:
 def kill_tree(proc: subprocess.Popen) -> None:
     """Stop the command AND everything it started (a test runner's workers, a dev server...)."""
     if os.name == "nt":
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
+        subprocess.run([programs.find("taskkill") or os.path.expandvars(r"%SystemRoot%\System32\taskkill.exe"), "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
     else:
         try:
             os.killpg(proc.pid, signal.SIGKILL)

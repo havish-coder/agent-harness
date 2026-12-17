@@ -325,6 +325,8 @@ class Permissions:
         """A command that only moves around, prints or reads inside the workspace: no rule needed."""
         if part.wrappers or part.program not in SAFE_PROGRAMS | READERS.keys() or re.search(r"[/\\]", part.words[0]):
             return False                                 # `./echo` is a program in this folder, not the safe one
+        if not self.plain_redirects(part):
+            return False
         if part.program in READERS:
             # After a cd, a link inside the new folder can lead outside, and paths are only checked from the root.
             return analysis.dialect == "posix" and self.reads_inside(part) and not any(
@@ -335,11 +337,14 @@ class Permissions:
             return len(part.words) == 2 and not part.dynamic[1] and self.inside(part.words[1])
         return part.program != "popd" or len(part.words) == 1
 
+    @staticmethod
+    def plain_redirects(part: Part) -> bool:
+        """Only /dev/null and the like, or a descriptor (2>&1); any input redirection, or a file, is not plain."""
+        return all(target.lower() in NOT_FILES or (op.lstrip("0123456789") == ">&" and re.fullmatch(r"\d+|-", target))
+                   for op, target in part.redirects)
+
     def reads_inside(self, part: Part) -> bool:
         """`cat a.txt`, `grep -rn word .`: only the listed options, plain paths inside the workspace, no input redirection."""
-        for op, target in part.redirects:
-            if not (target.lower() in NOT_FILES or (op.lstrip("0123456789") == ">&" and re.fullmatch(r"\d+|-", target))):
-                return False
         for word, dynamic in zip(part.words[1:], part.dynamic[1:], strict=True):
             if dynamic or (word.startswith("-") and word != "-"):
                 if dynamic or not re.fullmatch(READERS[part.program], word):
@@ -401,7 +406,9 @@ class Permissions:
         if analysis is None or kind != "command":
             return next((r for r in allows if r.matches(tool_name, subject, kind)), None)
         patterns = [r for r in allows if not r.exact]
-        if not (analysis.understood and analysis.parts and patterns and all(self.inside(t) for t in analysis.writes)):
+        if not (analysis.understood and analysis.parts and patterns and all(
+                self.inside(t) for t in [*analysis.writes, *(t for p in analysis.parts for op, t in p.redirects
+                                       if op.lstrip("0123456789") == "<" and t.lower() not in NOT_FILES)])):
             return None
         used = None
         for part in analysis.parts:

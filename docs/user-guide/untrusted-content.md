@@ -44,7 +44,7 @@ with a pattern run without asking. /trust if the files are yours.
 | `/untrust` | stop trusting it, and remember that you said no (so it isn't asked again) |
 | `/taint` | what untrusted content this chat has read, and whether the folder is trusted |
 | `/taint clear` | "I've looked at it, carry on": broad approvals apply again for this chat |
-| `/reset` | a new conversation has read nothing, so it clears the taint too |
+| `/reset` | a new conversation has read nothing, so it clears the taint too. An untrusted `HARNESS.md`, journal or note is still in the prompt, so it counts again at once |
 | `/trust`, `/untrust` | re-read the folder's `HARNESS.md` files: they become your instructions (and stop tainting the chat) or go back to being someone else's words ([memory](memory.md)) |
 | `/resume` | a resumed chat is tainted again if it had read untrusted content (found from its saved fences) |
 

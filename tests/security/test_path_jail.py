@@ -131,3 +131,38 @@ def test_a_project_cant_widen_the_jail(tmp_path, monkeypatch):
     assert load_settings(tmp_path, environ={})[0].additional_directories == ["../shared"]
     env = {"HARNESS_ADDITIONAL_DIRECTORIES": os.pathsep.join(["a", "b"])}
     assert load_settings(tmp_path, environ=env)[0].additional_directories == ["a", "b"]
+
+
+# --- S10: a network path is refused from its text, before the file system is asked ------------------
+
+NETWORK_PATHS = ["//evil/share/x", "\\\\evil\\share\\x", "\\\\?\\UNC\\evil\\share\\x", "\\\\.\\C:\\x", "/\\evil/share", "\\/evil"]
+
+
+@pytest.mark.parametrize("path", NETWORK_PATHS)
+def test_a_network_path_is_refused_without_touching_the_file_system(tmp_path, monkeypatch, path):
+    import ntpath
+    seen = []
+    for mod, name in ((os, "stat"), (os, "lstat"), (ntpath, "_getfinalpathname"), (ntpath, "_getfullpathname")):
+        if not hasattr(mod, name):
+            continue
+        real = getattr(mod, name)
+
+        def fake(p, *a, _real=real, _name=name, **k):
+            if str(p).replace("/", "\\").startswith("\\\\"):
+                seen.append(_name)
+                raise OSError("blocked")
+            return _real(p, *a, **k)
+        monkeypatch.setattr(mod, name, fake)
+    with pytest.raises(OutsideWorkspace):
+        Workspace(tmp_path).path(path)
+    assert seen == []
+
+
+@pytest.mark.skipif(os.name != "nt", reason="share paths are a Windows thing")
+def test_a_workspace_on_a_share_still_reaches_its_own_files(monkeypatch):
+    from pathlib import Path
+    monkeypatch.setattr(Path, "resolve", lambda self, strict=False: self)      # nothing is contacted
+    ws = Workspace("\\\\server\\share\\proj")
+    assert ws.path("//server/share/proj/a.txt").name == "a.txt"
+    with pytest.raises(OutsideWorkspace):
+        ws.path("//evil/share/a.txt")

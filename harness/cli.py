@@ -8,6 +8,7 @@ running app is a harness.session.Session; slash commands live in harness/command
 """
 import argparse
 import atexit
+import os
 import sys
 from pathlib import Path
 
@@ -132,10 +133,14 @@ def choose_chat(session: Session, ref: str | None, latest: bool, ui):
         return None
 
 
-def run_turn(session: Session, watcher: KeyWatcher, message: str) -> None:
-    """Send one message to the agent and show the result and its cost."""
+def run_turn(session: Session, watcher: KeyWatcher, message: str, mentions: bool | str = True) -> None:
+    """Send one message to the agent and show the result and its cost. `mentions`: False attaches no @files (text the harness wrote),
+    a string attaches only those typed in it (a project's command, whose template is not yours)."""
     ui, agent, costs = session.ui, session.agent, session.costs
-    message, attached = expand_mentions(message, session.ws)
+    if mentions is not False:
+        message, attached = expand_mentions(message, session.ws, None if mentions is True else mentions, session.settings.redact_secrets)
+    else:
+        attached = []
     if attached:
         ui.info("attached: " + ", ".join(attached))
     before, cost_before = agent.usage.copy(), costs.cost()
@@ -169,7 +174,9 @@ def run_turn(session: Session, watcher: KeyWatcher, message: str) -> None:
     follow = session.after_plan(answer) or session.next_step()  # a plan written as an answer: accept and implement, or revise (Lesson 58)
     if follow:
         (getattr(ui, "request", None) or ui.info)(follow)       # the page shows it as your next message; the terminal as a line
-        run_turn(session, watcher, follow)
+        run_turn(session, watcher, follow, mentions=False)     # a step we wrote ourselves: whatever @ it holds came from a plan or a file
+    else:
+        session.end_plan()                                     # nothing more is coming: an approved plan's "accept file edits" ends here
 
 
 def prompt_status(session: Session, reader) -> str:
@@ -270,11 +277,21 @@ def run_line(session: Session, watcher, commands, line: str) -> bool:
         elif output:
             ui.info(output)
     else:
-        run_turn(session, watcher, command.expand(rest))
+        if command.source in ("project", "skill (project)") and not session.permissions.taint.trusted:     # its template is the project's: only your own words attach files
+            run_turn(session, watcher, command.expand(rest), mentions=rest)
+        else:
+            run_turn(session, watcher, command.expand(rest))
     return True
 
 
+def protect_start() -> None:
+    """cmd.exe looks in the current folder before PATH (`git` would run ./git.bat of a project): this makes it skip the folder, for every
+    child (hooks, the status line, npx.cmd). A value the user set stays."""
+    os.environ.setdefault("NoDefaultCurrentDirectoryInExePath", "1")
+
+
 def main(argv=None):
+    protect_start()
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["graph"]:                                  # scale S3: `harness graph build|query|serve`, no agent involved
         from harness.graph.cli import main as graph_main
@@ -302,6 +319,9 @@ def main(argv=None):
     try:
         _, env_warnings = load_dotenv(workspace)          # from your own folder: a worktree has no copy of a .env git ignores
         if args.worktree:                                  # Lesson 52
+            if not (args.trust or is_trusted(workspace, USER_DIR)):      # `git worktree add` runs the project's hooks and filters
+                sys.exit(f"worktree: {workspace} isn't trusted, and git would run the programs its repository names while making a worktree. "
+                         "Start once without --worktree and trust the folder (or use --trust if it is yours), then try again.")
             wt = worktree.enter(workspace, args.worktree)
             if is_trusted(workspace, USER_DIR) and not is_trusted(wt.workspace, USER_DIR):
                 set_trusted(wt.workspace, USER_DIR, True)  # the same files you trusted, on another branch

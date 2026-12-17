@@ -27,6 +27,11 @@ ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 # One check on the raw text; it also fires inside single quotes, which is only a
 # needless question.
 DISGUISE = re.compile(r"\$\(\(|\$\[|\$\{(?![A-Za-z_0-9]+\})|\$\\\n|\$'[^']*\\")
+# bash's {name}>file: the shell picks a free descriptor and stores it in the variable NAME (`{PATH}>/dev/null` sets PATH). A
+# backslash-newline may sit between; it also fires inside quotes, which is only a needless question.
+VARIABLE_REDIRECT = re.compile(r"\{[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\}(?:\\\n)*[<>]")
+# printf's %n stores the text length in a variable: any flags, width, precision, `*` and length modifiers may sit between % and n.
+PRINTF_STORE = re.compile(r"%[^a-zA-Z%]*[hlLjztq]*n")
 REDIRECT = re.compile(r"&>>|&>|>>|>\||>&|>|<<<|<<-|<<|<>|<&|<")
 NOT_FILES = {"/dev/null", "/dev/stdout", "/dev/stderr", "nul", "$null"}
 
@@ -325,6 +330,8 @@ def analyze_posix(command: str, result: Analysis, depth: int) -> None:
         command = command.replace("\r", "")
     if DISGUISE.search(command):                  # still parsed below, so deny rules see the rest
         result.opaque.append("arithmetic or an expansion that can run commands ($((, $[, ${...}) is not analyzed")
+    if VARIABLE_REDIRECT.search(command.replace("\\\n", "")):      # bash joins backslash-newline lines before it reads words
+        result.opaque.append("{name}> sets a shell variable")
     inner: list[str] = []
     try:
         tokens = lex(command, inner)
@@ -350,6 +357,8 @@ def analyze_posix(command: str, result: Analysis, depth: int) -> None:
             if pending:
                 if pending.lstrip("0123456789") in ("<<", "<<-"):
                     result.opaque.append("a here-document (<<) is not analyzed")
+                if token.dynamic:
+                    result.opaque.append("a redirection target is decided at run time")
                 redirects.append((pending, token.text))
                 pending = None
             else:
@@ -371,8 +380,7 @@ def add_part(words: list[Word], redirects, result: Analysis, depth: int) -> None
     if words and words[0].text in ENDINGS:
         words = words[1:]
     if words and words[0].text in ("case", "select", "function", "for", "coproc"):
-        if words[0].text != "for":
-            result.opaque.append(f"'{words[0].text}' is not analyzed")
+        result.opaque.append(f"'{words[0].text}' is not analyzed")      # `for PATH in .; do ls; done` runs ./ls; the body's commands still come as parts after the `do`
         return
     words, wrappers = strip_wrappers(words)
     if "assignment" in wrappers and not words:       # `PATH=.; sleep 1`: it changes what the later commands run
@@ -392,6 +400,8 @@ def add_part(words: list[Word], redirects, result: Analysis, depth: int) -> None
     program = part.program
     if program == "printf" and len(words) > 1 and (words[1].text.startswith("-") or words[1].dynamic):
         result.opaque.append("printf with an option or a format decided at run time (printf -v sets a variable)")
+    if program == "printf" and len(words) > 1 and PRINTF_STORE.search(words[1].text.replace("%%", "")):
+        result.opaque.append("printf %n stores into a variable")
     if program in SHELLS:
         script = shell_script(words)
         if script is not None:
@@ -436,7 +446,7 @@ def analyze_powershell(command: str, result: Analysis) -> None:
         redirects = [(m.group(1), m.group(2)) for m in re.finditer(r"(\d?>>?|\*>>?)\s*(\S+)", piece)]
         piece = re.sub(r"(\d?>>?|\*>>?)\s*\S+", "", piece)
         words = [w.strip("'\"") for w in re.findall(r"'[^']*'|\"[^\"]*\"|\S+", piece)]
-        result.parts.append(Part(words, redirects))
+        result.parts.append(Part(words, redirects, dynamic=[False] * len(words)))    # `$` made the whole text opaque above
 
 
 # --- risks -----------------------------------------------------------------------------------

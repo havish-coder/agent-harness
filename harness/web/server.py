@@ -46,6 +46,7 @@ from harness.chats import ChatLocked, ChatStore
 from harness.cli import announce, handle_line, trust_question
 from harness.commands import apply_trust, load_commands, resume_text
 from harness.config import ConfigError, describe, load_dotenv, load_settings
+from harness.context.prompt import git_branch
 from harness.context.rolling import describe as describe_roll
 from harness.providers.base import ProviderError
 from harness.providers.factory import OPENAI_COMPATIBLE, PROVIDERS
@@ -240,23 +241,6 @@ def find_json(ws: Workspace, query: str) -> dict:
             if seen >= FIND_VISITED:
                 return {"results": found[:FIND_RESULTS], "truncated": True}
     return {"results": found[:FIND_RESULTS], "truncated": len(found) > FIND_RESULTS}
-
-
-def git_branch(root: Path) -> str | None:
-    """The branch from .git/HEAD of the workspace or a parent (a `.git` file points at a worktree's folder); a hash when detached.
-    Read directly: git may not be on the PATH."""
-    for folder in (root, *root.parents):
-        git = folder / ".git"
-        try:
-            if git.is_file():                                            # a worktree or submodule: "gitdir: PATH"
-                line = git.read_text(encoding="utf-8").strip()
-                git = folder / line[len("gitdir:"):].strip() if line.startswith("gitdir:") else git
-            if git.exists():
-                head = (git / "HEAD").read_text(encoding="utf-8").strip()
-                return head.removeprefix("ref: refs/heads/") if head.startswith("ref:") else head[:7] or None
-        except (OSError, ValueError):                   # unreadable, or not text (UnicodeDecodeError)
-            return None
-    return None
 
 
 def machine_json(ws: Workspace) -> dict:

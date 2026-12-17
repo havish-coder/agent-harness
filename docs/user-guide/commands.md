@@ -82,7 +82,7 @@ Save it as `teach.md` in one of:
 | Folder | Available |
 |---|---|
 | `~/.harness/commands/` | in every project (yours only) |
-| `<workspace>/.harness/commands/` | in this project; commit the folder to share commands with others |
+| `<workspace>/.harness/commands/` | in this project; commit the folder to share commands with others. One with the name of a built-in command or of yours is skipped, with a warning |
 
 Then use it: `/teach @project/shop/cart.py`. `@mentions` in the arguments attach files as usual.
 

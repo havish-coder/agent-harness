@@ -70,12 +70,28 @@ class Workspace:
         follows symlinks and junctions, and makes the result absolute, so the check below
         compares where the path really leads, not how it is spelled.
         """
+        self.refuse_network(relative)
         check_name(relative)
         p = (self.root / relative).resolve()
         if not self.contains(p):
             raise OutsideWorkspace(f"'{relative}' is outside the workspace. Tools can only use files "
                                    "inside it; paths are relative to the workspace root.")
         return p
+
+    def refuse_network(self, relative: str) -> None:
+        """A path that starts with two slashes or backslashes (//host/share, \\\\?\\UNC\\...) names another machine, and resolving it
+        contacts that machine (Windows may send the login hash) before we could say no: refuse it from its text alone, unless
+        the root or an added folder is itself on a share and the text is under it.
+        ponytail: a link INSIDE the workspace that points to a share is not covered; it is followed when the path is resolved."""
+        text = relative.replace("/", "\\")
+        if not text.startswith("\\\\"):
+            return
+        for d in (self.root, *self.extra_dirs):
+            base = str(d).replace("/", "\\").rstrip("\\").casefold()
+            if base.startswith("\\\\") and (text.casefold() == base or text.casefold().startswith(base + "\\")):
+                return
+        raise OutsideWorkspace(f"'{relative}' is outside the workspace. Network paths are never used; "
+                               "paths are relative to the workspace root.")
 
     def contains(self, p: Path) -> bool:
         """True if the (resolved) path is the root, an added folder, or inside one of them.

@@ -23,6 +23,8 @@ from dataclasses import dataclass
 
 import httpx
 
+from harness import programs
+
 STEP = 8_192
 FLOOR = 8_192
 CEILING = 131_072              # ponytail: bigger windows are slow to fill and rarely needed; a number in the settings goes higher
@@ -50,7 +52,7 @@ def gb(n: float) -> str:
 
 def run(*command: str) -> str:
     try:
-        done = subprocess.run(command, capture_output=True, text=True, timeout=5)
+        done = subprocess.run([programs.need(command[0]), *command[1:]], capture_output=True, text=True, timeout=5)
         return done.stdout if done.returncode == 0 else ""
     except (OSError, subprocess.TimeoutExpired):
         return ""

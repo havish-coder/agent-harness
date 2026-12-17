@@ -24,6 +24,7 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from harness import programs
 from harness.security.redact import redacted
 
 MANIFEST = "plugin.json"
@@ -246,7 +247,7 @@ def install(source: str, user_dir: Path, force: bool = False) -> Plugin:
             # No prompts: a private or mistyped address fails at once instead of asking for a password nobody can type here.
             quiet = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"}
             try:
-                done = subprocess.run(["git", "clone", "--depth", "1", "--", source, str(root)], capture_output=True, text=True,
+                done = subprocess.run(programs.git("clone", "--depth", "1", "--", source, str(root)), capture_output=True, text=True,
                                       timeout=120, stdin=subprocess.DEVNULL, env=quiet)
             except (OSError, subprocess.TimeoutExpired) as e:
                 raise PluginError(f"git clone failed: {e}") from None

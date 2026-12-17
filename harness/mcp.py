@@ -26,13 +26,12 @@ import json
 import os
 import queue
 import re
-import shutil
 import subprocess
 import threading
 import time
 from pathlib import Path
 
-from harness import __version__
+from harness import __version__, programs
 from harness.tools.base import Tool
 from harness.tools.shell import child_env, kill_tree
 
@@ -78,7 +77,7 @@ class Server:
     """One running MCP server. `request` may be called from any thread; a reader thread hands each answer to the request waiting for it."""
 
     def __init__(self, name: str, command: str, args=(), env_keep=(), cwd: Path | None = None, log: Path | None = None,
-                 trusted: bool = False):
+                 trusted: bool = False, workspace: Path | None = None):
         self.name, self.trusted, self.log = name, trusted, log
         self.tools: list[dict] = []
         self.info: dict = {}                          # what the server said about itself in initialize
@@ -86,7 +85,14 @@ class Server:
         self.ids = itertools.count(1)
         self.write_lock = threading.Lock()
         self.closed = False
-        exe = shutil.which(command) or command        # Windows: `npx` is npx.cmd, which only a full path finds
+        # Never a bare name: CreateProcess would look in the current folder (the project) first. Found on PATH, or a path (absolute, or
+        # relative to the server's own folder, which isn't the project's until it is trusted) that exists, or it isn't installed.
+        exe = programs.find(command)
+        if exe is None and re.search(r"[/\\]", command):
+            path = Path(cwd or Path.cwd()) / command
+            exe = str(path) if path.is_file() else None
+        if exe is None:
+            raise MCPError(f"can't start {command!r}: it isn't installed (not found on PATH)")
         err = subprocess.DEVNULL
         if log is not None:
             log.parent.mkdir(parents=True, exist_ok=True)
@@ -97,7 +103,7 @@ class Server:
         group = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
         try:
             self.proc = subprocess.Popen([exe, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, cwd=cwd,
-                                         env=child_env(env_keep), **group)
+                                         env={**child_env(env_keep), "HARNESS_WORKSPACE": str(workspace or cwd or "")}, **group)
         except OSError as e:
             raise MCPError(f"can't start {command!r}: {e.strerror or e}") from None
         finally:
@@ -277,7 +283,9 @@ class LazyServer:
     """A server known only from its cache: its tools are registered at launch and it is started at the first call (scale S5).
     Has what `make_tools` and /mcp read from a `Server`."""
 
-    def __init__(self, name: str, spec: dict, cwd: Path, log_dir: Path, cache: Path, saved: dict):
+    def __init__(self, name: str, spec: dict, cwd: Path, log_dir: Path, cache: Path, saved: dict,
+                 workspace: Path | None = None):
+        self.workspace = workspace
         self.name, self.spec, self.cwd, self.log_dir, self.cache = name, spec, cwd, log_dir, cache
         self.info, self.tools = saved["info"], saved["tools"]
         self.trusted, self.log = spec.get("trusted", False), log_dir / f"mcp-{name}.log"
@@ -292,7 +300,7 @@ class LazyServer:
         with self.lock:                               # two first calls at once start one server
             if self.real is None:
                 try:
-                    self.real = connect(self.name, self.spec, self.cwd, self.log_dir)
+                    self.real = connect(self.name, self.spec, self.cwd, self.log_dir, workspace=self.workspace)
                 except MCPError as e:
                     return f"Error: {e}"              # the next call tries again
                 if (self.real.info, self.real.tools) != (self.info, self.tools):      # the server changed: the next launch lists the new tools
@@ -336,11 +344,11 @@ def input_schema(raw) -> dict:
     return {**schema, "required": required} if required else schema
 
 
-def connect(name: str, spec: dict, cwd: Path, log_dir: Path, timeout: float = START_TIMEOUT) -> Server:
+def connect(name: str, spec: dict, cwd: Path, log_dir: Path, timeout: float = START_TIMEOUT, workspace: Path | None = None) -> Server:
     """Start a server from its settings and list its tools. Raises MCPError. It gets the environment commands get, without secrets,
     plus the variables its "env" names: a server sees your GITHUB_TOKEN only if you say so."""
     server = Server(name, spec["command"], spec.get("args", []), spec.get("env", []), cwd, log_dir / f"mcp-{name}.log",
-                    spec.get("trusted", False))
+                    spec.get("trusted", False), workspace)
     try:
         server.start(timeout)
     except MCPError:

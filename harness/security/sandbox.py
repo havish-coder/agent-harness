@@ -14,12 +14,12 @@ workspace (and a temporary folder), the protected folders inside the workspace (
 `detect()` finds one, `Sandbox.wrap()` turns a command's argv into the argv that runs it inside. The
 wrapping is plain string-building, tested without needing the tool; running it for real needs the OS.
 """
-import shutil
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from harness import programs
 from harness.security.permissions import PROTECTED_DIRS, PROTECTED_FILES
 
 MODES = ("off", "auto", "on")
@@ -90,7 +90,7 @@ def seatbelt_argv(program: str, argv: list[str], root: Path, protected: list[Pat
     return [program, "-p", seatbelt_profile(root, protected, network), *argv]
 
 
-def detect(platform: str = sys.platform, which: Callable[[str], str | None] = shutil.which) -> Sandbox | None:
+def detect(platform: str = sys.platform, which: Callable[[str], str | None] = programs.find) -> Sandbox | None:
     """The sandbox this machine offers, or None."""
     if platform.startswith("linux"):
         found = which("bwrap")

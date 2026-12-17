@@ -230,3 +230,32 @@ def test_deeply_nested_commands_stop_somewhere():
         command = f"echo $({command})"
     analysis = analyze(command)
     assert not analysis.understood and "too deeply" in analysis.opaque[0]
+
+
+# --- S1, S11, S2: what changes the shell without being a program ---------------------------------
+
+@pytest.mark.parametrize("command", [
+    "for PATH in .; do ls; done",
+    "printf '%n' PATH",
+    "printf '%5n' PATH",
+    "printf '%*n' 1 PATH",
+    "printf '%ln' PATH",
+    "printf '%%%n' PATH",
+    "echo x {PATH}>/dev/null; ls",
+    "echo x {PATH[0]}>/dev/null",
+    "echo x {PATH}\\\n>/dev/null",
+    "echo x {PATH}<file",
+    "echo x {PA\\\nTH}>/dev/null",
+    "echo x > $OUT",
+])
+def test_these_are_not_understood(command):
+    assert not analyze(command).understood
+
+
+@pytest.mark.parametrize("command", ["printf '100%%n' x", "printf '%d\\n' 5", "echo {a,b} > /dev/null", "echo x > /dev/null"])
+def test_these_stay_understood(command):
+    assert analyze(command).understood
+
+
+def test_a_for_loop_keeps_its_parts_for_deny_rules():
+    assert texts("for f in a b; do rm $f; done") == ["rm $f"]

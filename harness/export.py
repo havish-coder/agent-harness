@@ -6,10 +6,10 @@ Without them, export says exactly what is missing and writes what it can.
 """
 import datetime
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
+from harness import programs
 from harness.config import USER_DIR
 from harness.context.compact import is_summary
 from harness.messages import Message
@@ -28,7 +28,7 @@ class ExportError(Exception):
 
 def find_tool(name: str) -> Path | None:
     """An executable on PATH, or under ~/.harness/tools/ (e.g. tools/pandoc-3.12/pandoc.exe)."""
-    found = shutil.which(name)
+    found = programs.find(name)
     if found:
         return Path(found)
     tools = USER_DIR / "tools"

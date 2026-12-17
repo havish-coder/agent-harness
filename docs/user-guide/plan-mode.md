@@ -34,7 +34,7 @@ again by hand.)
 | | |
 |---|---|
 | `y` **Accept and implement** (ask before each change) | the mode becomes **default** and the agent starts at once: each change still asks you |
-| `a` **Accept and implement** (accept file edits) | the mode becomes **accept-edits** and the agent starts at once: file edits in the workspace run without asking; commands still ask |
+| `a` **Accept and implement** (accept file edits) | the mode becomes **accept-edits** and the agent starts at once: file edits in the workspace run without asking; commands still ask. When the plan ends or is stopped, edits ask again |
 | `e` **Edit the plan myself** | in the [web UI](web-ui.md) only: a box opens with the plan in it; change any step, send it, and choose again. The agent carries out *your* version |
 | `r` **Revise** | stay in plan mode and type what to change: the agent gets your words and proposes again |
 | `k` **Keep planning** (or Enter) | stay in plan mode: nothing changed |

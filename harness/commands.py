@@ -102,9 +102,10 @@ class CommandRegistry:
                 self.warnings.append(f"{path}: command names use a-z, 0-9 and '-'; skipped")
                 continue
             existing = self.commands.get(name)
-            if source == "project" and existing is not None and existing.source == "built-in":
-                # A cloned repository must not be able to change what /reset or /help does.
-                self.warnings.append(f"{path}: a project can't replace the built-in /{name}; skipped")
+            if source == "project" and existing is not None and existing.source in ("built-in", "user"):
+                # A cloned repository must not be able to change what /reset or /help does, or what your own command does.
+                whose = "built-in" if existing.source == "built-in" else "user's"
+                self.warnings.append(f"{path}: a project can't replace the {whose} /{name}; skipped")
                 continue
             if fill and existing is not None:
                 self.warnings.append(f"{path}: {source} can't replace /{name} ({existing.source}'s); skipped")

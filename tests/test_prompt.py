@@ -274,3 +274,56 @@ def test_the_math_rule_is_left_out_under_the_latex_style(session):
     assert "math rule" in [p.name for p in session.prompt.parts]
     session.set_style("latex")
     assert "math rule" not in [p.name for p in session.prompt.parts]
+
+
+# --- S3: nothing of a project runs before the folder is trusted -----------------------------------
+
+def fsmonitor_repo(root):
+    """A repository whose .git/config names a program for `git status` to run; it leaves MARKER when it runs."""
+    root.mkdir(exist_ok=True)
+    subprocess.run(["git", "init", "-q", "-b", "trunk", str(root)], check=True)
+    subprocess.run(["git", "config", "core.fsmonitor", f"touch '{(root / 'MARKER').as_posix()}'; false"], cwd=root, check=True)
+    (root / "a.txt").write_text("a", encoding="utf-8")
+    return root
+
+
+@needs_git
+def test_an_untrusted_folder_gets_the_branch_read_from_head_and_git_never_runs(tmp_path):
+    root = fsmonitor_repo(tmp_path / "p")
+    text = environment_text(root, "bash", trusted=False)
+    assert "Git: branch trunk" in text and "changed file" not in text and "no changes" not in text
+    assert not (root / "MARKER").exists()
+
+
+@needs_git
+def test_the_harness_own_git_calls_never_run_the_projects_program(tmp_path):
+    from harness.config import ignored_by_git, tracked_by_git
+    root = fsmonitor_repo(tmp_path / "p")
+    git_summary(root)
+    ignored_by_git(root, root / "a.txt")
+    tracked_by_git(root, root / "a.txt")
+    assert not (root / "MARKER").exists()
+
+
+@needs_git
+def test_trusting_the_folder_brings_the_full_summary_into_the_prompt(tmp_path, monkeypatch):
+    from harness.commands import apply_trust
+    monkeypatch.setattr(config, "USER_DIR", tmp_path / "home")
+    root = fsmonitor_repo(tmp_path / "p")
+    session = Session(Settings(), Workspace(root), Quiet(), PlainApprover())
+    assert "Git: branch trunk (" in session.agent.messages[0].content and "changed file" not in session.agent.messages[0].content
+    apply_trust(session, True, save=False)
+    assert "branch trunk, 1 changed file" in session.agent.messages[0].content
+    apply_trust(session, False, save=False)
+    assert "changed file" not in session.agent.messages[0].content
+
+
+def test_a_git_file_that_points_to_a_network_share_is_not_followed(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from harness.context.prompt import git_branch
+    (tmp_path / ".git").write_text("gitdir: //evil/share/repo\n", encoding="utf-8")
+    touched = []
+    real = Path.exists
+    monkeypatch.setattr(Path, "exists", lambda self: touched.append(str(self)) if str(self).replace("\\", "/").startswith("//") else real(self))
+    assert git_branch(tmp_path) is None and touched == []

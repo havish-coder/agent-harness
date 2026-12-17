@@ -43,7 +43,7 @@ def test_missing_tools_fall_back(tmp_path, monkeypatch):
 
 def test_find_tool_looks_in_harness_tools(tmp_path, monkeypatch):
     monkeypatch.setattr(ex, "USER_DIR", tmp_path)
-    monkeypatch.setattr(ex.shutil, "which", lambda name: None)
+    monkeypatch.setattr(ex.programs, "find", lambda name: None)
     exe = tmp_path / "tools" / "pandoc-9.9" / "pandoc.exe"
     exe.parent.mkdir(parents=True)
     exe.write_bytes(b"")

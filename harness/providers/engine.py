@@ -24,7 +24,6 @@ import math
 import os
 import re
 import secrets
-import shutil
 import socket
 import subprocess
 import sys
@@ -36,7 +35,7 @@ from pathlib import Path
 
 import httpx
 
-from harness import config, lockfile
+from harness import config, lockfile, programs
 from harness.context.hardware import BYTES, free_ram, gpu_memory, model_facts, ollama
 from harness.messages import Message, Reply
 from harness.providers.base import Provider, ProviderError, StreamItem
@@ -152,7 +151,7 @@ def place(m: ModelFile, window: int, cache: str, free: int, extra: int = 0) -> P
 def find_program() -> Path:
     """Ollama's llama-server. Checked, because `--n-cpu-ffn` is recent and Ollama updates itself."""
     exe = "llama-server.exe" if os.name == "nt" else "llama-server"
-    here = shutil.which("ollama")
+    here = programs.find("ollama")
     places = [Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Ollama/lib/ollama", Path("/usr/local/lib/ollama"), Path("/usr/lib/ollama")]
     if here:
         root = Path(here).resolve().parent

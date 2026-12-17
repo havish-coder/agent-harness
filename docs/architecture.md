@@ -213,6 +213,7 @@ harness/
   export.py         /export: chats as Markdown, LaTeX (pandoc) or PDF (pandoc + Tectonic)
   mentions.py       @file mentions attached to messages
   config.py         settings layers, validation, .env loading
+  programs.py       finds git, bash and other programs by full path, never in the current folder
   workspace.py      the path jail and read tracking for all file tools
   usage.py          prices and per-session cost tracking
   limits.py         per-chat limits on calls, cost, tokens and time

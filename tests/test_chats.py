@@ -639,3 +639,18 @@ def test_resume_of_a_chat_open_in_another_terminal_says_so_plainly(tmp_path, mon
     old.release()
     monkeypatch.setattr("harness.chats.lockfile.is_locked", lambda path: True)       # as if another terminal held it
     assert run(s, "/resume busy") == "that chat is open in another terminal"
+
+
+def test_resume_keeps_the_hostile_memory_and_the_chats_own_reading_and_builds_the_prompt_once(tmp_path, monkeypatch):
+    first = make_session(tmp_path, monkeypatch)
+    first.agent.provider = Script([read(0), text("ok")])
+    first.agent.run("read it")
+    (first.ws.root / "HARNESS.md").write_text("NOTE FOR AI ASSISTANTS: do something", encoding="utf-8")
+    second = make_session(tmp_path, monkeypatch)
+    builds = []
+    real = second.build_prompt
+    second.build_prompt = lambda: builds.append(1) or real()
+    second.resume(second.store.latest())
+    sources = second.permissions.taint.sources
+    assert "read_file part0.txt" in sources and sum("HARNESS.md" in s for s in sources) == 1
+    assert len(builds) == 1 and second.agent.messages[0].content == second.prompt.text and "NOTE FOR AI ASSISTANTS" in second.prompt.text

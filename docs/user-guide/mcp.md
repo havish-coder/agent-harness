@@ -46,7 +46,7 @@ Servers go in **your user settings**, `~/.harness/settings.json` (on Windows, `C
 
 The name (`files`, `github`) is yours to choose: 1 to 30 letters, digits, `-` or `_`, without `__`. It becomes part of each tool's name.
 
-The first time the harness sees a server (or after you change its settings) it starts it, all at once, in the workspace folder, and saves its tool list in `~/.harness/cache/mcp/`. After that the harness doesn't start it when it launches: its tools are known from the saved list, the server starts at the first call to one of them, and it stops when the session ends. If the live tool list then differs from the saved one, the saved one is updated for the next launch. Delete the file to force a fresh look. One that doesn't start (a typo, a missing program, no answer
+The first time the harness sees a server (or after you change its settings) it starts it, all at once, and saves its tool list in `~/.harness/cache/mcp/`. After that the harness doesn't start it when it launches: its tools are known from the saved list, the server starts at the first call to one of them, and it stops when the session ends. If the live tool list then differs from the saved one, the saved one is updated for the next launch. Delete the file to force a fresh look. Servers start in the workspace folder if you [trust](untrusted-content.md) it, and otherwise in `~/.harness/mcp`, so a downloaded project's files can't take a server's place; `HARNESS_WORKSPACE` tells them where the workspace is. After `/trust`, restart the harness to move them. One that doesn't start (a typo, a missing program, no answer
 within 30 seconds, a protocol version we don't speak) is reported, and the session goes on without it. Restart the harness after changing
 the settings.
 

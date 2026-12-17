@@ -6,6 +6,7 @@ isn't a file or folder in the workspace (an e-mail address, a decorator) is left
 """
 import re
 
+from harness.security.redact import redacted
 from harness.tools.fs import read_lines
 from harness.workspace import OutsideWorkspace, Workspace
 
@@ -13,10 +14,14 @@ MENTION = re.compile(r"(?<![\w@])@([\w.\-/\\]+[\w/\\])")   # @path, not foo@bar.
 MAX_MENTIONS = 5
 
 
-def expand_mentions(text: str, ws: Workspace) -> tuple[str, list[str]]:
-    """Return (message for the model, list of attached paths)."""
+def expand_mentions(text: str, ws: Workspace, only: str | None = None, redact: bool = False) -> tuple[str, list[str]]:
+    """Return (message for the model, list of attached paths). `only`: just the mentions found in this text (what the user typed, when
+    `text` also holds a command's template). `redact`: hide secrets in what is attached, as in a tool result."""
     attached, blocks = [], []
+    typed = None if only is None else {m.group(1) for m in MENTION.finditer(only)}
     for match in MENTION.finditer(text):
+        if typed is not None and match.group(1) not in typed:
+            continue
         rel = match.group(1).replace("\\", "/")
         try:
             p = ws.path(rel)
@@ -35,5 +40,5 @@ def expand_mentions(text: str, ws: Workspace) -> tuple[str, list[str]]:
         attached.append(rel)
     if not blocks:
         return text, []
-    return text + "\n\nThe user attached these with @ (already read; no need to read them again):\n" + \
-        "\n".join(blocks), attached
+    attachments = "\n".join(blocks)
+    return text + "\n\nThe user attached these with @ (already read; no need to read them again):\n" + (redacted(attachments) if redact else attachments), attached

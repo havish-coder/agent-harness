@@ -98,3 +98,15 @@ def test_line_reader_falls_back_without_a_terminal(tmp_path, monkeypatch):
     assert reader.session is None
     monkeypatch.setattr("builtins.input", lambda prompt: "typed")
     assert reader.read() == "typed"
+
+
+# --- S7: @path only where somebody typed it ----------------------------------------------------------
+
+def test_only_the_mentions_the_user_typed_are_attached_and_secrets_are_hidden(tmp_path):
+    (tmp_path / "a.txt").write_text("key ghp_" + "a" * 36 + "\n", encoding="utf-8")
+    (tmp_path / "b.txt").write_text("B\n", encoding="utf-8")
+    ws = Workspace(tmp_path)
+    text, attached = expand_mentions("look at @a.txt and @b.txt", ws, only="@a.txt", redact=True)
+    assert attached == ["a.txt"] and "ghp_" + "a" * 36 not in text and "B\n" not in text
+    assert expand_mentions("look at @a.txt", ws, only="nothing typed")[1] == []
+    assert "ghp_" in expand_mentions("@a.txt", Workspace(tmp_path))[0]                      # as before when nothing is asked for

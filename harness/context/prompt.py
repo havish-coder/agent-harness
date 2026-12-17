@@ -21,6 +21,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from harness import programs
 from harness.context.tokens import estimate_tokens
 
 SEPARATOR = "\n\n"
@@ -121,7 +122,7 @@ def git_summary(root: Path, timeout: float = 2.0) -> str | None:
     """`branch main, 3 changed files`, or None when this isn't a git work tree (or git isn't there)."""
     try:
         # one call: the first line names the branch (also in a repository with no commits yet), the rest are changes
-        status = subprocess.run(["git", "status", "--porcelain", "--branch"], cwd=root, capture_output=True, text=True,
+        status = subprocess.run(programs.git("status", "--porcelain", "--branch"), cwd=root, capture_output=True, text=True,
                                 timeout=timeout)
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -137,12 +138,36 @@ def git_summary(root: Path, timeout: float = 2.0) -> str | None:
     return f"branch {branch}, " + (f"{changed} changed file{'s' if changed != 1 else ''}" if changed else "no changes")
 
 
-def environment_text(root: Path, shell_name: str, today: datetime.date | None = None, git: bool = True) -> str:
+def git_branch(root: Path) -> str | None:
+    """The branch from .git/HEAD of the workspace or a parent (a `.git` file points at a worktree's folder); a hash when detached.
+    Read directly: git may not be on the PATH."""
+    for folder in (root, *root.parents):
+        git = folder / ".git"
+        try:
+            if git.is_file():                                            # a worktree or submodule: "gitdir: PATH"
+                line = git.read_text(encoding="utf-8").strip()
+                if line.startswith("gitdir:") and line[7:].strip().startswith(("//", "\\\\")):
+                    return None                                              # a network share: asking the file system would contact it
+                git = folder / line[len("gitdir:"):].strip() if line.startswith("gitdir:") else git
+            if git.exists():
+                head = (git / "HEAD").read_text(encoding="utf-8").strip()
+                return head.removeprefix("ref: refs/heads/") if head.startswith("ref:") else head[:7] or None
+        except (OSError, ValueError):                   # unreadable, or not text (UnicodeDecodeError)
+            return None
+    return None
+
+
+def environment_text(root: Path, shell_name: str, today: datetime.date | None = None, git: bool = True,
+                     trusted: bool = True) -> str:
     """Facts the model can't know: today's date, the system and shell commands run in, the git state."""
     today = today or datetime.date.today()
     lines = ["# Environment", f"Date: {today.isoformat()}", f"System: {platform.system()} ({platform.machine()})",
              f"Shell for run_shell: {shell_name}"]
-    summary = git_summary(root) if git else None
+    if git and not trusted:                  # `git status` runs programs a project's .git/config names: until the folder is trusted, only the branch, read from .git/HEAD
+        branch = git_branch(root)
+        summary = f"branch {branch}" if branch else None
+    else:
+        summary = git_summary(root) if git else None
     if summary:
         lines.append(f"Git: {summary} (at session start)")
     return "\n".join(lines)

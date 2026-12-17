@@ -33,6 +33,12 @@ is below 1.0, minor releases may contain breaking changes.
 - The "asking the agent to carry on" line says the real reason. Before, it always said the todo list had open items.
 
 ### Security
+- Opening a project can no longer run its programs before you trust it (ADR 0072). `git status`, which runs what `.git/config` names, and `--worktree` wait for trust; `git`, `bash`, `ollama` and the others are
+  found by full path, never in the folder you started in; MCP servers start outside an untrusted project.
+- A path such as `//server/share/x` is refused before it is looked up: looking contacted that computer, without a question.
+- `for` loops, `printf %n`, `{NAME}>file` and any redirection of `echo`, `printf`, `cd` and the like no longer count as "reads only". `echo x < /dev/tcp/HOST/PORT` opened a connection without asking.
+- `/reset` no longer forgets that untrusted text is still in the prompt. "Accept file edits" for a plan ends with the plan. `@file` in a plan's step or an untrusted project's command attaches nothing; attached files
+  have their secrets hidden; a project's command can't replace yours. A link at `.harness` that leads out of the workspace isn't used: start-up deleted old files behind it.
 - A project's `.env` can set only the providers' API keys (ADR 0069). Before, it could set any variable, so a cloned project could switch approvals off (`HARNESS_PERMISSION_MODE=bypass`) or run a script
   before every command (`BASH_ENV`), and with file edits accepted the agent could write that file itself. Ignored names are listed at start; put them in `~/.harness/.env`. Writing a `.env` now always asks.
 - Shell commands that hide another command no longer count as "reads only" or match an allow pattern: arithmetic and `${...}` expansions, `$` before a line break, carriage returns, `printf -v`, a variable set

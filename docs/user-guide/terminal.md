@@ -52,7 +52,8 @@ you> Explain what @project/shop/cart.py does
 The agent doesn't need to spend a step reading it (it can edit it right away), which is faster
 and cheaper: in one measurement a question about a file took 1,835 input tokens with `@`
 instead of about 5,100 without. Up to 5 mentions per message; a folder attaches its listing.
-Text like `me@example.com` is not a mention.
+Text like `me@example.com` is not a mention. Secrets in an attached file are hidden, as in tool results. Only an `@` you typed attaches a file: not one in a plan's step,
+nor in the text of a command that came with a project you haven't trusted.
 
 ## Approve or deny actions
 Tools that only look at things (listing, reading, searching) run straight away. Any tool that

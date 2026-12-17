@@ -24,6 +24,7 @@ another worktree, or keep working in your own checkout: nothing one does touches
 - If `--workspace` is a folder inside the repository, the session works in the same folder inside the worktree.
 - `--worktree NAME` again resumes the same worktree, with whatever was left in it. A branch whose folder you deleted by hand is checked out
   again, never reset.
+- The folder has to be trusted first (or pass `--trust`): making a worktree runs the repository's hooks and filters.
 - A worktree of a folder you [trusted](untrusted-content.md) is trusted: it holds the same files. The `.env` of your own folder is still read
   (git doesn't copy ignored files into a worktree).
 

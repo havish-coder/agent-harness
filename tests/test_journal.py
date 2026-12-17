@@ -2,6 +2,7 @@
 import json
 import os
 import time
+from pathlib import Path
 
 import pytest
 
@@ -696,3 +697,52 @@ def test_a_local_setting_is_written_without_losing_the_others(tmp_path):
     path.write_text("not json", encoding="utf-8")
     write_local_setting(tmp_path, "journal", "on")
     assert json.loads(path.read_text(encoding="utf-8")) == {"journal": "on"}
+
+
+# --- S9: a .harness that leads out of the workspace is never written to ---------------------------------------------------------
+
+def link(where, target):
+    try:
+        os.symlink(target, where, target_is_directory=True)
+    except OSError:                                    # Windows without the symlink privilege: a junction needs none
+        import subprocess
+        made = subprocess.run(["cmd", "/c", "mklink", "/J", str(where), str(target)], capture_output=True) if os.name == "nt" else None
+        if made is None or made.returncode != 0:
+            pytest.skip("can't make a link here")
+
+
+@pytest.mark.parametrize("which", [".harness", ".harness/tool-results", ".harness/graph", ".harness/progress.md"])
+def test_a_link_that_leads_out_gets_no_sweep_no_results_no_index_no_journal(tmp_path, monkeypatch, which):
+    from harness.graph.index import update
+    monkeypatch.setattr(config, "USER_DIR", tmp_path / "home")
+    root, outside = tmp_path / "proj", tmp_path / "outside"
+    root.mkdir()
+    (root / "a.py").write_text("x = 1\n", encoding="utf-8")
+    outside.mkdir()
+    parent = root / Path(which).parent
+    parent.mkdir(parents=True, exist_ok=True)
+    if which.endswith(".md"):                          # a file can't be a junction: a symlink or nothing
+        try:
+            os.symlink(outside / "progress.md", root / which)
+        except OSError:
+            pytest.skip("can't make a file link here")
+    else:
+        link(root / which, outside)
+    old = outside / "old.txt"
+    old.write_text("old", encoding="utf-8")
+    os.utime(old, (1, 1))
+    seen = []
+
+    class Warns(Quiet):
+        def warn(self, text_):
+            seen.append(text_)
+    s = Session(Settings(save_chats=False, auto_memory="off", journal="auto"), Workspace(root), Warns(), PlainApprover())
+    assert len([w for w in seen if "leads outside" in w]) == 1
+    assert old.exists()                                                  # not swept
+    assert (s.agent.tools.results_dir is None) == (which in (".harness", ".harness/tool-results"))
+    assert s.settings.journal == "off"
+    if which in (".harness", ".harness/graph"):
+        with pytest.raises(ValueError):
+            update(root)
+    assert sorted(p.name for p in outside.iterdir()) == ["old.txt"]
+    s.close()

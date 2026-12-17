@@ -266,7 +266,7 @@ sections, **most stable first**:
 | untrusted content | the rule for text wrapped in `<untrusted>` tags ([details](untrusted-content.md)) | with the `fence_untrusted` setting |
 | clearing rule | what a `[cleared to save space ...]` note means (only while `microcompact` is on) | with the `microcompact` setting |
 | output style | the style chosen with `/style` (none for `default`) | with `/style` |
-| environment | today's date, the system, the shell `run_shell` uses, the git branch and how many files changed | per session |
+| environment | today's date, the system, the shell `run_shell` uses, the git branch and, in a folder you trust, how many files changed | per session |
 | workspace files | a listing of the folder, taken at session start | per session |
 
 `/prompt` lists them with their cost:

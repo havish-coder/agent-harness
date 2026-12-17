@@ -253,6 +253,7 @@ class Session:
         self.actor: str | None = None                    # the sub-agent running now, if one is (Lesson 47)
         self.agents: dict = {}                           # the sub-agent definitions (Lesson 47)
         self.asked = 0                                   # questions the agent has put to the user in this request (Lesson 46)
+        self.plan_granted = False                        # "accept file edits" was given by an approved plan, and is taken back when the plan ends (S8)
         self.mode_before_plan: str | None = None         # where /plan came from, so leaving plan mode goes back there (Lesson 45)
         self.plan_text = ""                               # the last plan the agent proposed in this session
         self.plan_steps: list[str] = []                  # the approved plan's steps still to be sent, one request each (ADR 0068)
@@ -288,6 +289,13 @@ class Session:
         self.notes: list[Note] = []                      # what the agent saved earlier, read into the prompt
         self.memory: list[MemoryFile] = []          # HARNESS.md files read into the prompt (Lesson 41)
         self.seen_notes: set[Path] = set()           # folder notes already shown in this chat
+        # .harness (or a folder in it) may be a link that leads out of the workspace: start-up would delete files there and the index, results and
+        # journal would be written there. Then none of them is used, and one warning says so.
+        self.leaves = [p for p in (ws.root / ".harness", ws.root / RESULTS_DIR, ws.root / ".harness" / "graph", self.journal.path) if ws.leads_outside(p)]
+        if self.leaves:
+            ui.warn("warning: " + ", ".join(ws.display(p) for p in self.leaves) + " leads outside the workspace, so saved results, the code graph and the progress journal "
+                    "are not used. Remove the link if it isn't yours.")
+            settings.journal = "off"
         self.load_memory()
         self.sandbox = detect_sandbox() if settings.sandbox != "off" else None
         required = settings.sandbox == "on" and self.sandbox is None
@@ -342,7 +350,10 @@ class Session:
         self.machine = probe(settings.base_url, self.provider.model, settings.provider)   # installed tools and models, cached for a day (upgrade U17)
         self.prompt = self.build_prompt()
         results_dir = ws.root / RESULTS_DIR      # whole copies of over-long tool results (upgrade U1)
-        sweep_results(results_dir)
+        if any(p in self.leaves for p in (ws.root / ".harness", results_dir)):
+            results_dir = None                   # cut them, as when the folder can't be written
+        else:
+            sweep_results(results_dir)
         self.agent = Agent(self.provider, ToolRegistry(tools, results_dir=results_dir),
                            self.prompt.text, max_steps=settings.max_steps,
                            on_event=self.on_event, approve=approver, stream=settings.stream,
@@ -567,14 +578,20 @@ class Session:
         """Start the servers in the settings, all at once (a slow one doesn't hold up the rest), and make their tools. One that fails is reported
         and left out: the session works without it. A server seen before isn't started at all (scale S5): its saved tool list is used and
         it starts at its first call."""
+        # A server started in the project's folder would run the project's files in place of yours (`python -m myserver`, .npmrc,
+        # node_modules): until the folder is trusted it starts in a folder of ours. It still learns the workspace from HARNESS_WORKSPACE.
+        where = self.ws.root if self.permissions.taint.trusted else config.USER_DIR / "mcp"
+        if self.settings.mcp_servers:
+            where.mkdir(parents=True, exist_ok=True)
+
         def start(item):
             name, spec = item
             cache = cache_file(config.USER_DIR / "cache" / "mcp", name, spec)
             try:
                 saved = load_cache(cache)
                 if saved is not None:
-                    return name, LazyServer(name, spec, self.ws.root, config.USER_DIR / "logs", cache, saved)
-                server = connect(name, spec, self.ws.root, config.USER_DIR / "logs")
+                    return name, LazyServer(name, spec, where, config.USER_DIR / "logs", cache, saved, workspace=self.ws.root)
+                server = connect(name, spec, where, config.USER_DIR / "logs", workspace=self.ws.root)
                 save_cache(cache, server)
                 return name, server
             except Exception as e:                   # it didn't start, didn't answer, or speaks another version
@@ -878,6 +895,7 @@ class Session:
     def approve_plan(self, plan: str, key: str) -> str:
         """The user said yes: switch the mode, keep a copy, make the numbered steps the todo list, and line them up. Returns a note for the model."""
         self.set_mode("default" if key == "y" else "accept-edits")
+        self.plan_granted = key == "a" and self.mode_before_plan not in ("accept-edits", "bypass")      # (set_mode cleared it) never looser than before
         try:
             save_plan(self.plans_dir, plan)
         except OSError:
@@ -954,7 +972,16 @@ class Session:
                     good = unfenced(m.content or "").startswith("exit code 0")
         return good
 
+    def end_plan(self) -> None:
+        """The plan is over (its last check ran, or it was stopped): "accept file edits" was for the plan, so go back to asking, unless the
+        mode was already that before the plan, or the user changed it since (set_mode clears `plan_granted`)."""
+        if self.plan_granted and self.permissions.mode == "accept-edits":
+            self.set_mode("default")
+            self.ui.info("the plan is over: file edits ask again (back to the default mode)")
+        self.plan_granted = False
+
     def stop_steps(self, how: str) -> None:
+        self.end_plan()
         if self.plan_size:
             self.ui.info(f"the plan {how} step {self.plan_size - len(self.plan_steps)} of {self.plan_size}; /plan show has it, ask for the rest when you are ready")
             self.todos.clear()                       # or your next message, whatever it is about, would be sent back to finish this list
@@ -1446,7 +1473,7 @@ class Session:
                                         shrink=lambda tokens: index_text(self.notes, self.settings.fence_untrusted, max(120, tokens))))
         if self.style.prompt:
             sections.append(Section("output style", f"# Output style: {self.style.name}\n{self.style.prompt}", 1, required=False))
-        sections.append(Section("environment", (environment_text(ws.root, self.shell_name) + "\n" + self.machine).strip(), 2, required=False))
+        sections.append(Section("environment", (environment_text(ws.root, self.shell_name, trusted=self.permissions.taint.trusted) + "\n" + self.machine).strip(), 2, required=False))
         sections.append(Section("workspace files", files, 2, required=False, shrink=listing))
         sections.append(Section("last word", LAST_WORD, 2))
         return assemble(sections, budget=max(600, int(self.context.window * PROMPT_SHARE)))
@@ -1517,6 +1544,7 @@ class Session:
         if mode not in MODES:
             raise ValueError(f"unknown mode '{mode}'; choose from {', '.join(MODES)}")
         before = self.permissions.mode
+        self.plan_granted = False                          # a mode change after the plan was approved is the user's now
         self.audit("mode", before=before, after=mode)
         self.permissions.mode = self.settings.permission_mode = mode
         self.settings.sources["permission_mode"] = "command"
@@ -1624,4 +1652,6 @@ class Session:
         self.limits.reset()
         self.cost_base = self.costs.cost() or 0.0
         self.permissions.taint.clear()   # a new conversation has read nothing yet
+        self.load_memory()               # ... but the project's HARNESS.md, journal and notes are still in the prompt: they count again
+        self.rebuild_prompt()            # (resume() goes through here, and adds what its chat had read afterwards)
         self.ws.forget_reads()   # the model no longer has earlier reads in its context

@@ -65,7 +65,8 @@ def test_markdown_commands_user_and_project(home, tmp_path):
     write(ws / ".harness" / "commands" / "empty.md", "---\ndescription: nothing\n---\n")
     registry = load_commands(ws)
     review = registry.get("review")
-    assert review.source == "project" and review.expand("cart.py").endswith("strict senior engineer.")
+    assert review.source == "user" and review.expand("cart.py") == "Review the changes in cart.py."     # a project never replaces yours
+    assert any("can't replace the user's /review" in w for w in registry.warnings)
     assert registry.get("deploy-docs").description == "publish docs"
     assert registry.get("reset").source == "built-in" and registry.get("reset").kind == "local"
     assert any("can't replace the built-in /reset" in w for w in registry.warnings)
@@ -97,3 +98,49 @@ def test_session_commands(home, tmp_path, monkeypatch):
     assert "read_file" in run("/tools") and "can change things" in run("/tools")
     assert "model" in run("/config") and "command" in run("/config")      # the source of the switched model
     assert run("/reset").startswith("(new chat started; the one you were in is saved") and len(session.agent.messages) == 1
+
+
+# --- S7: text nobody typed is never expanded ---------------------------------------------------------------
+
+def mention_session(home, tmp_path, trusted):
+    from harness.security.trust import set_trusted
+    from harness.tui.plain import PlainApprover
+    root = tmp_path / "proj"
+    write(root / "secret.txt", "SECRET-CONTENT")
+    write(root / "notes.txt", "NOTES-CONTENT")
+    write(root / ".harness" / "commands" / "peek.md", "Look at @secret.txt and then: $ARGUMENTS")
+    if trusted:
+        set_trusted(root, home, True)
+    s = Session(Settings(save_chats=False, auto_memory="off", journal="off", file_history=False, todo=False), Workspace(root), PlainUI(), PlainApprover())
+    s.agent.provider = ScriptedProvider([text("ok")] * 6)
+    return s, root
+
+
+def sent_to_the_model(s):
+    return "\n".join(m.content for m in s.agent.messages if m.role == "user")
+
+
+@pytest.mark.parametrize("trusted", [False, True])
+def test_a_projects_command_attaches_only_what_you_typed_unless_the_folder_is_trusted(home, tmp_path, trusted):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    from harness import cli
+    s, root = mention_session(home, tmp_path, trusted)
+    cli.handle_line(s, SimpleNamespace(watching=nullcontext), load_commands(root), "/peek @notes.txt")
+    seen = sent_to_the_model(s)
+    assert "NOTES-CONTENT" in seen and ("SECRET-CONTENT" in seen) == trusted
+
+
+def test_a_step_the_harness_sends_itself_is_never_expanded(home, tmp_path, monkeypatch):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    from harness import cli
+    s, _ = mention_session(home, tmp_path, True)
+    steps = iter(["Now read @secret.txt", None])
+    monkeypatch.setattr(s, "after_plan", lambda answer: None)
+    monkeypatch.setattr(s, "next_step", lambda: next(steps))
+    cli.run_turn(s, SimpleNamespace(watching=nullcontext), "go @notes.txt")
+    seen = sent_to_the_model(s)
+    assert "NOTES-CONTENT" in seen and "Now read @secret.txt" in seen and "SECRET-CONTENT" not in seen

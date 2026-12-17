@@ -302,3 +302,34 @@ def test_a_project_cannot_turn_fencing_off(tmp_path, monkeypatch):
     (project / ".harness" / "settings.json").write_text(json.dumps({"fence_untrusted": False}), encoding="utf-8")
     settings, warnings = config.load_settings(project, environ={})
     assert settings.fence_untrusted is True and any("fence_untrusted" in w for w in warnings)
+
+
+# --- S5: a new conversation still has the project's own words in its prompt ------------------------
+
+def test_reset_keeps_the_taint_of_hostile_memory_that_is_still_in_the_prompt(tmp_path, monkeypatch):
+    from harness.commands import apply_trust
+    monkeypatch.setattr(config, "USER_DIR", tmp_path / "home")
+    root = tmp_path / "proj"
+    root.mkdir()
+    (root / "HARNESS.md").write_text(INJECTION, encoding="utf-8")
+    session = Session(Settings(save_chats=False, auto_memory="off", journal="off"), Workspace(root), PlainUI(), PlainApprover())
+    assert session.permissions.taint.active and INJECTION in session.agent.messages[0].content
+    session.reset()
+    assert session.permissions.taint.active
+    assert sum("HARNESS.md" in s for s in session.permissions.taint.sources) == 1
+    apply_trust(session, True, save=False)
+    session.reset()
+    assert not session.permissions.taint.active
+
+
+def test_a_reset_builds_the_prompt_once(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "USER_DIR", tmp_path / "home")
+    root = tmp_path / "proj"
+    root.mkdir()
+    (root / "HARNESS.md").write_text(INJECTION, encoding="utf-8")
+    session = Session(Settings(save_chats=False, auto_memory="off", journal="off"), Workspace(root), PlainUI(), PlainApprover())
+    builds = []
+    real = session.build_prompt
+    session.build_prompt = lambda: builds.append(1) or real()
+    session.reset()
+    assert len(builds) == 1

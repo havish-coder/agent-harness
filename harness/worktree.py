@@ -17,6 +17,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from harness import programs
+
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")     # one folder name: no "/", no "..", nothing git or Windows would read as special
 FOLDER = Path(".harness") / "worktrees"
 
@@ -37,7 +39,7 @@ class Worktree:
 
 def git(cwd: Path, *args: str, check: bool = True) -> str:
     try:
-        done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, timeout=60)
+        done = subprocess.run(programs.git(*args), cwd=cwd, capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired) as e:
         raise WorktreeError(f"git {args[0]}: {e}") from None
     if check and done.returncode != 0:

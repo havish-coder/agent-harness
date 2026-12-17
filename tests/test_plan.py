@@ -666,3 +666,106 @@ def test_the_split_is_used_only_when_it_is_better(tmp_path, monkeypatch):
         assert SPLIT_PLAN(s, BUILD) == []
     s.agent.provider = ScriptedProvider([])               # the model server is gone
     assert SPLIT_PLAN(s, BUILD) == []
+
+
+# --- S8: "accept file edits" for the plan only ---------------------------------------------------------------------------
+
+def watch_modes(s):
+    """The permission mode at the start of every request the agent runs."""
+    seen, real = [], s.agent.run
+
+    def run_(message, *a, **k):
+        seen.append(s.permissions.mode)
+        return real(message, *a, **k)
+    s.agent.run = run_
+    return seen
+
+
+def test_after_the_plan_ends_the_mode_goes_back_to_default_but_every_step_ran_with_the_approved_one(tmp_path, monkeypatch):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    from harness import cli
+    s = make_session(tmp_path, monkeypatch, mode="plan")
+    seen = watch_modes(s)
+    s.ui.answers = ["a"]
+    s.agent.provider = ScriptedProvider([text(ANSWER), *(text("Done.") for _ in range(16))])
+    cli.run_turn(s, SimpleNamespace(watching=nullcontext), "plan the fix")
+    assert seen[0] == "plan" and set(seen[1:]) == {"accept-edits"} and len(seen) >= 3         # the steps and the last check
+    assert s.permissions.mode == "default" and s.settings.permission_mode == "default"
+
+
+def test_a_plan_with_no_steps_still_runs_its_implement_request_with_the_approved_mode(tmp_path, monkeypatch):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    from harness import cli
+    s = make_session(tmp_path, monkeypatch, mode="plan")
+    seen = watch_modes(s)
+    s.ui.answers = ["a"]
+    s.agent.provider = ScriptedProvider([text("Goal: tidy up\n\n- delete the old file\n- rename the folder\n- fix the imports"), text("Done.")])
+    monkeypatch.setattr("harness.session.looks_like_plan", lambda answer: True)
+    cli.run_turn(s, SimpleNamespace(watching=nullcontext), "plan it")
+    assert seen == ["plan", "accept-edits"] and s.permissions.mode == "default"
+
+
+def test_a_plan_approved_inside_a_turn_with_exit_plan_mode_also_ends(tmp_path, monkeypatch):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    from harness import cli
+    s = make_session(tmp_path, monkeypatch, mode="plan")
+    s.ui.answers = ["a"]
+    s.agent.provider = ScriptedProvider([tool_calls(ToolCall("p", "exit_plan_mode", {"plan": PLAN})), *(text("ok") for _ in range(16))])
+    cli.run_turn(s, SimpleNamespace(watching=nullcontext), "plan it")
+    assert s.permissions.mode == "default"
+
+
+@pytest.mark.parametrize("before, after", [("accept-edits", "accept-edits"), ("bypass", "accept-edits"), ("default", "default")])
+def test_it_never_goes_to_a_looser_mode_than_the_one_before_the_plan(tmp_path, monkeypatch, before, after):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    from harness import cli
+    s = make_session(tmp_path, monkeypatch, mode=before)
+    s.enter_plan()
+    s.ui.answers = ["a"]
+    s.agent.provider = ScriptedProvider([tool_calls(ToolCall("p", "exit_plan_mode", {"plan": PLAN})), *(text("ok") for _ in range(16))])
+    cli.run_turn(s, SimpleNamespace(watching=nullcontext), "plan it")
+    assert s.permissions.mode == after
+
+
+def test_a_mode_the_user_chose_meanwhile_stays(tmp_path, monkeypatch):
+    s = make_session(tmp_path, monkeypatch, mode="plan")
+    s.approve_plan(PLAN, "a")
+    s.set_mode("bypass")
+    s.end_plan()
+    assert s.permissions.mode == "bypass"
+
+
+@pytest.mark.parametrize("how", ["escape", "error", "refusal"])
+def test_stopping_the_plan_also_goes_back(tmp_path, monkeypatch, how):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    from harness import cli
+    s = make_session(tmp_path, monkeypatch, mode="plan")
+    s.ui.answers = ["a"]
+    calls = []
+    real = s.agent.run
+
+    def run_(message, *a, **k):
+        calls.append(message)
+        if len(calls) == 1:
+            return real(message, *a, **k)
+        if how == "escape":
+            raise KeyboardInterrupt
+        if how == "refusal":
+            answer = real(message, *a, **k)
+            s.agent.denied = True
+            return answer
+        return real(message, *a, **k)                                  # the provider has no reply left: a ProviderError
+    s.agent.run = run_
+    s.agent.provider = ScriptedProvider([text(ANSWER)] + ([text("Done.")] if how == "refusal" else []))
+    cli.run_turn(s, SimpleNamespace(watching=nullcontext), "plan the fix")
+    assert len(calls) >= 2 and s.permissions.mode == "default"

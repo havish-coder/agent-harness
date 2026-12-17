@@ -33,6 +33,8 @@ CREATE INDEX IF NOT EXISTS refs_path ON refs(path);
 
 def connect(root: Path) -> sqlite3.Connection:
     folder = Path(root) / ".harness" / "graph"
+    if any(Workspace(root).leads_outside(p) for p in (folder.parent, folder)):       # a link that leads out of the workspace: nothing is written there
+        raise ValueError(f"{folder} leads outside the workspace, so there is no code graph here. Remove the link if it isn't yours.")
     folder.mkdir(parents=True, exist_ok=True)
     if not (folder / ".gitignore").exists():
         (folder / ".gitignore").write_text("*\n", encoding="utf-8")   # scale S5: generated data stays out of the project's git status

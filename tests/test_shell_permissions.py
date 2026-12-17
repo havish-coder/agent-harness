@@ -405,3 +405,27 @@ def test_the_approval_prompt_shows_the_risks(ws, shell, monkeypatch, capsys):
     PlainApprover()(call, shell, decision=Permissions(ws).decide(call, shell))
     out = capsys.readouterr().out
     assert "! deletes files (rm -r)" in out and "! uses the network (curl)" in out
+
+
+# --- S2: every safe program gets the redirect rule of the readers --------------------------------
+
+@pytest.mark.parametrize("command", ["echo hi < a.txt", "pwd < a.txt", "cd sub < a.txt", "true > /dev/null 2>&1"])
+def test_a_safe_program_with_a_redirection(ws, shell, command):
+    (ws.root / "sub").mkdir(exist_ok=True)
+    expected = "allow" if "/dev/null" in command else "ask"
+    assert decide(Permissions(ws), shell, command).action == expected
+
+
+def test_an_input_redirection_must_be_inside_for_an_allow_rule(ws, shell):
+    perms = perms_with(ws, PYTEST)
+    assert decide(perms, shell, "python -m pytest < a.txt").action == "allow"
+    assert decide(perms, shell, "python -m pytest < /dev/null").action == "allow"
+    assert decide(perms, shell, "python -m pytest < ../other.txt").action == "ask"
+    assert decide(perms, shell, "python -m pytest < /etc/passwd").action == "ask"
+
+
+def test_cd_in_powershell_does_not_crash(ws, shell):
+    (ws.root / "sub").mkdir(exist_ok=True)
+    shell.dialect = "powershell"
+    assert decide(Permissions(ws), shell, "cd sub").action == "allow"
+    assert decide(Permissions(ws), shell, "cd ..").action == "ask"

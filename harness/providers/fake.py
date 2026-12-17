@@ -19,6 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from harness import programs
 from harness.messages import Message, Reply, ToolCall, Usage, message_to_dict, reply_from_dict, reply_to_dict
 from harness.providers.base import ProviderError
 
@@ -27,7 +28,7 @@ def committed_copy(repo: Path, folder: str, dest: Path) -> Path:
     """Copy `repo/folder` to `dest`, only the files git tracks. Files a user added while trying
     the agent would change the workspace snapshot in the system prompt and break replays.
     Outside a git checkout, everything is copied."""
-    listed = subprocess.run(["git", "ls-files", "-z", folder], cwd=repo, capture_output=True, text=True)
+    listed = subprocess.run(programs.git("ls-files", "-z", folder), cwd=repo, capture_output=True, text=True)
     files = [f for f in listed.stdout.split("\0") if f] if listed.returncode == 0 else []
     if not files:
         shutil.copytree(repo / folder, dest, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))

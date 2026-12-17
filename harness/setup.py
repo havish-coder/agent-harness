@@ -17,7 +17,7 @@ from pathlib import Path
 
 import httpx
 
-from harness import config
+from harness import config, programs
 from harness.config import MIN_WINDOW, write_setting
 from harness.context import bench, hardware
 from harness.context.hardware import FLOOR
@@ -55,7 +55,9 @@ def restart_ollama(cache_type: str, ask=input, say=print) -> None:
         ask("Press Enter when Ollama is running again ")
         return
     for command in run:
-        subprocess.run(command, capture_output=True)        # taskkill fails when the program isn't running: fine
+        found = programs.find(command[0])
+        if found:
+            subprocess.run([found, *command[1:]], capture_output=True)        # taskkill fails when the program isn't running: fine
     time.sleep(2)
     subprocess.Popen(launch, creationflags=getattr(subprocess, "DETACHED_PROCESS", 0), close_fds=True)
     say("restarting Ollama ...")

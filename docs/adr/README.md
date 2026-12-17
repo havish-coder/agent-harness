@@ -78,3 +78,4 @@ Copy [the template](template.md) to `NNNN-short-title.md` with the next number.
 | [0069](0069-a-projects-env-file-sets-only-api-keys-and-unclear-commands-ask.md) | A project's `.env` sets only API keys, and a command we can't read in full asks | Accepted |
 | [0070](0070-plan-mode-refuses-what-changes-the-project-and-nothing-else.md) | Plan mode refuses what changes the project, and nothing else | Accepted |
 | [0071](0071-whole-functions-are-merged-by-name-and-the-result-is-proved.md) | Whole functions are merged by name, and the result is proved | Accepted; not yet measured with a model |
+| [0072](0072-nothing-of-a-project-runs-before-you-trust-it.md) | Nothing of a project runs before you trust it, and a path is judged before it is touched | Accepted |

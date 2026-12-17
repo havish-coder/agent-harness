@@ -85,7 +85,7 @@ def test_install_from_git_clones_shallow_and_drops_the_history(tmp_path, monkeyp
         return subprocess.CompletedProcess(command, 0, "", "")
     monkeypatch.setattr(plugins.subprocess, "run", clone)
     p = install("https://example.com/someone/greeter.git", tmp_path / "user")
-    assert seen[0][:5] == ["git", "clone", "--depth", "1", "--"] and seen[0][5] == "https://example.com/someone/greeter.git"
+    assert seen[0][1:7] == ["-c", "core.fsmonitor=false", "clone", "--depth", "1", "--"] and seen[0][7] == "https://example.com/someone/greeter.git"
     assert p.name == "greeter" and not (p.root / ".git").exists()
 
 
