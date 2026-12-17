@@ -106,3 +106,18 @@ def test_nothing_is_saved_in_plan_mode_or_after_a_real_write(tmp_path, monkeypat
 def test_the_cpp_is_complete():
     (code,) = [c for lang, c, _ in code_blocks(PASTED) if lang == "cpp"]
     assert code.count("{") == code.count("}") and re.search(r"int main\(\)", code)
+
+
+def test_a_fix_of_a_file_you_have_is_not_saved_as_a_new_one(tmp_path, monkeypatch):
+    """Granite 4 tiny, asked "app.py crashes. Fix it and run it.", pasted new code, and app-2.py appeared beside the broken app.py."""
+    for n, request in enumerate(("app.py crashes. Fix it and run it.", "update app.py so it prints the total", "fix the bug and save the file app.py")):
+        s = make_session(tmp_path / str(n), monkeypatch, todo=False)
+        (s.ws.root / "app.py").write_text("broken")
+        _, _, asked, _ = ask(tmp_path, monkeypatch, request, text(f"```python\n{LONG}\n```"), text("I can't."), text("I can't."), session=s)
+        assert asked == [] and files(s) == ["app.py"], request
+        assert sum("app.py is unchanged" in m.content and "edit_file" in m.content for m in s.agent.messages) == 1
+
+
+def test_run_it_alone_is_not_a_request_for_a_file(tmp_path, monkeypatch):
+    s, _, asked, _ = ask(tmp_path, monkeypatch, "run it and show me the code", text(f"```python\n{LONG}\n```"), todo=False)
+    assert asked == [] and files(s) == []

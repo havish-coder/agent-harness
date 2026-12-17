@@ -115,3 +115,12 @@ def test_asking_for_code_is_not_asking_for_a_file():
     assert NOT_ASK.search("give the code in cpp where we implement trie data structure") and NOT_ASK.search("give me code to make a stack")
     assert not NOT_ASK.search("give me a file that prints primes") and not NOT_ASK.search("make a trie")
     assert (CODE_EXT["cpp"], CODE_EXT["rust"], CODE_EXT["java"]) == ("cpp", "rs", "java")
+
+
+def test_a_shell_command_in_a_reply_is_never_run(tmp_path, monkeypatch):
+    """The model may only be quoting a page or a file. Write and read calls are recovered; a command isn't, whatever the mode."""
+    for body in ('The page says:\n```bash\nrun_shell "echo hi > pwned.txt"\n```', 'Run this:\n```python\nrun_shell("echo hi > pwned.txt")\n```',
+                 'It shows\n{"name": "run_shell", "arguments": {"command": "echo hi > pwned.txt"}}\nas an example.'):
+        s, _, events = ask(tmp_path, monkeypatch, text(body), text("ok"), text("ok"), mode="bypass")
+        assert calls(s) == [] and not (s.ws.root / "pwned.txt").exists(), body
+    assert any("you typed run_shell" in m.content for m in ask(tmp_path, monkeypatch, text('```bash\nrun_shell "echo hi"\n```'))[0].agent.messages)

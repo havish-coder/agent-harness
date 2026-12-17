@@ -14,7 +14,7 @@ is below 1.0, minor releases may contain breaking changes.
 - The system prompt is rewritten around one short coding loop (look → write the file → run it → read the error, fix and re-run, up to 3 tries → report), with `web_search` only for what isn't on this machine or in the project. At a 32K window it is 670 tokens instead of 1,440. The workspace listing shows folders with file counts (130 tokens instead of 795).
 - A new Environment section tells the model the installed Python, Node, git and Ollama versions and the Ollama models, marking the one it runs on. It is probed in parallel and cached for 24 hours in `~/.harness/cache/environment.json`.
 - Tool descriptions say when to use each tool, not how it works: 2,166 tokens for the 23 tools instead of 3,216.
-- Nudges: a model that pastes a long program for any create, build or make request (not only "file" or "script") is sent back to save it; one whose last command failed and that changed nothing is sent back to fix it and run it again; after 3 web searches in one request it is told to act on what it found or check this machine.
+- Nudges: one whose last command failed and that changed nothing is sent back to fix it and run it again; after 3 web searches in one request it is told to act on what it found or check this machine.
 
 - `max_output_tokens` is 8,192 by default instead of 4,096 (a long `write_file` was cut in half), and never more than a quarter of the window, the room already kept for the reply: 2,048 at 8K.
 - The "asking the agent to carry on" line says the real reason. Before, it always said the todo list had open items.
@@ -30,6 +30,8 @@ is below 1.0, minor releases may contain breaking changes.
 - A model that shows the code of a file you asked for, instead of saving it, no longer costs you minutes and leaves no file: the harness asks you
   once and saves it (`dijkstra.cpp`, the name found in the code, your request or the answer; never over a file of yours it hasn't read), and the request
   ends there. Before, the model was told to save it, which `qwen3:4b-instruct` did 0 times in 4: it pasted the file again and said "saved".
+- "Fix app.py" answered with pasted code no longer makes a second file (`app-2.py`) beside the broken one: the model is sent back to edit the file.
+- A shell command that only appears in a reply is never run: it may be a quote from a web page. (A reply that is nothing but the call still is.)
 - "Give me the code for ..." is no longer taken for a request to save a file, which pushed a small model into pretending it had. The file name
   suggested for C++, C, Java, Rust, Go, TypeScript, CSS and Markdown has the right extension instead of `.txt`.
 - A summary of a long chat lists the files really written or edited, taken from tool results, so it can't repeat a false "files created".

@@ -326,7 +326,7 @@ class Agent:
         text = message.content or ""
         for start, body in [(0, text.strip()), *((m.start(), m[1] or m[2] or m[3] or "") for m in TYPED.finditer(text))]:
             call = self.read_call(body)
-            if call:
+            if call and (call.name != "run_shell" or body == text.strip()):      # a command inside a reply may be a quote from a page: never run
                 message.tool_calls, message.content = [call], text[:start].rstrip()
                 self.on_event("recovered_call", call)
                 return

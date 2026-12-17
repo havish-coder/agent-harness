@@ -121,12 +121,15 @@ TYPED_NUDGE = ("[Note from the harness: you typed {names} as text. Text in your 
                "Make a real tool call instead.]")
 CLAIM_NUDGE = ("[Note from the harness: no file was written: you said {names} was saved, but you made no tool call. "
                "Call write_file now with the full content, or tell the user it isn't saved.]")
+EDIT_NUDGE = ("[Note from the harness: you showed the code but {name} is unchanged. Read it with read_file, change it with edit_file, "
+              "and if you were asked to run it, run it with run_shell.]")
 FAIL_NUDGE = ("[Note from the harness: The last command failed ({status}). Read the error, fix it with edit_file, and run it again "
               "- or say why it can't be fixed.]")
 VERIFY_NUDGE = ("[Note from the harness: You changed files but didn't run them. Run it with run_shell to check before you answer.]")
 VERIFY_ASK = re.compile(r"\b(run|fix|test|check)\b", re.I)
 # A request to make something: any create/build/make/implement/write/generate, whatever the noun; not a question about code that exists.
-FILE_ASK = re.compile(r"\b(make|create|build|generate|implement|write|save)\b|\brun (it|the file|this)\b", re.I)
+FILE_ASK = re.compile(r"\b(make|create|build|generate|implement|write|save)\b", re.I)
+CHANGE_ASK = re.compile(r"\b(fix|repair|debug|change|edit|update|modify|improve|refactor|rewrite|add)\b", re.I)      # about a file that is already there
 NOT_ASK = re.compile(r"\bgive\b(?=.*\bcode\b)(?!.*\bfile\b)|^\W*(explain|show|describe|what|how|why|where|which|who|when)\b|\bhow (does|do|is)\b", re.I)
 # The extension of a code block's language; a file name ending in one of them is taken for a file.
 CODE_EXT = {"python": "py", "py": "py", "javascript": "js", "js": "js", "jsx": "jsx", "typescript": "ts", "ts": "ts", "tsx": "tsx", "html": "html", "css": "css",
@@ -910,7 +913,7 @@ class Session:
 
     def finish_check(self) -> str | None:
         """Open todos first, then calls typed as text and files only claimed, then a command that failed and was left (upgrade U17)."""
-        return (self.open_todos() if self.settings.todo else None) or self.typed_call() or self.failed_run() or self.unverified()
+        return (self.open_todos() if self.settings.todo else None) or self.typed_call() or self.unedited() or self.failed_run() or self.unverified()
 
     def typed_call(self) -> str | None:
         """The answer has a visible tool's call typed as text, not made (follow-up F2): say what that did. The agent allows two such notes per request."""
@@ -941,13 +944,28 @@ class Session:
                 changed = False
         return VERIFY_NUDGE if changed else None
 
+    def to_change(self, ask: str) -> str | None:
+        """The file this request asks to change, when it is there already: pasted code is then an edit that wasn't made, not a new file."""
+        if not CHANGE_ASK.search(ask):
+            return None
+        return next((m[1] for m in FILE_NAME.finditer(ask) if (self.ws.root / m[1]).is_file()), None)
+
+    def unedited(self) -> str | None:
+        """Code was shown for a file the request asks to change, and nothing was written: say so, once."""
+        msgs = self.agent.messages[self.agent.turn_start:]
+        name = self.to_change(msgs[0].content or "")
+        if (name is None or NOT_ASK.search(msgs[0].content or "") or self.permissions.mode == "plan" or not self.file_blocks(msgs[-1].content or "", SHORT_FILE)
+                or any(c.name in ("write_file", "edit_file") for m in msgs for c in m.tool_calls) or any(EDIT_NUDGE[:50] in (m.content or "") for m in msgs)):
+            return None
+        return EDIT_NUDGE.format(name=name)
+
     def code_to_save(self, text: str) -> list[ToolCall]:
         """A file was asked for, the reply shows its code and nothing was written: the write_file calls that save it (follow-up F4). The user is asked
         as for any write. A reply that only says "saved" (after "save it") means the code of an earlier answer."""
         msgs = self.agent.messages[self.agent.turn_start:]
         ask = msgs[0].content or ""
         tool = self.agent.tools.get("write_file")
-        if (self.permissions.mode == "plan" or tool is None or not self.agent.tools.shown(tool) or not FILE_ASK.search(ask) or NOT_ASK.search(ask)
+        if (self.permissions.mode == "plan" or tool is None or not self.agent.tools.shown(tool) or not FILE_ASK.search(ask) or NOT_ASK.search(ask) or self.to_change(ask)
                 or any(c.name in ("write_file", "edit_file") for m in msgs for c in m.tool_calls)):
             return []
         named = re.search(r"\bfiles?\b", ask, re.I) or FILE_NAME.search(ask)
