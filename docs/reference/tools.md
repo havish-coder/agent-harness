@@ -123,13 +123,17 @@ Checked **before** you are asked to approve (a failing check returns an error to
 | `old_string` occurs exactly once (unless `replace_all`) | the line numbers of every occurrence, to add context |
 | `old_string` occurs at all | the most similar line in the file |
 | UTF-8 text, under 1 MB | it can't be edited safely |
+| a Python file that parses still does afterwards | the line that would break it; the file is unchanged |
 
 Forgiving matches: if the file uses Windows line endings (CRLF) and `old_string` uses plain
 newlines, both strings are converted; if `old_string` includes `read_file`'s line-number
-prefixes and only matches without them, they are removed. Otherwise the file's bytes,
+prefixes and only matches without them, they are removed; the same lines with other
+indentation match, and `new_string` takes the file's; in a Python file, a `new_string` that is
+the complete new version of one function or class replaces the one of that name, when `old_string`
+names it too and there is only one. The result says which of these was done. Otherwise the file's bytes,
 including its line endings, are preserved exactly.
 
-Result: `Edited <path>: N replacement(s).` followed by a unified diff (2 lines of context, at
+Result: `Edited <path>: N replacement(s).`, for a Python file whether it has a syntax error, followed by a unified diff (2 lines of context, at
 most 60 lines). The approval prompt shows the same diff.
 
 ## `write_file`

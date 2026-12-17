@@ -238,7 +238,8 @@ class Permissions:
         except OutsideWorkspace as e:
             return Decision("deny", str(e))
         analysis = analyze(subject, getattr(tool, "dialect", None) or "posix") if kind == "command" and subject else None
-        notes = self.notes(analysis) if kind == "command" else self.url_notes(subject) if kind == "url" else []
+        notes = (self.notes(analysis) if kind == "command" else self.url_notes(subject) if kind == "url"
+                 else ["sends these words to DuckDuckGo"] if tool.name == "web_search" else [])
         read_only = tool.is_read_only(call.arguments) or (analysis is not None and self.is_safe(analysis))
         matching = [r for r in self.rules if r.action != "allow" and self.applies(r, tool.name, subject, kind, analysis)]
 
@@ -261,7 +262,7 @@ class Permissions:
         if kind == "url" and tainted and subject and (urlsplit(subject).query or urlsplit(subject).fragment):
             return ask("the address carries data and this chat has read content you may not trust: "
                        "that is how a hidden instruction sends your data out")
-        if self.mode == "plan" and not read_only:                               # 3
+        if self.mode == "plan" and not read_only and getattr(tool, "content_kind", None) != "web":      # 3: the web changes nothing here, and asks as always
             return Decision("deny", "plan mode is on: only tools that read are allowed. "
                                     "Describe the change instead of making it")
         if self.mode == "bypass" and not tainted:

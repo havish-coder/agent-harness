@@ -39,7 +39,7 @@ So the first fetch from a site asks, and **`a` allows that whole site for the se
 
 - A rule matches the whole address, so `https://docs.python.org/*` does **not** match
   `https://docs.python.org.evil.example/` or `http://docs.python.org/` (a different scheme).
-- `plan` mode refuses fetching. `bypass` allows it (until a page has been read: see below);
+- `plan` mode asks too: looking something up is part of planning. `bypass` allows it (until a page has been read: see below);
   `accept-edits` covers file edits only, so fetching still asks.
 - The question lists what the address does: the site it contacts, `not encrypted (http)`, and
   *the address carries data after the ?*: anything in a query string is sent to the site.

@@ -39,11 +39,26 @@ again by hand.)
 | `r` **Revise** | stay in plan mode and type what to change: the agent gets your words and proposes again |
 | `k` **Keep planning** (or Enter) | stay in plan mode: nothing changed |
 
-When you accept a plan the agent wrote as its answer, the harness sends the next request for you (*"Your plan is approved.
-Carry it out now, step by step"*), so you don't have to. In the web UI it appears as your message.
+After a yes the harness carries the plan out **one step at a time** (ADR 0068). It first has the model split the plan into small steps, each with a command that
+proves it, and shows them; then it sends them one by one, as your messages. A step counts when a command has succeeded after the last change: one where nothing was
+written or run is sent back, one that isn't proved gets a second try, and at the end the whole is checked against your first request. Refuse a call or press Esc to stop;
+`/plan show` still has the plan.
 
-An approved plan is **saved** in your user folder (not in your project): `projects/<project>/plans/<time>-<title>.md`. Its **numbered steps become the agent's [todo list](todo.md)**, with the first one in progress, so the agent
-has the checklist without being asked to write it a second time.
+A small model can still fail at this: with `qwen3:4b-instruct`, building a mini Git from a detailed request passed at most 1 of 10 checks (`scripts/minigit_eval.py`).
+Look at the output of the proofs, not at "done".
+
+An approved plan is **saved** in your user folder (not in your project): `projects/<project>/plans/<time>-<title>.md`. The steps become the [todo list](todo.md), which the
+harness keeps while the plan is carried out.
+
+## Planning something new
+Start the harness in an **empty folder**. In a project that is already there the agent looks at files that have nothing to do with the new one, and
+takes ideas from their names. Say what it must do, not only what it is called:
+
+```text
+> /plan build a tiny Git in Python, minigit.py: init, hash-object, add, commit, log, branch, checkout. Store objects the way Git does
+```
+
+A plan is at least two numbered steps. If the agent answers with a statement instead ("I'll propose an idea ..."), the harness asks it once for the plan.
 
 ## What makes it safe
 - **The block is the permission layer's, not a request in a prompt.** In plan mode every tool that changes something is refused, however the model was talked into trying: file edits, commands that aren't clearly read-only, anything.
@@ -51,6 +66,7 @@ has the checklist without being asked to write it a second time.
 - **Only your answer changes the mode.** `exit_plan_mode` only shows the plan and asks you, and a plan written as an answer is offered by
   the harness; either way the harness switches the mode when you say yes. The model has no tool that leaves plan mode by itself. And the
   tool is only offered while plan mode is on.
+- **It may look things up, and asks first.** `web_search` and `web_fetch` change nothing here, so plan mode asks you about them as the default mode does.
 - **If the chat has read content you may not trust** (a web page, a file from a stranger), the question comes with a warning to read each step: a plan is a good place for a hostile page to hide a step.
 - Your answer, and the size of the plan, go in the [audit log](audit-and-limits.md); the plan's text doesn't.
 

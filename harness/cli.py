@@ -144,9 +144,11 @@ def run_turn(session: Session, watcher: KeyWatcher, message: str) -> None:
             answer = agent.run(message)
     except KeyboardInterrupt:
         ui.error("cancelled")
+        session.stop_steps("was cancelled at")
         return
     except ProviderError as e:
         ui.error(str(e))
+        session.stop_steps("stopped at")
         return
     ui.answer(answer)
     turn = agent.usage - before
@@ -164,7 +166,7 @@ def run_turn(session: Session, watcher: KeyWatcher, message: str) -> None:
     else:
         ui.usage_line(f"{turn.input_tokens:,} input{cached} + {turn.output_tokens:,} output tokens{turn.speed()} · {money}{context}")
     session.after_turn(getattr(ui, "ask_choice", None))        # keep the progress journal up to date, or offer one (Lesson 42b)
-    follow = session.after_plan(answer)                         # a plan written as an answer: accept and implement, or revise (Lesson 58)
+    follow = session.after_plan(answer) or session.next_step()  # a plan written as an answer: accept and implement, or revise (Lesson 58)
     if follow:
         (getattr(ui, "request", None) or ui.info)(follow)       # the page shows it as your next message; the terminal as a line
         run_turn(session, watcher, follow)

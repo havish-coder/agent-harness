@@ -96,7 +96,7 @@ def test_nothing_is_saved_when_no_file_was_asked_for(tmp_path, monkeypatch):
 
 
 def test_nothing_is_saved_in_plan_mode_or_after_a_real_write(tmp_path, monkeypatch):
-    s, _, asked, _ = ask(tmp_path, monkeypatch, "make a python file", text(f"```python\n{LONG}\n```"), mode="plan")
+    s, _, asked, _ = ask(tmp_path, monkeypatch, "make a python file", text(f"```python\n{LONG}\n```"), text("1. Write a.py\n2. Run it"), mode="plan")
     assert asked == [] and files(s) == []
     write = tool_calls(ToolCall("w", "write_file", {"path": "a.py", "content": "print(1)\n"}))
     s, _, asked, _ = ask(tmp_path / "b", monkeypatch, "make a python file", write, text(f"```python\n{LONG}\n```"))

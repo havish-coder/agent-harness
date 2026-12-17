@@ -4,10 +4,13 @@
 Both refuse to touch a file the model hasn't read, or one that changed since it was read,
 and both return a diff so the model (and the user, when approving) can see what changes.
 """
+import ast
 import codecs
 import difflib
 import hashlib
 import re
+import textwrap
+import warnings
 
 from harness.tools.base import Tool, tool
 from harness.tools.fs import read_lines
@@ -79,12 +82,16 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
         ws.reads[p] = FileStamp(st.st_mtime_ns, st.st_size, digest=digest(data),
                                 seen=data if len(data) <= SEEN_MAX else None)      # upgrade U4
 
+    notes: dict[str, str] = {}              # what edit_file had to guess, said in its result
+
     def plan_edit(path: str, old_string: str, new_string: str, replace_all: bool):
         """Work out the edit without writing anything. Returns (p, name, before, after, count)."""
         p = ws.path(path)
         name = ws.display(p)
         if old_string == new_string:
-            raise EditError("old_string and new_string are identical, so there is nothing to change")
+            there = p.is_file() and old_string.strip() in p.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
+            raise EditError("old_string and new_string are identical, so there is nothing to change"
+                            + (f": {name} already says exactly that.{valid(p, p.read_bytes())}" if there else ""))
         if not p.exists():
             raise EditError(f"no file named '{name}'.{ws.suggest(p)} To create a new file, use write_file")
         if p.is_dir():
@@ -110,9 +117,18 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
             stripped_old = LINE_PREFIX.sub("", old)
             if text.count(stripped_old):
                 old, new, count = stripped_old, LINE_PREFIX.sub("", new), text.count(stripped_old)
+        if count == 0:                                # nearly right: the same lines, or the whole new version of a function (ADR 0068)
+            near = same_lines(text, old_string, new_string) or (whole_function(text, old_string, new_string) if p.suffix == ".py" else None)
+            if near:
+                old, new, why = near
+                notes[str(p)] = why
+                if "\r\n" in text:
+                    new = new.replace("\r\n", "\n").replace("\n", "\r\n")
+                count = text.count(old)
         if count == 0:
+            whole = " Or send a function's whole new version as new_string: it replaces the function of that name." if p.suffix == ".py" else ""
             raise EditError(f"old_string was not found in '{name}'. It must match the file exactly, "
-                            "including spaces and indentation, without read_file's line numbers."
+                            f"including spaces and indentation, without read_file's line numbers.{whole}"
                             + closest_hint(text, old))
         if count > 1 and not replace_all:
             lines = [text.count("\n", 0, m.start()) + 1 for m in re.finditer(re.escape(old), text)]
@@ -120,6 +136,10 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
                             "Include more surrounding lines so it matches exactly one place, "
                             "or set replace_all=true to change every occurrence")
         after = text.replace(old, new) if replace_all else text.replace(old, new, 1)
+        broken = valid(p, after.encode("utf-8"))
+        if "SYNTAX ERROR" in broken and "SYNTAX ERROR" not in valid(p, data):        # a small model can't repair a file it broke: keep it working (ADR 0068)
+            raise EditError(f"this edit was NOT applied, because it would break {name}:{broken.removesuffix(' Fix this first.')} "
+                            "The file is unchanged and still works. Send the edit again with that line corrected")
         return p, name, text, after, count if replace_all else 1
 
     def check_edit(path: str, old_string: str, new_string: str, replace_all: bool = False) -> str | None:
@@ -140,6 +160,7 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
         Args:
             old_string: Exact text from the file (no line numbers); must be unique.
         """
+        notes.clear()
         p, name, before, after, count = plan_edit(path, old_string, new_string, replace_all)
         old_bytes = p.read_bytes()
         data = (codecs.BOM_UTF8 if old_bytes.startswith(codecs.BOM_UTF8) else b"") + after.encode("utf-8")
@@ -148,7 +169,7 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
         p.write_bytes(data)         # bytes: keep the file's own line endings exactly
         remember(p, data)
         noun = "replacement" if count == 1 else "replacements"
-        return f"Edited {name}: {count} {noun}.\n{unified_diff(name, before, after)}"
+        return f"Edited {name}: {count} {noun}{notes.get(str(p), '')}.{valid(p, data)}\n{unified_diff(name, before, after)}"
 
     edit_file.check = check_edit
     edit_file.preview = preview_edit
@@ -198,13 +219,74 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
         remember(p, data)
         n = len(content.splitlines())
         if not existed:
-            return f"Created {name} ({lines_word(n)})."
-        return (f"Overwrote {name} ({lines_word(n)}, was {len(before.splitlines())}).\n"
+            return f"Created {name} ({lines_word(n)}).{valid(p, data)}"
+        return (f"Overwrote {name} ({lines_word(n)}, was {len(before.splitlines())}).{valid(p, data)}\n"
                 f"{unified_diff(name, before, content)}")
 
     write_file.check = check_write
     write_file.preview = preview_write
     return [edit_file, write_file]
+
+
+def valid(p, data: bytes) -> str:
+    """For a Python file: does it parse? Said after every change, since a small model sees errors that aren't there and misses those that are.
+    ponytail: Python only, with the parser we run on; other languages need their own tool."""
+    if p.suffix != ".py":
+        return ""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            ast.parse(data)
+    except SyntaxError as e:
+        line = (e.text or "").strip()
+        return f" SYNTAX ERROR in {p.name}, line {e.lineno}: {e.msg}" + (f": {line[:120]}" if line else "") + ". Fix this first."
+    except ValueError:
+        return ""
+    return f" {p.name} has no syntax errors."
+
+
+def indent_of(text: str) -> str:
+    line = next((x for x in text.splitlines() if x.strip()), "")
+    return line[:len(line) - len(line.lstrip())]
+
+
+def reindent(text: str, indent: str) -> str:
+    """`text` moved so that its first line starts at `indent`, the rest keeping its shape."""
+    return textwrap.indent(textwrap.dedent(text), indent, lambda line: bool(line.strip()))
+
+
+def same_lines(text: str, old: str, new: str) -> tuple[str, str, str] | None:
+    """The one place whose lines are old's but for the spaces around them: (the text there, new at its indentation, what was guessed)."""
+    lines, want = text.splitlines(keepends=True), [x.strip() for x in old.strip("\r\n").splitlines()]
+    at = [i for i in range(len(lines) - len(want) + 1) if [x.strip() for x in lines[i:i + len(want)]] == want] if any(want) else []
+    if len(at) != 1:
+        return None
+    there = "".join(lines[at[0]:at[0] + len(want)])
+    end = there[len(there.rstrip("\r\n")):]
+    there = there.rstrip("\r\n") if text.count(there.rstrip("\r\n")) == 1 else there
+    return there, reindent(new.strip("\r\n"), indent_of(there)) + ("" if not there.endswith(("\n", "\r")) else end), " (the indentation was adjusted)"
+
+
+def whole_function(text: str, old: str, new: str) -> tuple[str, str, str] | None:
+    """`new` is the complete new version of one function or class that `old` names too: the one in the file, whatever old's other lines say."""
+    from harness.graph.py import DECL, parse
+    try:
+        body = ast.parse(textwrap.dedent(new)).body
+    except (SyntaxError, ValueError):
+        return None
+    if len(body) != 1 or not isinstance(body[0], (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return None
+    name = body[0].name
+    if name not in [m[3] for line in old.splitlines() if (m := DECL.match(line))]:
+        return None
+    found = [s for s in parse(text)[0] if s[1] != "module" and s[0].rsplit(".", 1)[-1] == name]
+    if len(found) != 1:
+        return None
+    lines = text.splitlines(keepends=True)
+    there = "".join(lines[found[0][2] - 1:found[0][3]]).rstrip("\r\n")
+    if text.count(there) != 1:
+        return None
+    return there, reindent(new.strip("\r\n"), indent_of(there)), f" (old_string wasn't there word for word, so the whole of {found[0][0]} was replaced)"
 
 
 def closest_hint(text: str, old: str) -> str:

@@ -23,6 +23,12 @@ def is_overflow(status: int, text: str) -> bool:
     return status in (400, 413) and bool(OVERFLOW.search(text))
 
 
+def looping(text: str) -> bool:
+    """Has the end of this text been written over and over? A short piece five times, or a long one four times (a whole function, again and again).
+    ponytail: exact repeats only; a loop that changes a number each time runs on to the output limit."""
+    return any(len(text) >= window and text[-window:].count(text[-piece:]) >= times for piece, window, times in ((120, 2_400, 5), (200, 8_000, 4)))
+
+
 class ProviderError(Exception):
     """The model backend failed: unreachable, unknown model, bad request, timeout..."""
 

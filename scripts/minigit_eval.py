@@ -1,0 +1,295 @@
+"""The quality bar: can the harness and a local model build a mini GitHub that works the way the real one does inside? Real `git` is the judge.
+
+The model gets one request in an empty folder, in plan mode; its plan is accepted and carried out. Then ten checks run the program it wrote: are blobs named
+and stored as Git names and stores them, are there real tree and commit objects, do log, branches and checkout work, does `git` itself accept the
+objects, does push copy what is missing, and does the web page show the repository.
+
+    python scripts/minigit_eval.py [--runs 1] [--engine direct] [--window 32768] [--model qwen3:4b-instruct] [--check FOLDER] [--out results.json]
+
+--check FOLDER only runs the checks on a minigit.py that is already there. Needs Ollama, git and an idle GPU; a run takes 10 to 40 minutes. Approved without asking:
+file writes in the throwaway folder, and python, ls, cat, mkdir commands.
+"""
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import zlib
+from pathlib import Path
+
+import httpx
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, os.environ.get("HARNESS_CODE", str(ROOT)))
+sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
+
+REQUEST = """Build a mini GitHub in one Python file, minigit.py, standard library only. It must work the way real Git works inside, not simulate it.
+
+Storage, exactly as Git does it: the repository is the folder .minigit. Every object is the bytes "<type> <size>\\0<content>", named by the SHA-1 of those bytes, and stored
+zlib-compressed in .minigit/objects/<first 2 hex digits>/<other 38>. There are blobs (file content), trees (entries "100644 <name>\\0<20 raw sha bytes>" sorted by name) and
+commits ("tree <sha>", "parent <sha>" if there is one, "author", "committer", an empty line, the message). Branches are files in .minigit/refs/heads/ that hold a commit's sha,
+and .minigit/HEAD holds "ref: refs/heads/main".
+
+Commands:
+  python minigit.py init                    make the repository
+  python minigit.py hash-object -w FILE     store FILE as a blob and print its sha
+  python minigit.py add FILE...             stage files
+  python minigit.py commit -m MESSAGE       save the staged files as a new commit and print its sha
+  python minigit.py log                     the commits of the current branch, newest first: sha and message
+  python minigit.py branch NAME             make a branch at the current commit
+  python minigit.py checkout NAME           switch to a branch and put its files back in the folder
+  python minigit.py push FOLDER             copy the objects and branches that FOLDER/.minigit doesn't have
+  python minigit.py serve PORT              a web page that lists the branches and the commits with their messages
+
+Make a plan, build it, and test every command."""
+
+
+# What the throwaway folder's commands may be without anyone looking: each part starts with one of these, and nothing reaches outside.
+SAFE = re.compile(r"(python3?|ls|cat|mkdir|echo|printf|touch|head|tail|wc|grep|find|test|cp|mv|sleep|timeout \d+ python3?|cd|pwd|true|sort|diff|\[|git (hash-object|cat-file|--version)|rm -rf? [\w./-]+$)")
+UNSAFE = re.compile(r"\.\./|(^|\s)(/(?!tmp/|dev/null)|~|[A-Za-z]:)|curl|wget|pip|\$\(|`|rm -rf? (\.|/|\*)\s*$")
+
+
+class Bench:
+    """A fresh folder with the program in it, and a way to run it."""
+
+    def __init__(self, program: Path):
+        self.root = Path(tempfile.mkdtemp(prefix="minigit-"))
+        shutil.copy(program, self.root / "minigit.py")
+
+    def run(self, *args, ok=True) -> str:
+        done = subprocess.run([sys.executable, "minigit.py", *args], cwd=self.root, capture_output=True, text=True, errors="replace", timeout=20)
+        if ok and done.returncode:
+            raise AssertionError(f"{' '.join(args)}: " + ((done.stderr.strip().splitlines() or ["failed"])[-1])[:150])
+        return done.stdout
+
+    def write(self, name: str, content: str) -> None:
+        (self.root / name).write_bytes(content.encode())
+
+    def objects(self, root: Path | None = None) -> dict[str, bytes]:
+        found = {}
+        for p in ((root or self.root) / ".minigit" / "objects").glob("??/*"):
+            data = zlib.decompress(p.read_bytes())
+            assert hashlib.sha1(data).hexdigest() == p.parent.name + p.name, f"object {p.name[:8]} isn't named by its SHA-1"
+            found[p.parent.name + p.name] = data
+        return found
+
+    def kinds(self) -> list[str]:
+        return [data.split(b" ", 1)[0].decode() for data in self.objects().values()]
+
+
+def history(program: Path) -> Bench:
+    b = Bench(program)
+    b.run("init")
+    b.write("a.txt", "one\n")
+    b.write("b.txt", "same\n")
+    b.run("add", "a.txt", "b.txt")
+    b.run("commit", "-m", "first commit")
+    b.write("a.txt", "two\n")
+    b.run("add", "a.txt")
+    b.run("commit", "-m", "second commit")
+    return b
+
+
+def check_init(p):
+    b = Bench(p)
+    b.run("init")
+    assert (b.root / ".minigit" / "objects").is_dir() and "refs/heads/" in (b.root / ".minigit" / "HEAD").read_text()
+
+
+def check_hash(p):
+    b = Bench(p)
+    b.run("init")
+    b.write("a.txt", "hello world\n")
+    real = subprocess.run(["git", "hash-object", "a.txt"], cwd=b.root, capture_output=True, text=True).stdout.strip()
+    assert real in b.run("hash-object", "-w", "a.txt"), f"git says {real[:12]}"
+
+
+def check_stored(p):
+    b = Bench(p)
+    b.run("init")
+    b.write("a.txt", "hello world\n")
+    b.run("hash-object", "-w", "a.txt")
+    assert b"blob 12\0hello world\n" in b.objects().values(), "the blob isn't stored as Git stores it"
+
+
+def check_log(p):
+    said = history(p).run("log")
+    assert "first commit" in said and "second commit" in said, "a message is missing"
+    assert said.index("second commit") < said.index("first commit"), "not newest first"
+
+
+def check_objects(p):
+    kinds = history(p).kinds()
+    assert kinds.count("commit") == 2 and kinds.count("tree") == 2 and kinds.count("blob") == 3, f"objects: { {k: kinds.count(k) for k in set(kinds)} }"
+
+
+def check_parents(p):
+    b = history(p)
+    commits = [d.split(b"\0", 1)[1].decode() for d in b.objects().values() if d.startswith(b"commit")]
+    assert sum("\nparent " in c for c in commits) == 1 and all(c.startswith("tree ") for c in commits), "the second commit doesn't point at the first"
+
+
+def check_git_agrees(p):
+    b = history(p)
+    head = (b.root / ".minigit" / "refs" / "heads" / "main").read_text().strip()
+    real = Path(tempfile.mkdtemp(prefix="realgit-"))
+    subprocess.run(["git", "init", "-q", str(real)], check=True)
+    shutil.copytree(b.root / ".minigit" / "objects", real / ".git" / "objects", dirs_exist_ok=True)
+    done = subprocess.run(["git", "log", "--format=%s", head], cwd=real, capture_output=True, text=True)
+    assert done.stdout.split("\n")[:2] == ["second commit", "first commit"], "git log can't read it: " + done.stderr.strip()[:120]
+    shown = subprocess.run(["git", "show", f"{head}:a.txt"], cwd=real, capture_output=True, text=True).stdout
+    assert shown == "two\n", "git show can't read the file"
+
+
+def check_branches(p):
+    b = history(p)
+    b.run("branch", "dev")
+    b.run("checkout", "dev")
+    b.write("a.txt", "three\n")
+    b.run("add", "a.txt")
+    b.run("commit", "-m", "on dev")
+    b.run("checkout", "main")
+    assert (b.root / "a.txt").read_text() == "two\n", "checkout main didn't put the file back"
+    assert "on dev" not in b.run("log"), "main has dev's commit"
+    b.run("checkout", "dev")
+    assert (b.root / "a.txt").read_text() == "three\n" and "on dev" in b.run("log")
+
+
+def check_push(p):
+    b, there = history(p), Bench(p)
+    there.run("init")
+    b.run("push", str(there.root))
+    assert b.objects(), "there is nothing to push"
+    assert b.objects().keys() <= there.objects().keys(), "objects are missing in the other repository"
+    assert (there.root / ".minigit/refs/heads/main").read_text().strip() == (b.root / ".minigit/refs/heads/main").read_text().strip()
+
+
+def check_page(p):
+    b = history(p)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    server = subprocess.Popen([sys.executable, "minigit.py", "serve", str(port)], cwd=b.root, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(30):
+            try:
+                page = httpx.get(f"http://127.0.0.1:{port}/", timeout=5).text
+                break
+            except httpx.HTTPError:
+                time.sleep(0.3)
+        else:
+            raise AssertionError("the page doesn't answer")
+        assert "main" in page and "first commit" in page and "second commit" in page, "the page doesn't show the branches and commits"
+    finally:
+        server.kill()
+
+
+CHECKS = [("init makes the repository", check_init), ("a blob's name is Git's", check_hash), ("a blob is stored as Git stores it", check_stored),
+          ("log, newest first", check_log), ("real blobs, trees and commits", check_objects), ("a commit points at its parent", check_parents),
+          ("git itself can read it", check_git_agrees), ("branches and checkout", check_branches), ("push", check_push), ("the web page", check_page)]
+
+
+def judge(program: Path) -> list[tuple[str, str]]:
+    if not program.is_file():
+        return [(name, "there is no minigit.py") for name, _ in CHECKS]
+    out = []
+    for name, check in CHECKS:
+        try:
+            check(program)
+            out.append((name, ""))
+        except subprocess.TimeoutExpired:
+            out.append((name, "it hangs"))
+        except Exception as e:  # noqa: BLE001 (a program that does anything is judged, not trusted)
+            out.append((name, (str(e) or type(e).__name__)[:170]))
+    return out
+
+
+def build(args) -> tuple[Path, dict]:
+    from harness import cli, config
+    from harness.config import Settings
+    from harness.security.trust import set_trusted
+    from harness.session import Session
+    from harness.tui.plain import PlainUI
+    from harness.workspace import Workspace
+    config.USER_DIR = Path(tempfile.mkdtemp())
+    root = Path(tempfile.mkdtemp(prefix="build-")) / "mini-github"
+    root.mkdir()
+    set_trusted(root, config.USER_DIR, True)
+    log: list[str] = []
+
+    class UI(PlainUI):
+        def __call__(self, kind, data):
+            if kind == "model_reply":
+                said = " ".join((data.message.content or "").split())
+                print(f"  {time.time() - start:5.0f} s    {data.usage.output_tokens} tokens: {said[:110]}")
+            elif kind == "tool_result" and data[0].name in ("run_shell", "edit_file", "write_file"):
+                print(f"           -> {' '.join(data[1].split())[:170]}")
+            elif kind == "tool_call":
+                what = str(data.arguments.get("path") or data.arguments.get("command") or data.arguments.get("query") or "")[:70]
+                log.append(f"{data.name} {what}")
+                print(f"  {time.time() - start:5.0f} s  {data.name} {what}")
+            elif kind in ("nudge", "not_run", "compact", "recovered_call", "saving_code"):
+                log.append(kind.upper())
+                print(f"  {time.time() - start:5.0f} s  [{kind}] {str(data)[:90] if isinstance(data, str) else ''}")
+
+        def info(self, text):
+            print(f"  {time.time() - start:5.0f} s  # {' '.join(text.split())[:160]}")
+
+        def ask_choice(self, question, options):
+            print(f"  {time.time() - start:5.0f} s  asked: {question[:60]}")
+            return "a" if "a" in options and "y" in options else ""          # a plan: accept it, with its file edits
+
+        def ask_text(self, question, default=""):
+            return ""
+
+    def approve(call, tool, decision=None):
+        command = str(call.arguments.get("command", ""))
+        return call.name in ("write_file", "edit_file", "web_search") or (
+            call.name == "run_shell" and not UNSAFE.search(command) and all(SAFE.match(part.strip()) for part in re.split(r"&&|\|\||[;|\n]", command) if part.strip()))
+
+    start, ui = time.time(), UI()
+    s = Session(Settings(model=args.model, engine=args.engine, context_window=args.window, save_chats=False, auto_memory="off", journal="off",
+                         permission_mode="plan"), Workspace(root), ui, approve)
+
+    class Watcher:
+        def watching(self):
+            from contextlib import nullcontext
+            return nullcontext()
+    try:
+        cli.run_turn(s, Watcher(), REQUEST)
+    finally:
+        s.close()
+    found = next(iter(sorted(root.rglob("minigit.py"), key=lambda p: len(p.parts))), root / "minigit.py")
+    return found, {"seconds": round(time.time() - start), "calls": len(log), "stop": s.agent.stop_reason}
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--runs", type=int, default=1)
+    ap.add_argument("--engine", default="direct")
+    ap.add_argument("--window", type=int, default=32768)
+    ap.add_argument("--model", default="qwen3:4b-instruct")
+    ap.add_argument("--check", type=Path)
+    ap.add_argument("--out", type=Path)
+    args = ap.parse_args()
+    rows = []
+    for run in range(1 if args.check else args.runs):
+        program, facts = (args.check / "minigit.py", {}) if args.check else build(args)
+        results = judge(program)
+        passed = sum(not why for _, why in results)
+        rows.append(facts | {"passed": passed, "results": results, "program": str(program)})
+        print(f"\nrun {run + 1}: {passed}/{len(CHECKS)} {facts}\n  {program}")
+        for name, why in results:
+            print(f"  {'ok  ' if not why else 'FAIL'} {name}" + (f": {why}" if why else ""))
+    if args.out:
+        args.out.write_text(json.dumps(rows, indent=1), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

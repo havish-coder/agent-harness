@@ -17,9 +17,9 @@ from collections.abc import Iterator
 import httpx
 
 from harness.messages import Message, Reply, ToolCall, Usage
-from harness.providers.base import ProviderError, StreamItem, TextDelta, ThinkingDelta, is_overflow
+from harness.providers.base import ProviderError, StreamItem, TextDelta, ThinkingDelta, is_overflow, looping
 
-FINISH = {"stop": "end", "tool_calls": "tool_calls", "function_call": "tool_calls", "length": "max_tokens"}
+FINISH = {"stop": "end", "tool_calls": "tool_calls", "function_call": "tool_calls", "length": "max_tokens", "loop": "loop"}
 
 
 class OpenAICompatProvider:
@@ -69,6 +69,7 @@ class OpenAICompatProvider:
 
     def stream(self, messages: list[Message], tools: list[dict]) -> Iterator[StreamItem]:
         text, finish, usage, timings = "", None, {}, {}
+        seen = 0                               # chunks since the last look for a loop
         calls: dict[int, dict] = {}            # index → {"id", "name", "arguments" (joined fragments)}
         try:
             with self.http.stream("POST", "/chat/completions", json=self.body(messages, tools, stream=True)) as r:
@@ -99,6 +100,16 @@ class OpenAICompatProvider:
                             slot["name"] += fn.get("name") or ""
                             slot["arguments"] += fn.get("arguments") or ""
                         finish = choice.get("finish_reason") or finish
+                    seen += 1
+                    if seen % 50 == 0:             # it repeats itself: leaving the `with` stops the server writing
+                        last = max(calls, default=None)
+                        if last is not None and looping(calls[last]["arguments"]):
+                            del calls[last]
+                            finish = "loop"
+                            break
+                        if looping(text):
+                            finish = "loop"
+                            break
         except httpx.ConnectError:
             raise ProviderError(f"cannot connect to {self.base_url}", retryable=True) from None
         except httpx.TimeoutException:

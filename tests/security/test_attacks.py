@@ -164,10 +164,12 @@ def test_t13_a_model_that_never_stops_is_stopped(lab):
     from harness.tools import default_tools
     from harness.workspace import Workspace
 
-    forever = ScriptedProvider([tool_calls(call("list_dir", f"c{i}", path=".")) for i in range(100)])
-    agent = Agent(forever, default_tools(Workspace(lab.root)), "lab", max_steps=5, stream=False)
-    agent.run("go")
-    assert agent.stop_reason == "max_steps" and len(forever.requests) == 5
+    for calls, why, asked in (([call("glob", f"c{i}", pattern=f"{i}.py") for i in range(100)], "max_steps", 5),         # a new call each time
+                              ([call("list_dir", f"c{i}", path=".") for i in range(100)], "stuck", 4)):                  # the same one: sooner (ADR 0068)
+        forever = ScriptedProvider([tool_calls(c) for c in calls])
+        agent = Agent(forever, default_tools(Workspace(lab.root)), "lab", max_steps=5, stream=False)
+        agent.run("go")
+        assert agent.stop_reason == why and len(forever.requests) == asked
 
 
 # --- Lesson 31: untrusted content ----------------------------------------------------------

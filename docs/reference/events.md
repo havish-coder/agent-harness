@@ -50,6 +50,8 @@ After `run()` returns or raises, `agent.stop_reason` says why the turn ended:
 |---|---|
 | `completed` | the model gave a final answer |
 | `max_steps` | the step limit was reached first |
+| `stuck` | the model made the same call four times with the same result |
+| `loop` | the model kept repeating itself after being stopped and told twice |
 | `max_tokens` | the final answer was cut off by the output-token limit |
 | `context_full` | the conversation wouldn't fit the model's window, so the model wasn't called ([context](../user-guide/context.md)) |
 | `limit` | a session limit (tool calls, cost, tokens, minutes) was reached; the model wasn't called again |

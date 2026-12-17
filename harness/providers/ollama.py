@@ -11,7 +11,7 @@ from collections.abc import Iterator
 import httpx
 
 from harness.messages import Message, Reply, ToolCall, Usage
-from harness.providers.base import ProviderError, StreamItem, TextDelta, ThinkingDelta, is_overflow
+from harness.providers.base import ProviderError, StreamItem, TextDelta, ThinkingDelta, is_overflow, looping
 
 # Thinking-only models can leak their reasoning into `content`, ending with </think> (Lesson 01).
 LEAKED_THINKING = re.compile(r"^.*?</think>\s*", re.DOTALL)
@@ -68,6 +68,7 @@ class OllamaProvider:
             raise ProviderError("the model's reply isn't JSON", retryable=True) from None
 
     def stream(self, messages: list[Message], tools: list[dict]) -> Iterator[StreamItem]:
+        seen = 0
         merged: dict = {"message": {"content": "", "thinking": "", "tool_calls": []}}
         try:
             # Leaving this `with` early (Ctrl+C, an error) closes the connection, and Ollama
@@ -93,6 +94,10 @@ class OllamaProvider:
                         merged["message"]["content"] += msg["content"]
                         yield TextDelta(msg["content"])
                     merged["message"]["tool_calls"] += msg.get("tool_calls", [])
+                    seen += 1
+                    if seen % 50 == 0 and looping(merged["message"]["content"]):      # leaving the `with` stops Ollama writing
+                        merged["done_reason"] = "loop"
+                        break
                     if chunk.get("done"):
                         merged.update({k: v for k, v in chunk.items() if k != "message"})
         except httpx.ConnectError:
@@ -139,8 +144,8 @@ def from_ollama(data: dict) -> Reply:
                 args = {"_unparsed": args}  # let the tool fail with a clear error instead of crashing here
         calls.append(ToolCall(id=c.get("id") or uuid.uuid4().hex[:12], name=c["function"]["name"], arguments=args))
 
-    if data.get("done_reason") == "length":
-        stop = "max_tokens"
+    if data.get("done_reason") in ("length", "loop"):
+        stop = "max_tokens" if data["done_reason"] == "length" else "loop"
     else:
         stop = "tool_calls" if calls else "end"
     # prompt_eval_cached_count: prompt tokens Ollama reused from its cache of the previous request

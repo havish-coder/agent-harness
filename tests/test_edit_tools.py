@@ -104,7 +104,7 @@ def test_other_edit_errors(t):
 def test_write_creates_files_and_folders(ws, t):
     assert t["write_file"].check(path="pkg/new.py", content="x = 1\n") is None
     assert not t["write_file"].is_destructive({"path": "pkg/new.py"})
-    assert t["write_file"].fn(path="pkg/new.py", content="x = 1\ny = 2\n") == "Created pkg/new.py (2 lines)."
+    assert t["write_file"].fn(path="pkg/new.py", content="x = 1\ny = 2\n") == "Created pkg/new.py (2 lines). new.py has no syntax errors."
     assert (ws.root / "pkg" / "new.py").read_bytes() == b"x = 1\ny = 2\n"
 
 

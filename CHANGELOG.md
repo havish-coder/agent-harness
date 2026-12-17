@@ -9,6 +9,9 @@ is below 1.0, minor releases may contain breaking changes.
 ## [Unreleased]
 
 ### Added
+- An approved plan is carried out in small steps (ADR 0068): the harness has the model split it into `file | what to add | command that proves it` lines, sends them one at a time, and counts a step
+  only when a command has succeeded after the last change. `scripts/minigit_eval.py` measures the result on a mini GitHub, judged by `git`: `qwen3:4b-instruct` passes at most 1 of 10 checks so far.
+- The direct engine guesses ahead from text already in the chat: rewriting code at 175 tokens a second instead of 24 with a 32K window, 42 instead of 12 with 64K. New text is as fast as before.
 - The direct engine (`"engine": "direct"`, `/engine`, ADR 0066): the harness runs the `llama-server` inside Ollama itself and, when the model and a long chat's KV cache
   don't both fit on the GPU, keeps only the feed-forward weights of as few layers as needed in RAM instead of whole layers. Same model, same answers: on a
   4 GB GPU with `qwen3:4b-instruct` and a 32K window, 22 tokens a second instead of 10 with 13,600 tokens in the chat, and a 64K window becomes usable (11). Tool
@@ -26,6 +29,11 @@ is below 1.0, minor releases may contain breaking changes.
 - The "asking the agent to carry on" line says the real reason. Before, it always said the todo list had open items.
 
 ### Fixed
+- `edit_file` accepts a change whose old text isn't copied exactly when it is clear what is meant (the same lines with other indentation, or the whole new version of a Python function), and no longer
+  applies one that would leave a working Python file with a syntax error. It and `write_file` say whether a Python file parses.
+- A model that repeats itself is stopped after about a thousand tokens instead of running to the output limit, and the same call with the same result four times ends the request.
+- Plan mode (ADR 0067): `web_search` and `web_fetch` ask, as in the default mode, instead of being refused; for something new the agent is told to plan it, not to search this
+  project for it; a statement without numbered steps is no longer offered as a plan, and the model is asked once for a real one. Steps are recognised however they are numbered.
 - A connection to a model that drops in the middle (`ReadError`, a server that closes) is retried like any temporary failure, for every provider. Before, it ended the request.
 - The size of an 8-bit or 4-bit KV cache was counted 6 to 12% too small (the scales stored beside the numbers were left out), so `auto` could pick a window that didn't quite fit.
 - The checks that a changed file was run, and that a failed command was dealt with, read a command's result inside its `<untrusted>` tags. Before, a run that worked was reported to the model as never made, and a failed one was never sent back.

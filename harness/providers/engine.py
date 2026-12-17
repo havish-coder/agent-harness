@@ -51,7 +51,12 @@ SPARE = 100 * MB                               # left free on the GPU for the de
 CROWDED = 40 * MB                              # less than this free after loading: Windows is about to swap GPU memory
 RAM_SPARE = 1024 * MB
 START_SECONDS = 180
-SWITCHES = ("--n-cpu-ffn", "--n-cpu-moe", "--jinja", "--sleep-idle-seconds", "LLAMA_API_KEY")      # an Ollama without these is too old
+SWITCHES = ("--n-cpu-ffn", "--n-cpu-moe", "--jinja", "--sleep-idle-seconds", "LLAMA_API_KEY", "ngram-simple")      # an Ollama without these is too old
+
+
+# Guess ahead: when the last 6 tokens were seen before, try the 24 that followed them then, and check them in one go. No second model, and the answer is
+# the same: a wrong guess is thrown away. Editing code is mostly copying it: 24 -> 175 tokens a second for rewriting functions of a file in the chat; new text as before.
+GUESS = ("--spec-type", "ngram-simple", "--spec-ngram-simple-size-n", "6", "--spec-ngram-simple-size-m", "24")
 
 
 class EngineError(Exception):
@@ -168,7 +173,7 @@ def command(program: Path, m: ModelFile, p: Placement, window: int, cache: str, 
     args = [str(program), "--model", m.path, "--host", "127.0.0.1", "--port", str(port), "--ctx-size", str(window), "--parallel", "1",
             "--n-gpu-layers", str(m.layers + 1 - p.whole), "--fit", "off", "--flash-attn", "on", "--cache-type-k", cache, "--cache-type-v", cache,
             "--batch-size", "512", "--ubatch-size", "512", "--cache-ram", "256", "--load-mode", "none", "--jinja", "--offline", "--no-webui",
-            "--sleep-idle-seconds", str(idle)]
+            "--sleep-idle-seconds", str(idle), *GUESS]
     return args + (["--n-cpu-moe" if m.experts else "--n-cpu-ffn", str(p.moved)] if p.moved else [])
 
 

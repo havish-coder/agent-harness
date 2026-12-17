@@ -464,7 +464,7 @@ def test_the_agents_questions_are_answered_from_the_page(web):
 
 def test_a_plan_is_shown_and_approved_in_the_page(web):
     plan = "Goal: fix the cart.\n1. Edit shop/cart.py: multiply by quantity\n2. Run the tests"
-    w = web([wants(ToolCall("c1", "exit_plan_mode", {"plan": plan})), answer("Starting.")], todo=True)
+    w = web([wants(ToolCall("c1", "exit_plan_mode", {"plan": plan})), answer("no better steps"), answer("Ready.")], todo=True)
     w.session.set_mode("plan")
     w.send("plan the fix")
     upto = w.events(until=lambda e: e["type"] == "question")
@@ -491,7 +491,7 @@ def test_a_plan_written_as_the_answer_is_offered_edited_and_carried_out_in_the_p
     """Lesson 58: the model writes its plan as its answer; the page offers the choices, the plan can be edited in a box that starts with it,
     and accepting carries it out at once."""
     plan = "Goal: a greeting file.\n1. Write hello.txt\n2. Say what was done"
-    w = web([answer(plan), wants(ToolCall("c1", "write_file", {"path": "hello.txt", "content": "hi"})), answer("Done: hello.txt written.")],
+    w = web([answer(plan), answer("no better steps"), wants(ToolCall("c1", "write_file", {"path": "hello.txt", "content": "hi"})), answer("Done: hello.txt written.")],
             todo=False)
     w.session.set_mode("plan")
     w.send("plan a greeting file")

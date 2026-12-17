@@ -64,17 +64,30 @@ from harness.memory import MIN_FILE_TOKENS, MemoryFile, load_memory, nested_file
 from harness.messages import Message, ToolCall
 from harness.plan import (
     CHOICES,
+    FIRST_STEP,
+    IDLE_STEP,
     IMPLEMENT,
+    LAST_CHECK,
+    LATER_STEP,
     MAX_PLAN_CHARS,
+    MAX_RETRIES,
     MIN_PLAN_CHARS,
+    NOT_A_PLAN,
     PLAN_RULE,
+    RETRY_STEP,
+    SPLIT_REQUEST,
+    STEP_REQUEST,
+    STEPS_COME,
     age,
     latest_plan,
     looks_like_plan,
     make_plan_tools,
     plan_items,
+    proven_steps,
     save_plan,
+    step_blocks,
 )
+from harness.providers.base import ProviderError
 from harness.providers.engine import ENGINE, EngineProvider
 from harness.providers.factory import make_provider
 from harness.providers.retry import RetryingProvider
@@ -87,7 +100,7 @@ from harness.security.trust import is_trusted
 from harness.skills import listing_text, load_skills, make_skill_tools
 from harness.styles import BUILTIN, Style
 from harness.tasks import TaskManager
-from harness.todo import TodoList, from_messages, make_todo_tools, nudge_text, numbered_items
+from harness.todo import TodoItem, TodoList, from_messages, make_todo_tools, nudge_text, numbered_items
 from harness.tools import default_tools
 from harness.tools.base import set_scale
 from harness.tools.edit import unified_diff
@@ -242,6 +255,9 @@ class Session:
         self.asked = 0                                   # questions the agent has put to the user in this request (Lesson 46)
         self.mode_before_plan: str | None = None         # where /plan came from, so leaving plan mode goes back there (Lesson 45)
         self.plan_text = ""                               # the last plan the agent proposed in this session
+        self.plan_steps: list[str] = []                  # the approved plan's steps still to be sent, one request each (ADR 0068)
+        self.plan_now: tuple[str, int] = ("", 0)         # the step being done, and how often it was sent back
+        self.plan_size = 0                               # how many there were; 0: no plan is being carried out
         self.plan_reviewed = False                       # exit_plan_mode was used in this request: the harness doesn't offer the plan again
         self.todos = TodoList()                          # the agent's checklist for the request in hand (Lesson 44)
         self.history: FileHistory | None = None          # copies of files before the agent changes them, for /undo and /rewind (Lesson 43)
@@ -857,24 +873,91 @@ class Session:
         return key, plan, words
 
     def approve_plan(self, plan: str, key: str) -> str:
-        """The user said yes: switch the mode, keep a copy, and make the numbered steps the todo list. Returns a note for the model."""
+        """The user said yes: switch the mode, keep a copy, make the numbered steps the todo list, and line them up. Returns a note for the model."""
         self.set_mode("default" if key == "y" else "accept-edits")
         try:
             save_plan(self.plans_dir, plan)
         except OSError:
             pass                                     # the plan is still in the conversation; losing the copy is not worth stopping for
-        items = plan_items(plan) if self.settings.todo else []
+        split = self.split_plan(plan)
+        self.plan_steps = [text for _, text in split] or step_blocks(plan)
+        self.plan_size = len(self.plan_steps)
+        if not self.plan_size:
+            return IMPLEMENT
+        items = ([TodoItem(line, "pending") for line, _ in split] or plan_items(plan)) if self.settings.todo else []
         if len(items) < 2:
-            return ""
+            return STEPS_COME.format(n=self.plan_size)
         taint = self.permissions.taint
         self.todos.items = items
         self.todos.tainted, self.todos.sources = taint.active, list(taint.sources) if taint.active else []
         self.todos_changed(self.todos)
-        return f" Its {len(items)} numbered steps are now your todo list: mark each completed as you finish it."
+        return STEPS_COME.format(n=self.plan_size)
+
+    def split_plan(self, plan: str) -> list[tuple[str, str]]:
+        """Have the model turn the approved plan into small steps, each with the command that proves it (ADR 0068). [] keeps the plan's own steps: they
+        already are small, the model gave fewer than it was shown, or it couldn't."""
+        own = step_blocks(plan)
+        request = next((m.content for m in self.agent.messages if m.role == "user" and m.checkpoint), "")
+        self.ui.info("splitting the plan into small steps that can each be proved ...")
+        try:
+            with self.gpu_lock:
+                reply = self.agent.provider.chat([Message("system", "You plan programming work."), Message.user(SPLIT_REQUEST.format(request=request[:MAX_PLAN_CHARS], plan=plan))], [])
+        except ProviderError:
+            return []
+        self.costs.add(reply)
+        self.limits.tokens += reply.usage.input_tokens + reply.usage.output_tokens
+        found = proven_steps(reply.message.content or "")
+        if len(found) < max(2, len(own) if len(own) <= 3 else 3):
+            return []
+        self.ui.info("\n".join(f"{i}. {line}" for i, (line, _) in enumerate(found, 1)))
+        return found
+
+    def next_step(self) -> str | None:
+        """After a request: the next step of the approved plan, then a check of the whole, then None. A step that was stopped, refused or ran into a limit
+        ends it: what comes after would be built on nothing."""
+        if not self.plan_size:
+            return None
+        if self.agent.stop_reason not in ("completed", "stuck", "loop", "max_steps") or self.agent.denied:      # stuck: the step gets its second try, then the next one
+            return self.stop_steps("stopped at")
+        done, n = self.plan_size - len(self.plan_steps), self.plan_size
+        step, tries = self.plan_now
+        if step and tries < MAX_RETRIES and not self.proved():
+            self.plan_now = (step, tries + 1)
+            return RETRY_STEP.format(k=done, n=n, step=step)
+        for i, item in enumerate(self.todos.items[:n]):             # the harness keeps the list: it knows where it is
+            item.status = "completed" if i < done else "in_progress" if i == done else "pending"
+        if self.todos.items:
+            self.todos_changed(self.todos)
+        self.plan_now = ("", 0)
+        if not self.plan_steps:
+            self.plan_size = 0
+            return LAST_CHECK.format(n=n)
+        self.plan_now = (self.plan_steps.pop(0), 0)
+        return STEP_REQUEST.format(k=done + 1, n=n, step=self.plan_now[0], how=LATER_STEP if done else FIRST_STEP)
+
+    def proved(self) -> bool:
+        """Did a command succeed in this request, after the last change to a file? The model's word isn't asked."""
+        good = False
+        for m in self.agent.messages[self.agent.turn_start:]:
+            if m.role == "tool" and not (m.content or "").startswith("Error"):
+                if m.tool_name in ("write_file", "edit_file"):
+                    good = False
+                elif m.tool_name == "run_shell":
+                    good = unfenced(m.content or "").startswith("exit code 0")
+        return good
+
+    def stop_steps(self, how: str) -> None:
+        if self.plan_size:
+            self.ui.info(f"the plan {how} step {self.plan_size - len(self.plan_steps)} of {self.plan_size}; /plan show has it, ask for the rest when you are ready")
+            self.todos.clear()                       # or your next message, whatever it is about, would be sent back to finish this list
+            self.todos_changed(self.todos)
+        self.plan_steps, self.plan_size, self.plan_now = [], 0, ("", 0)
 
     def review_plan(self, plan: str) -> str:
         """The `exit_plan_mode` tool: show the plan, ask, and say what the user answered. Only a yes from the user changes the mode."""
         plan = plan.strip()
+        if "\n" not in plan:
+            plan = plan.replace("\\n", "\n")           # a small model types the line breaks of a tool argument as two characters
         if len(plan) < MIN_PLAN_CHARS:
             raise ValueError("the plan is too short to review: write the goal, then numbered steps that each name the file and the change")
         if len(plan) > MAX_PLAN_CHARS:
@@ -887,8 +970,7 @@ class Session:
         if key in ("y", "a"):
             seeded = self.approve_plan(plan, key)
             edited = "" if plan == proposed else f" They edited it first; this is the plan now:\n\n{plan}\n\n"
-            return (f"The user approved the plan.{edited} The permission mode is now '{self.permissions.mode}'. Carry it out step by step, "
-                    f"and say what you did when you are done.{seeded}")
+            return (f"The user approved the plan.{edited} The permission mode is now '{self.permissions.mode}'. {seeded}")
         if words:
             return ("The user did not approve the plan and wrote what to change: \"" + words.replace('"', "'") + "\". "
                     "You are still in plan mode: revise the plan and give it again.")
@@ -897,7 +979,7 @@ class Session:
 
     def after_plan(self, answer: str) -> str | None:
         """Lesson 58: a plan-mode request ended with the plan as its answer (a small model rarely calls exit_plan_mode). Offer the same choices,
-        and return the request to run next: carry it out (after a yes), or revise it (still in plan mode). None: nothing to run."""
+        and return the request to run next: its first step (after a yes), or revise it (still in plan mode). None: nothing to run."""
         if (self.permissions.mode != "plan" or self.plan_reviewed or self.agent.stop_reason != "completed"
                 or not looks_like_plan(answer)):
             return None
@@ -905,7 +987,7 @@ class Session:
         key, plan, words = self.plan_choice(proposed)
         if key in ("y", "a"):
             self.approve_plan(plan, key)
-            return IMPLEMENT if plan == proposed else f"I edited your plan. Carry out this version now, step by step:\n\n{plan}"
+            return ("" if plan == proposed else f"I edited your plan. This is the plan now:\n\n{plan}\n\n") + (self.next_step() or IMPLEMENT)
         if words:
             return f"Revise your plan: {words}"
         return None
@@ -927,7 +1009,18 @@ class Session:
 
     def finish_check(self) -> str | None:
         """Open todos first, then calls typed as text and files only claimed, then a command that failed and was left (upgrade U17)."""
-        return (self.open_todos() if self.settings.todo else None) or self.typed_call() or self.unedited() or self.failed_run() or self.unverified()
+        if self.permissions.mode == "plan":
+            return self.typed_call() or self.no_plan()
+        return (self.open_todos() if self.settings.todo and not self.plan_size else None) or self.typed_call() or self.unedited() or self.idle_step() or self.failed_run() or self.unverified()
+
+    def no_plan(self) -> str | None:
+        """Plan mode was asked for something to be made or changed, and the answer is neither a plan nor a question: say so, once."""
+        msgs = self.agent.messages[self.agent.turn_start:]
+        ask, said = msgs[0].content or "", (msgs[-1].content or "").strip()
+        if (not (FILE_ASK.search(ask) or CHANGE_ASK.search(ask) or re.search(r"\bplan\b", ask, re.I)) or NOT_ASK.search(ask) or looks_like_plan(said) or said.endswith("?")
+                or self.plan_reviewed or self.asked or any(m.content == NOT_A_PLAN for m in msgs)):
+            return None
+        return NOT_A_PLAN
 
     def typed_call(self) -> str | None:
         """The answer has a visible tool's call typed as text, not made (follow-up F2): say what that did. The agent allows two such notes per request."""
@@ -963,6 +1056,14 @@ class Session:
         if not CHANGE_ASK.search(ask):
             return None
         return next((m[1] for m in FILE_NAME.finditer(ask) if (self.ws.root / m[1]).is_file()), None)
+
+    def idle_step(self) -> str | None:
+        """A step of a plan ended with nothing written and nothing run: it isn't done, whatever the answer says. Said once."""
+        msgs = self.agent.messages[self.agent.turn_start:]
+        if (not self.plan_size or not (msgs[0].content or "").startswith("Step ") or any(m.content == IDLE_STEP for m in msgs)
+                or any(c.name in ("write_file", "edit_file", "run_shell") for m in msgs for c in m.tool_calls)):
+            return None
+        return IDLE_STEP
 
     def unedited(self) -> str | None:
         """Code was shown for a file the request asks to change, and nothing was written: say so, once."""

@@ -33,26 +33,96 @@ from pathlib import Path
 from harness.todo import MAX_ITEMS, TodoItem, clean
 from harness.tools.base import Tool, tool
 
-PLAN_RULE = ("You are in plan mode. You can read and search, and you cannot change anything. Look at what you need to, then give your plan, "
-             "with exit_plan_mode or as your answer: a one-line goal, numbered steps that each name the file and the change, and anything you are "
-             "unsure of. The user then accepts it, revises it, or asks you to keep planning.")
+PLAN_RULE = ("You are in plan mode. You can read and search, and you cannot change anything. For a change to this project, look at the files it needs. "
+             "For something new, don't search this project for it: plan from what you know, use web_search for what you don't, and give it its own folder. "
+             "Say how it really works inside (the data structures, file formats and algorithms of the real thing), not only its features. "
+             "Then give your plan, with exit_plan_mode or as your answer: a one-line goal, numbered steps that each name the file and what goes in it "
+             "or changes, how to check it works, and anything you are unsure of. Make each step one small piece that can be run and checked by itself: "
+             "when the request lists commands or features, one step for each, never one step for all. "
+             "Don't write the code yet. The user then accepts it, revises it, or asks you to keep planning.")
 CHOICES = {"y": "Accept and implement (ask before each change)", "a": "Accept and implement (accept file edits)",
            "e": "Edit the plan myself", "r": "Revise: I'll say what to change", "k": "Keep planning"}
-IMPLEMENT = "Your plan is approved. Carry it out now, step by step, and say what you did when you are done."
+IMPLEMENT = "Your plan is approved. Carry it out now, and say what you did when you are done."       # a plan without numbered steps (you edited it)
+# An approved plan is carried out one step per request (ADR 0068): asked for all of it at once, a small model writes everything, runs nothing and says it works.
+STEP_REQUEST = """Step {k} of {n} of the approved plan:
+
+{step}
+
+Do this step only, not the next ones. {how} Then run it with run_shell to check that it really works. If it fails, read the error, fix it and run it again."""
+# A plan's own steps are often topics ("Data structures"): nothing to do, so nothing was done. Asked for exactly this, the model splits the job well.
+SPLIT_REQUEST = """Here is what the user asked for:
+
+{request}
+
+Here is the plan they approved:
+
+{plan}
+
+Turn it into build steps for a programmer who does one at a time. Each step adds ONE small thing to one file and can be proved at once with one shell command. The first step \
+makes the smallest program that runs. When the user lists commands or features, give each its own step, in an order where each builds on the ones before. Leave nothing out.
+
+Write only the steps, one per line, 3 to 14 lines. Put a real file name first. Each line exactly like this:
+app.py | add the login command, which checks the password against users.json | python app.py login ann secret"""
+PROVEN_STEP = """File: {file}
+Add: {add}
+Prove it with: {proof}"""
+IDLE_STEP = ("[Note from the harness: nothing happened in this step: no file was written and nothing was run. Do it now: make the change with write_file or edit_file, "
+             "then run it with run_shell.]")
+RETRY_STEP = """Step {k} of {n} isn't proved yet: no command that uses it has succeeded since the last change.
+
+{step}
+
+Look at the file as it is now, find what is wrong, fix only that, and run the command that proves it."""
+MAX_RETRIES = 1                # of a step, as a request of its own with a fresh start; then the plan goes on and the last check says what is broken
+FIRST_STEP = "Write only what this step needs."
+LATER_STEP = "Read the files from the earlier steps first and add to them with edit_file; don't write them again."
+LAST_CHECK = """All {n} steps are done. Now check the whole thing against my first request, as I would use it: run each command or feature it asks for, one after the other, in order.
+Fix what fails and run it again. Then tell me in a short list which ones you ran and saw working, and which don't work."""
+STEPS_COME = "The harness now gives you its {n} steps one at a time. Don't start yet: answer only \"Ready.\""
+MAX_STEP_CHARS = 900
 MIN_PLAN_CHARS = 20
-PLAN_ANSWER_CHARS = 200        # an answer in plan mode this long, or with two numbered steps, is offered as a plan (Lesson 58)
+NOT_A_PLAN = ("[Note from the harness: that isn't a plan yet. Write it now as your answer: the goal in one line, then numbered steps (1. 2. 3. ...) that each "
+              "name a file and what goes in it, and how to check it works.]")
 MAX_PLAN_CHARS = 8_000
-STEP = re.compile(r"^\s{0,3}\d{1,2}[.)]\s+(\S.*?)\s*$")        # a numbered line at the left margin: "1. Edit cart.py"
+# a numbered line at the left margin: "1. Edit cart.py", "### Step 1: Edit cart.py", "**1. Edit cart.py**"
+STEP = re.compile(r"^\s{0,3}(?:#{1,4}\s+)?(?:\*\*)?(?:(?:step\s+)\d{1,2}[.:)]|\d{1,2}[.)])\s+(\S.*?)\s*$", re.I)
 
 
 def steps(plan: str) -> list[str]:
     """The numbered steps of a plan, one line each, cleaned for display. Lines indented under a step are its detail, not steps."""
-    found = [clean(m.group(1)) for line in plan.splitlines() if (m := STEP.match(line))]
+    found = [clean(m.group(1).replace("**", "")) for line in plan.splitlines() if (m := STEP.match(line))]
     return [s for s in found if s][:MAX_ITEMS]
 
 
+def step_blocks(plan: str) -> list[str]:
+    """Each numbered step with the lines under it, which say what goes in it."""
+    blocks: list[list[str]] = []
+    for line in plan.splitlines():
+        if STEP.match(line) and clean(line):
+            blocks.append([line])
+        elif blocks and (not line.strip() or line[:1] in " \t-*"):       # a new heading or paragraph at the margin ends the last step
+            blocks[-1].append(line)
+        elif blocks:
+            break
+    return ["\n".join(b).strip()[:MAX_STEP_CHARS] for b in blocks][:MAX_ITEMS]
+
+
+def proven_steps(text: str) -> list[tuple[str, str]]:
+    """The model's "file | what to add | command" lines: (one line for the todo list, the step's text). Lines of any other shape are left out."""
+    out = []
+    for line in text.splitlines():
+        parts = [p.strip(" `*") for p in re.sub(r"^\s*(?:[-*]|\d{1,2}[.)])\s+", "", line).split("|")]
+        if parts and parts[0].upper() == "FILE":               # it copied the word instead of naming the file
+            parts = parts[1:]
+        if len(parts) > 3:
+            parts = [parts[0], parts[1], " | ".join(parts[2:])]                # a pipe in the command
+        if len(parts) == 3 and all(parts) and re.fullmatch(r"[\w./\\ -]+\.\w{1,5}", parts[0]):
+            out.append((clean(f"{parts[0]}: {parts[1]}"), PROVEN_STEP.format(file=parts[0], add=parts[1], proof=parts[2])[:MAX_STEP_CHARS]))
+    return out[:MAX_ITEMS]
+
+
 def looks_like_plan(answer: str) -> bool:
-    return len(steps(answer)) >= 2 or len(answer.strip()) >= PLAN_ANSWER_CHARS
+    return len(steps(answer)) >= 2
 
 
 def plan_items(plan: str) -> list[TodoItem]:

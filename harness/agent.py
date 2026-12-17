@@ -55,6 +55,10 @@ MAX_NUDGES = 2    # a model that finishes with work open is sent back at most th
 MAX_CONTINUES = 2  # a reply cut off by the output limit is continued at most this many times per request (upgrade U3)
 CUT_NOTE = ("[Note from the harness: your reply was cut off by the output limit. "
             "Continue exactly where it stopped: no recap, no repeated text.]")
+MAX_SAME_CALL = 4  # the same call with the same result this many times in one request ends it: telling the model has not helped (ADR 0068)
+MAX_LOOPS = 2      # a model that repeats itself is stopped and told at most this many times per request (ADR 0068)
+LOOP_NOTE = ("[Note from the harness: you were writing the same thing over and over, so you were stopped. Take one small step now: read the file again, or run it, "
+             "or change one function only.]")
 MAX_SEARCHES = 3   # after this many web_search calls in one request, the model is told to act (upgrade U17)
 SEARCH_NOTE = ("[Note from the harness: You have searched 3 times. Act on what you found, or check this machine with run_shell, "
                "instead of searching again.]")
@@ -186,7 +190,7 @@ class Agent:
                 self.on_event("rolling", roll)     # what the background job did while you were away
             self.roll_over()                   # long conversation, digests ready: start from them, not the whole history (scale S4)
         self.turn_start = len(self.messages)
-        self.nudges, self.continues, self.denied, self.searches = 0, 0, False, 0
+        self.nudges, self.continues, self.denied, self.searches, self.loops = 0, 0, False, 0, 0
         parts: list[str] = []                    # the text of replies that were cut off, in order (upgrade U3)
         self.changes_started = False     # a call that changes things has begun in this request: an interruption must not forget it (upgrade B2)
         self.add(Message.user(user_input, checkpoint=secrets.token_hex(4)))
@@ -230,6 +234,8 @@ class Agent:
                 if status:
                     self.context.observe(status, reply.usage.input_tokens)
                 self.usage += reply.usage
+                if reply.stop_reason == "loop":
+                    reply.message.content = reply.message.content[:600]        # enough to see what it was at; the rest would only be copied
                 self.recover_call(reply.message)
                 saving = self.save_shown(reply, "".join(parts))
                 self.add(reply.message)
@@ -238,6 +244,15 @@ class Agent:
                 if not reply.message.tool_calls:  # stop condition #1: no tools wanted = final answer
                     # ponytail: only a text cut-off is continued; a tool call cut off mid-JSON arrives with `_unparsed`
                     # arguments (no provider raises), the tool fails with a clear error and the model tries again
+                    if reply.stop_reason == "loop":
+                        self.loops += 1
+                        if self.loops <= MAX_LOOPS:
+                            parts.clear()
+                            self.add(Message.user(LOOP_NOTE))
+                            self.on_event("nudge", LOOP_NOTE)
+                            continue
+                        self.stop_reason = "loop"
+                        return "(stopped: the model kept repeating itself. Ask for a smaller step, or /reset to start a new chat)"
                     if reply.stop_reason == "max_tokens" and self.continues < MAX_CONTINUES:
                         parts.append(reply.message.content)       # carry on exactly where it stopped (upgrade U3)
                         self.continues += 1
@@ -286,6 +301,9 @@ class Agent:
                         self.add(Message.tool_result(call, self.mark_untrusted(call, result, ran) + from_hooks + note))
                 for call, text in skipped:
                     self.add(Message.tool_result(call, text))
+                if any(times >= MAX_SAME_CALL for _, times in seen.values()):
+                    self.stop_reason = "stuck"
+                    return f"(stopped: the model made the same call {MAX_SAME_CALL} times and got the same result each time)"
                 if saving:                            # the harness wrote the files: nothing is left for the model to say, unless it was to run them
                     note = self.open_work()
                     if note:
@@ -334,7 +352,7 @@ class Agent:
     def save_shown(self, reply: Reply, before: str) -> bool:
         """The reply shows the code of a file that was asked for, and no call: make the write_file calls it should have made (follow-up F4).
         Asking a small model to do it doesn't work: it pastes the file again and says "saved". `before`: the earlier parts of a cut-off reply."""
-        if self.save_code is None or reply.message.tool_calls or self.denied or reply.stop_reason == "max_tokens":
+        if self.save_code is None or reply.message.tool_calls or self.denied or reply.stop_reason in ("max_tokens", "loop"):
             return False
         calls = self.save_code(before + (reply.message.content or ""))
         if calls:

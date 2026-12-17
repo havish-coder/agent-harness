@@ -367,8 +367,9 @@ def test_notes_say_what_the_address_does(ws, web_tool):
     assert "not encrypted (http)" in d.notes and any("carries data" in n for n in d.notes)
 
 
-def test_plan_mode_refuses_fetching_and_deny_rules_work(ws, web_tool):
-    assert decide(Permissions(ws, "plan"), web_tool, "https://example.com/").action == "deny"
+def test_plan_mode_asks_before_fetching_and_deny_rules_work(ws, web_tool):
+    assert decide(Permissions(ws, "plan"), web_tool, "https://example.com/").action == "ask"           # it changes nothing here (ADR 0067)
+    assert decide(Permissions(ws, "plan", [Rule.parse("web_fetch", "deny", "user")]), web_tool, "https://example.com/").action == "deny"
     perms = Permissions(ws, "bypass", [Rule.parse("web_fetch(*evil.example*)", "deny", "user")])
     assert decide(perms, web_tool, "https://evil.example/x").action == "deny"
     assert decide(perms, web_tool, "https://example.com/x").action == "allow"

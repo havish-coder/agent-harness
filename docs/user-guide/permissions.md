@@ -73,7 +73,7 @@ system does.
 
 1. a **deny** rule refuses the call, in every mode;
 2. a **protected path**, or an **ask** rule, asks, in every mode (bypass included);
-3. the **mode**: `plan` refuses changes, `bypass` runs everything else, `accept-edits` runs file edits;
+3. the **mode**: `plan` refuses changes (the web changes nothing here, so it asks), `bypass` runs everything else, `accept-edits` runs file edits;
 4. an **allow** rule runs the call;
 5. reading runs;
 6. anything else asks.

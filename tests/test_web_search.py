@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from harness.messages import ToolCall
-from harness.security.permissions import Permissions
+from harness.security.permissions import Permissions, Rule
 from harness.tools import default_tools
 from harness.tools.web import DuckResults, make_web_search, real_url
 from harness.workspace import Workspace
@@ -114,7 +114,8 @@ def test_the_first_search_asks_and_a_rule_can_deny_it(tmp_path):
     tool = make_web_search()[0]
     call = ToolCall("1", "web_search", {"query": "python"})
     assert Permissions(ws).decide(call, tool).action == "ask"
-    assert Permissions(ws, "plan").decide(call, tool).action == "deny"
+    assert Permissions(ws, "plan").decide(call, tool).action == "ask"              # looking something up is part of planning (ADR 0067)
+    assert Permissions(ws, rules=[Rule.parse("web_search", "deny", "user")]).decide(call, tool).action == "deny"
 
 
 def test_it_is_shown_in_a_small_window_even_with_tool_search_auto(tmp_path, monkeypatch):

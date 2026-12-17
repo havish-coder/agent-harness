@@ -15,6 +15,7 @@ from harness.plan import (
     latest_plan,
     make_plan_tools,
     plan_items,
+    proven_steps,
     save_plan,
     slug,
     steps,
@@ -220,7 +221,7 @@ def test_a_yes_from_the_user_changes_the_mode_and_the_prompt(tmp_path, monkeypat
     propose(s)
     assert s.permissions.mode == mode and s.ui.plans == [PLAN.strip()] and "exit_plan_mode" not in tool_names(s)
     result = [m.content for m in s.agent.messages if m.role == "tool"][0]
-    assert f"permission mode is now '{mode}'" in result and "step by step" in result
+    assert f"permission mode is now '{mode}'" in result and "one at a time" in result
     assert s.ui.questions[0][1] == {k: v for k, v in CHOICES.items() if k != "e"} and PLAN_RULE not in s.agent.messages[0].content   # no editing in a terminal
 
 
@@ -240,7 +241,7 @@ def test_an_approved_plan_starts_the_todo_list(tmp_path, monkeypatch):
     s.ui.answers = ["a"]
     propose(s)
     assert [(i.content[:12], i.status) for i in s.todos.items] == [("Edit shop/ca", "in_progress"), ("Add a test i", "pending"), ("Run the test", "pending")]
-    assert "numbered steps are now your todo list" in [m.content for m in s.agent.messages if m.role == "tool"][0]
+    assert "its 3 steps one at a time" in [m.content for m in s.agent.messages if m.role == "tool"][0]
 
 
 def test_a_plan_with_one_step_or_none_starts_no_list(tmp_path, monkeypatch):
@@ -365,7 +366,7 @@ def test_a_plan_in_the_answer_is_offered_and_a_yes_asks_for_it_to_be_carried_out
     s = make_session(tmp_path, monkeypatch, mode="plan")
     s.ui.answers = [key]
     follow = s.after_plan(plan_answer(s))
-    assert follow == IMPLEMENT and s.permissions.mode == mode and s.ui.plans == [ANSWER]
+    assert follow.startswith("Step 1 of 3") and "Edit shop/cart.py" in follow and "Add a test" not in follow and s.permissions.mode == mode and s.ui.plans == [ANSWER]
     assert [i.content for i in s.todos.items] == ["Edit shop/cart.py: multiply by quantity", "Add a test for quantity 0", "Run the tests"]
     assert len(list(s.plans_dir.glob("*.md"))) == 1
 
@@ -426,10 +427,10 @@ def test_the_terminal_runs_the_follow_up_at_once(tmp_path, monkeypatch):
     s = make_session(tmp_path, monkeypatch, mode="plan", files={"cart.py": "x = 1\n"})
     s.ui.answers = ["a"]
     s.agent.provider = ScriptedProvider([text(ANSWER), tool_calls(ToolCall("w", "write_file", {"path": "done.txt", "content": "ok"})),
-                                         *(text("All three steps done.") for _ in range(4))])
+                                         *(text("Done.") for _ in range(16))])
     cli.run_turn(s, SimpleNamespace(watching=nullcontext), "plan the fix")
     users = [m.content for m in s.agent.messages if m.role == "user" and m.checkpoint]
-    assert users[0] == "plan the fix" and users[1].startswith(IMPLEMENT) and (s.ws.root / "done.txt").exists()
+    assert users[0] == "plan the fix" and users[1].startswith("Step 1 of 3") and (s.ws.root / "done.txt").exists()
 
 
 # --- the commands ----------------------------------------------------------------------------------------------------------
@@ -483,3 +484,185 @@ def test_the_ui_shows_a_plan_and_asks_for_text(capsys, monkeypatch):
     assert ui.ask_text("What?") == "hello"
     monkeypatch.setattr("builtins.input", lambda prompt="": (_ for _ in ()).throw(EOFError()))
     assert ui.ask_text("What?") == ""
+
+
+# --- plan mode for something new: look it up, then plan ------------------------------------------------------------------------
+
+def test_the_web_asks_in_plan_mode_as_everywhere_and_changes_are_still_refused(tmp_path, monkeypatch):
+    """The prompt said "you can read and search" and the permissions refused web_search: the model stalled, twice in one chat."""
+    s = make_session(tmp_path, monkeypatch, mode="plan")
+    tools = s.agent.tools
+
+    def decide(name, **arguments):
+        return s.permissions.decide(ToolCall("1", name, arguments), tools.get(name))
+    for name, arguments in (("web_search", {"query": "how git stores objects"}), ("web_fetch", {"url": "https://git-scm.com/book"})):
+        assert decide(name, **arguments).action == "ask"
+    assert any("DuckDuckGo" in n for n in decide("web_search", query="x").notes)
+    for name, arguments in (("write_file", {"path": "a.py", "content": "x"}), ("run_shell", {"command": "touch a"}), ("run_shell", {"command": "curl http://x.com"})):
+        assert decide(name, **arguments).action == "deny", name
+    s.permissions.taint.sources.append("a page")
+    assert "carries data" in decide("web_fetch", url="https://x.com/?q=secret").reason              # a hidden instruction's way out stays watched
+
+
+@pytest.mark.parametrize("plan", ["### Step 1: Make objects.py\ntext\n### Step 2: Make refs.py", "**1. Make objects.py**\n- detail\n\n**2. Make refs.py**",
+                                  "Step 1. Make objects.py\nStep 2. Make refs.py", "1. **Make objects.py**\n2. **Make refs.py**", "## 1) Make objects.py\n## 2) Make refs.py"])
+def test_steps_are_found_however_a_model_numbers_them(plan):
+    assert steps(plan) == ["Make objects.py", "Make refs.py"]
+
+
+IDEA = "I'll propose an idea for enhancing the current project. I suggest developing a smart course recommendation system. " * 3
+
+
+def test_a_statement_is_not_offered_as_a_plan_the_model_is_asked_for_one(tmp_path, monkeypatch):
+    """614 characters of "I'll propose an idea ..." were offered for approval as if they were a plan."""
+    s = make_session(tmp_path, monkeypatch, mode="plan", todo=False)
+    s.agent.provider = ScriptedProvider([text(IDEA), text(ANSWER)])
+    s.ui.answers = ["k"]
+    answer = s.agent.run("build a mini github, make a plan")
+    assert answer == ANSWER and sum("isn't a plan yet" in m.content for m in s.agent.messages) == 1
+    s.after_plan(answer)
+    assert s.ui.plans == [ANSWER]
+    s.agent.provider = ScriptedProvider([text(IDEA), text(IDEA)])                              # asked once, then left alone
+    assert s.after_plan(s.agent.run("build a mini github, make a plan")) is None and s.ui.plans == [ANSWER]
+
+
+def test_a_question_in_plan_mode_gets_an_answer_not_a_plan(tmp_path, monkeypatch):
+    s = make_session(tmp_path, monkeypatch, mode="plan", todo=False)
+    for request, said in (("how does the cart work?", IDEA), ("build a shop", "Should it keep its data in a file or a database?")):
+        s.agent.provider = ScriptedProvider([text(said)])
+        assert s.agent.run(request) == said
+
+
+def test_the_rule_says_what_to_do_for_something_new():
+    assert "new" in PLAN_RULE and "web_search" in PLAN_RULE and "own folder" in PLAN_RULE and len(PLAN_RULE) < 900
+
+
+def test_a_plan_sent_on_one_line_gets_its_lines_back(tmp_path, monkeypatch):
+    r"""The model typed \n as two characters: eight steps were one."""
+    s = make_session(tmp_path, monkeypatch, mode="plan")
+    s.ui.answers = ["y"]
+    propose(s, "1. Make objects.py\\n2. Make refs.py\\n3. Run the tests")
+    assert s.ui.plans == ["1. Make objects.py\n2. Make refs.py\n3. Run the tests"] and len(s.todos.items) == 3
+
+
+# --- one step per request (ADR 0068) --------------------------------------------------------------------------------------------
+
+BUILD = "Goal: a tiny git.\n\n1. Write store.py\n   - objects are zlib files\n2. Write log.py\n\nUnsure: nothing."
+
+
+SPLIT_PLAN = Session.split_plan
+
+
+@pytest.fixture(autouse=True)
+def plans_keep_their_own_steps(monkeypatch):
+    """The split asks the model once more; the tests that aren't about it have no reply for that."""
+    monkeypatch.setattr(Session, "split_plan", lambda self, plan: [])
+
+
+def carry_out(tmp_path, monkeypatch, *replies, key="a", **settings):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    from harness import cli
+    s = make_session(tmp_path, monkeypatch, mode="plan", **settings)
+    s.ui.answers = [key]
+    s.agent.provider = ScriptedProvider(list(replies))
+    s.agent.approve = lambda call, tool, decision=None: True
+    cli.run_turn(s, SimpleNamespace(watching=nullcontext), "build a tiny git")
+    return s, [m.content for m in s.agent.messages if m.role == "user" and m.checkpoint]
+
+
+def test_an_approved_plan_is_sent_a_step_at_a_time_then_checked_as_a_whole(tmp_path, monkeypatch):
+    """Asked for a whole plan at once, the model wrote 5,000 tokens in one go, ran nothing and said it was "implemented and tested": 1 of 10 checks."""
+    s, asked = carry_out(tmp_path, monkeypatch, text(BUILD), *ran("a.py"), *ran("b.py"), text("All checked."))
+    assert len(asked) == 4 and asked[1].startswith("Step 1 of 2") and asked[2].startswith("Step 2 of 2") and asked[3].startswith("All 2 steps are done")
+    assert "objects are zlib files" in asked[1] and "Unsure" not in asked[2] and "run_shell" in asked[1]            # a step keeps its details
+    assert "Read the files from the earlier steps" in asked[2] and "Read the files" not in asked[1]
+    assert s.next_step() is None and s.plan_size == 0
+
+
+def test_the_tool_waits_for_the_steps_too(tmp_path, monkeypatch):
+    s, asked = carry_out(tmp_path, monkeypatch, tool_calls(ToolCall("p", "exit_plan_mode", {"plan": BUILD})), text("Ready."), *ran("a.py"), *ran("b.py"), text("Checked."))
+    told = next(m.content for m in s.agent.messages if m.role == "tool")
+    assert "one at a time" in told and "Ready" in told and [a[:11] for a in asked[1:]] == ["Step 1 of 2", "Step 2 of 2", "All 2 steps"]
+
+
+def test_a_step_must_run_what_it_changed(tmp_path, monkeypatch):
+    s, _ = carry_out(tmp_path, monkeypatch, text(BUILD), tool_calls(ToolCall("w", "write_file", {"path": "store.py", "content": "x = 1\n"})),
+                     text("Done and tested."), text("I can't."), *ran(), *ran("b.py"), text("Checked."))
+    assert sum("didn't run them" in m.content for m in s.agent.messages) == 1
+
+
+def test_a_refused_or_stopped_step_ends_the_plan(tmp_path, monkeypatch):
+    s = make_session(tmp_path, monkeypatch, mode="plan")
+    s.ui.answers, infos = ["y"], []
+    s.ui.info = infos.append
+    assert s.after_plan(plan_answer(s)).startswith("Step 1 of 3") and [i.status for i in s.todos.items] == ["in_progress", "pending", "pending"]
+    s.proved = lambda: True
+    assert s.next_step().startswith("Step 2 of 3") and [i.status for i in s.todos.items] == ["completed", "in_progress", "pending"]
+    s.agent.stop_reason, s.agent.denied = "completed", True
+    assert s.next_step() is None and s.next_step() is None and s.plan_steps == [] and any("stopped at step 2 of 3" in i for i in infos)
+    s.agent.provider = ScriptedProvider([text("hi")])
+    s.agent.run("something else")
+    assert s.next_step() is None                                        # your next message is yours
+
+
+def test_an_edited_plan_without_steps_is_still_carried_out(tmp_path, monkeypatch):
+    s = make_session(tmp_path, monkeypatch, mode="plan")
+    s.ui.answers, s.ui.texts = ["e", "y"], ["Just write hello.txt with a greeting in it."]
+    follow = s.after_plan(plan_answer(s))
+    assert follow.startswith("I edited your plan") and follow.endswith(IMPLEMENT) and s.next_step() is None
+
+
+# --- small steps that can be proved ----------------------------------------------------------------------------------------------
+
+SPLIT = """Here are the steps:
+minigit.py | add the init command, which makes .minigit/objects | `python minigit.py init`
+1. minigit.py | add hash-object with SHA-1 | python minigit.py hash-object a.txt | head -1
+FILE | store.py | add compression | python store.py
+minigit.py | a line without a command
+FILE | add something to no file in particular | python x.py"""
+
+
+def test_the_models_lines_become_steps_and_the_rest_is_left_out():
+    got = proven_steps(SPLIT)
+    assert [line for line, _ in got] == ["minigit.py: add the init command, which makes .minigit/objects", "minigit.py: add hash-object with SHA-1", "store.py: add compression"]
+    assert got[0][1] == "File: minigit.py\nAdd: add the init command, which makes .minigit/objects\nProve it with: python minigit.py init"
+    assert got[1][1].endswith("python minigit.py hash-object a.txt | head -1")
+
+
+def ran(path="store.py"):
+    """One step done properly: a file written, then a command that succeeds."""
+    return [tool_calls(ToolCall("w" + path, "write_file", {"path": path, "content": "x = 1\n"})), tool_calls(ToolCall("r" + path, "run_shell", {"command": "true"})), text("Done.")]
+
+
+def test_topics_are_split_into_steps_that_are_proved(tmp_path, monkeypatch):
+    """"2. Object types", "4. Data structures": five steps, "I need to implement ..." five times, and no file at the end."""
+    monkeypatch.setattr(Session, "split_plan", SPLIT_PLAN)
+    s = make_session(tmp_path, monkeypatch, mode="plan")
+    s.ui.answers = ["a"]
+    s.agent.approve = lambda call, tool, decision=None: True
+    s.agent.provider = ScriptedProvider([text(BUILD), text(SPLIT), *ran("a.py"), *ran("b.py"), *ran("c.py"), text("All checked.")])
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    from harness import cli
+    cli.run_turn(s, SimpleNamespace(watching=nullcontext), "build a tiny git")
+    asked = [m.content for m in s.agent.messages if m.role == "user" and m.checkpoint]
+    assert [a[:11] for a in asked[1:]] == ["Step 1 of 3", "Step 2 of 3", "Step 3 of 3", "All 3 steps"] and "Prove it with: python minigit.py init" in asked[1]
+
+
+def test_a_step_without_proof_comes_back_once(tmp_path, monkeypatch):
+    s, asked = carry_out(tmp_path, monkeypatch, text(BUILD), text("I need to implement this."), text("It is done."),          # nothing written, nothing run: told once
+                         text("Still nothing."), *ran(), *ran("b.py"), text("All checked."))
+    assert sum("nothing happened in this step" in m.content for m in s.agent.messages) == 2              # in the step, and in its second try
+    assert asked[1].startswith("Step 1 of 2") and asked[2].startswith("Step 1 of 2 isn't proved yet") and asked[3].startswith("Step 2 of 2") and len(asked) == 5
+
+
+def test_the_split_is_used_only_when_it_is_better(tmp_path, monkeypatch):
+    s = make_session(tmp_path, monkeypatch, mode="plan")
+    for said in ("I can't do that.", "a.py | one thing | python a.py"):
+        s.agent.provider = ScriptedProvider([text(said)])
+        assert SPLIT_PLAN(s, BUILD) == []
+    s.agent.provider = ScriptedProvider([])               # the model server is gone
+    assert SPLIT_PLAN(s, BUILD) == []

@@ -73,3 +73,5 @@ Copy [the template](template.md) to `NNNN-short-title.md` with the next number.
 | [0064](0064-web-search-reads-duckduckgos-html-page.md) | Search the web by reading DuckDuckGo's HTML results page, and say so when it can't be read | Accepted |
 | [0065](0065-the-summary-is-written-a-digest-at-a-time-while-you-are-idle.md) | The summary is written a digest at a time while you are idle, and the conversation starts over from it | Accepted |
 | [0066](0066-the-direct-engine-keeps-feed-forward-weights-in-ram.md) | A direct engine that keeps feed-forward weights, not whole layers, in RAM | Accepted |
+| [0067](0067-plan-mode-may-look-things-up-and-ends-in-a-plan.md) | Plan mode may look things up on the web, and ends in a plan | Accepted |
+| [0068](0068-an-approved-plan-is-built-in-small-steps-that-are-proved.md) | An approved plan is built in small steps, and a step counts when a command has proved it | Accepted; the target is not reached yet |
