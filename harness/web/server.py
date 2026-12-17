@@ -13,6 +13,8 @@ Python's own http.server, one thread per request (ADR 0051). The page talks to i
 - POST /api/unqueue   {"index"}: take one message out of the queue
 - POST /api/stop      stop the running request, as Esc does in the terminal (the queue then waits for you)
 - GET  /api/files     a folder of the workspace, for the explorer (Lesson 54)
+- GET  /api/find      ?q=words: files of the whole workspace whose path holds every word, at most 50 (the explorer's search)
+- GET  /api/machine   {"gpu": {"load", "used", "total"} or null, "branch"}: what the page polls every few seconds; not in /api/state
 - GET  /api/file      a text file of the workspace, for the viewer, with secrets hidden
 - POST /api/answer    {"id", "answer", "reason"?}: answer the question the agent is waiting on: an approval, a choice, text (Lesson 55)
 - GET  /api/chats     this project's saved chats and the projects used before; GET /api/journal, GET /api/settings (Lesson 56)
@@ -23,7 +25,6 @@ Only this computer can connect (127.0.0.1), the Host header must name it, and ev
 import html
 import json
 import os
-import re
 import secrets
 import socket
 import tempfile
@@ -48,10 +49,12 @@ from harness.config import ConfigError, describe, load_dotenv, load_settings
 from harness.context.rolling import describe as describe_roll
 from harness.providers.base import ProviderError
 from harness.providers.factory import OPENAI_COMPATIBLE, PROVIDERS
-from harness.security.permissions import CHANGES
+from harness.security.permissions import CHANGES, MODE_HELP
 from harness.security.redact import redacted
+from harness.security.taint import unfenced
 from harness.session import Session
 from harness.styles import load_styles
+from harness.tools.search import walk_files
 from harness.tui.latex import render_math
 from harness.tui.plain import always_label
 from harness.web import DEFAULT_PORT
@@ -66,6 +69,8 @@ RESULT_CHARS = 4000          # of a tool result, sent to the page
 MAX_BODY = 1_000_000
 FILE_BYTES = 200_000         # of a file shown in the viewer
 FOLDER_ENTRIES = 500         # of a folder shown in the explorer
+FIND_RESULTS = 50            # files the explorer's search shows
+FIND_VISITED = 20_000        # files looked at for one search: a huge project answers "truncated" instead of making you wait
 PREVIEW_CHARS = 20_000       # of a diff shown with an approval question
 ANSWER_CHARS = 10_000        # of an answer typed in the page (an edited plan, Lesson 58)
 MAX_QUEUE = 5                # messages that wait for the running request (upgrade U12)
@@ -134,6 +139,11 @@ NOTES = {                  # events the page shows as one line
 }
 
 
+def parts_json(b) -> dict:
+    """Where the context tokens go, as the page's segmented bar draws them (raw estimates: the page scales them to the total)."""
+    return {"system": b.system, "tools": b.tools, "user": b.user, "assistant": b.assistant, "results": sum(b.results.values())}
+
+
 def event_json(kind: str, data) -> dict | None:
     """An agent event as JSON for the page, or None for one the page doesn't need (docs/reference/events.md)."""
     if kind in ("text_delta", "thinking_delta"):
@@ -148,10 +158,11 @@ def event_json(kind: str, data) -> dict | None:
     if kind == "model_call":
         return {"type": kind}
     if kind == "model_reply":
-        return {"type": kind, "input_tokens": data.usage.input_tokens, "output_tokens": data.usage.output_tokens,
-                "speed": data.usage.speed()}
+        u = data.usage
+        return {"type": kind, "input_tokens": u.input_tokens, "output_tokens": u.output_tokens, "speed": u.speed(),
+                "tok_s": round(u.output_tokens / u.output_seconds, 1) if u.output_seconds > 0 else None}
     if kind == "context":
-        return {"type": kind, "tokens": data.estimated, "window": data.window, "level": data.level}
+        return {"type": kind, "tokens": data.estimated, "window": data.window, "level": data.level, "parts": parts_json(data.breakdown)}
     if kind == "todos":
         return {"type": kind, "items": data}
     if kind == "task":
@@ -166,27 +177,37 @@ def event_json(kind: str, data) -> dict | None:
     return None
 
 
-FENCED = re.compile(r'<untrusted source="[^"]*">\n(.*?)\n</untrusted>', re.DOTALL)
+NOTE = "[Note from the harness: "
 
 
-def unfenced(content: str) -> str:
-    """A result as the tool returned it: the model read it fenced (Lesson 31), the page shows the text, as it does live."""
-    found = FENCED.match(content)
-    return found.group(1) + content[found.end():] if found else content
+def user_event(content: str) -> dict:
+    """A user-role message as the page shows it: the user's own words, or (only a harness note) a note line, never a request. The notes
+    the agent adds are `[Note...]\n\nTEXT` and `TEXT\n\n[Note...]` (agent.py _run); a note may hold newlines and "]", so when
+    the shape is unclear the whole text is shown rather than hiding the user's words."""
+    text = content
+    if text.startswith(NOTE):
+        if "]\n\n" not in text:
+            return {"type": "note", "text": note_line(content), "warn": False} if text.endswith("]") else {"type": "user", "text": content}
+        text = text.split("]\n\n", 1)[1]
+    if "\n\n" + NOTE in text and text.endswith("]"):
+        text = text.split("\n\n" + NOTE, 1)[0]
+    if text.strip():
+        return {"type": "user", "text": text}
+    return {"type": "note", "text": note_line(content), "warn": False}
 
 
-def transcript(messages) -> list[dict]:
-    """The conversation so far, as the same events the page gets live, so one renderer draws both."""
+def transcript(messages, not_run=()) -> list[dict]:
+    """The conversation so far, as the same events the page gets live, so one renderer draws both. `not_run`: ids of calls that were refused or denied."""
     out = []
     for m in messages[1:]:                      # not the system prompt
         if m.role == "user":
-            out.append({"type": "user", "text": m.content})
+            out.append(user_event(m.content) if NOTE in m.content else {"type": "user", "text": m.content})
         elif m.role == "assistant":
             if m.content:
                 out.append({"type": "answer", "text": m.content, "markdown": render_math(m.content)})
             out += [{"type": "tool_call"} | call_json(c) for c in m.tool_calls]
         elif m.role == "tool":
-            out.append(result_json(m.tool_call_id, m.tool_name, unfenced(m.content)))
+            out.append(result_json(m.tool_call_id, m.tool_name, unfenced(m.content)) | ({"not_run": True} if m.tool_call_id in not_run else {}))
     return out
 
 
@@ -200,6 +221,48 @@ def folder_json(ws: Workspace, path: str) -> dict:
         if not (p.is_dir() and p.name in IGNORED_DIRS) and not ws.leads_outside(p):
             entries.append({"name": p.name, "path": ws.display(p), "dir": p.is_dir()})
     return {"path": ws.display(folder), "entries": entries}
+
+
+def find_json(ws: Workspace, query: str) -> dict:
+    """The explorer's search: files whose path holds every word of `query` (any case). walk_files is the walker of glob and grep: it skips
+    IGNORED_DIRS and .gitignore'd files and never enters or returns a link that leads outside the workspace. ponytail: stops after
+    FIND_VISITED files, so a huge project may miss a late match; `truncated` says so."""
+    words = query.lower().split()[:8]
+    found, seen = [], 0
+    if words:
+        for p in walk_files(ws.root, ws):
+            seen += 1
+            rel = ws.display(p)
+            if all(w in rel.lower() for w in words):
+                found.append({"name": p.name, "path": rel})
+                if len(found) > FIND_RESULTS:
+                    break
+            if seen >= FIND_VISITED:
+                return {"results": found[:FIND_RESULTS], "truncated": True}
+    return {"results": found[:FIND_RESULTS], "truncated": len(found) > FIND_RESULTS}
+
+
+def git_branch(root: Path) -> str | None:
+    """The branch from .git/HEAD of the workspace or a parent (a `.git` file points at a worktree's folder); a hash when detached.
+    Read directly: git may not be on the PATH."""
+    for folder in (root, *root.parents):
+        git = folder / ".git"
+        try:
+            if git.is_file():                                            # a worktree or submodule: "gitdir: PATH"
+                line = git.read_text(encoding="utf-8").strip()
+                git = folder / line[len("gitdir:"):].strip() if line.startswith("gitdir:") else git
+            if git.exists():
+                head = (git / "HEAD").read_text(encoding="utf-8").strip()
+                return head.removeprefix("ref: refs/heads/") if head.startswith("ref:") else head[:7] or None
+        except (OSError, ValueError):                   # unreadable, or not text (UnicodeDecodeError)
+            return None
+    return None
+
+
+def machine_json(ws: Workspace) -> dict:
+    from harness.tui import hud  # here, not at the top: hud pulls in rich, and nvidia-smi can take a second
+    gpu = hud.gpu_stats()
+    return {"gpu": {"load": gpu[0], "used": gpu[1], "total": gpu[2]} if gpu else None, "branch": git_branch(ws.root)}
 
 
 def file_json(ws: Workspace, path: str) -> dict:
@@ -499,7 +562,7 @@ class WebApp:
             after = self.shape()
             if after[:2] != before[:2] or after[2] < before[2]:
                 hub.publish({"type": "conversation"})       # the pages draw it again from /api/state
-            hub.publish({"type": "busy", "busy": False, "status": self.session.status() | {"busy": False}})   # this thread is still alive
+            hub.publish({"type": "busy", "busy": False, "status": self.status(busy=False)})   # this thread is still alive
             self.start_next()                                                                          # (upgrade U12)
 
     # --- projects, models and chats (Lesson 56) -------------------------------------------------------------------------------
@@ -574,15 +637,18 @@ class WebApp:
         self.ui.cancel()         # a question waiting for you is answered no
         return True
 
-    def status(self) -> dict:
-        return self.session.status() | {"busy": self.busy}
+    def status(self, busy: bool | None = None) -> dict:
+        """The status line's facts, plus the context's parts and the modes' meanings. `busy` for the end of a run, when this thread still lives."""
+        s = self.session
+        parts = parts_json(s.context.check(s.agent.messages, s.agent.tools.schemas()).breakdown)
+        return s.status() | {"busy": self.busy if busy is None else busy, "parts": parts, "mode_help": MODE_HELP}
 
     def state(self) -> dict:
         last = self.ui.hub.last                     # read first: an event after this is in the stream, not lost
         s = self.session
         tasks = [{"id": t.id, "command": t.command, "text": t.describe(), "running": t.running}
                  for t in (s.tasks.tasks.values() if s.tasks else [])]
-        return {"status": self.status(), "messages": self.notes + transcript(list(s.agent.messages)), "last_event": last,
+        return {"status": self.status(), "messages": self.notes + transcript(list(s.agent.messages), s.not_run), "last_event": last,
                 "todos": s.todos.as_data(), "tasks": tasks, "queue": list(self.queue), "question": self.ui.question.payload if self.ui.question else None,
                 "trust": trust_question(s),
                 "chat": {"id": s.chat.id, "title": s.chat.title} if s.chat else None}
@@ -667,6 +733,10 @@ class Handler(BaseHTTPRequestHandler):
         if url.path in ("/api/chats", "/api/journal", "/api/settings"):
             app = self.server.app
             return self.json({"/api/chats": app.chats_json, "/api/journal": app.journal_json, "/api/settings": app.settings_json}[url.path]())
+        if url.path == "/api/machine":
+            return self.json(machine_json(self.server.app.session.ws))
+        if url.path == "/api/find":
+            return self.json(find_json(self.server.app.session.ws, parse_qs(url.query).get("q", [""])[0][:200]))
         if url.path in ("/api/files", "/api/file"):
             path = parse_qs(url.query).get("path", [""])[0]
             try:

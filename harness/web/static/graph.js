@@ -174,7 +174,8 @@ class Graph {
     this.byId.set(id, n);
     this.setStatus(id, kind === "tool" || kind === "agent" ? "running" : "ok");
     if (this.nodes.length > MAX_NODES) this.clearOldest();
-    $("graph-count").textContent = this.nodes.length + " nodes";
+    $("graph-count").textContent = this.nodes.length + (this.nodes.length === 1 ? " step" : " steps");
+    $("graph-empty").hidden = true;
     this.draw();
     return n;
   }
@@ -199,6 +200,7 @@ class Graph {
     this.byId.clear();
     this.layout = new RunLayout();
     $("graph-count").textContent = "";
+    $("graph-empty").hidden = false;
     this.setMode("follow");
   }
   draw() {
@@ -213,7 +215,7 @@ class Graph {
       v.cx = last ? last.x : 0; v.cy = 0;
       // the newest request and its rings, but never too small to read (labels 8.5 px or more): in a narrow panel the outer ring of a big
       // request goes past the edge, and Fit shows it
-      v.scale = Math.max(FOLLOW_MIN, Math.min(1, box.width / (2 * reach + pad), box.height / (2 * reach + pad)));
+      v.scale = Math.max(box.height < 200 ? 0.6 : FOLLOW_MIN, Math.min(1, box.width / (2 * reach + pad), box.height / (2 * reach + pad)));
     }
     const w = box.width / v.scale, h = box.height / v.scale;
     this.svg.setAttribute("viewBox", `${(v.cx - w / 2).toFixed(1)} ${(v.cy - h / 2).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`);

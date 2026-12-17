@@ -1,6 +1,6 @@
-// Lesson 54: the dashboard. The conversation so far comes from /api/state, then /events streams what happens next; both go
-// through show(), so a reload draws exactly what a live page drew. Model text becomes HTML only through md() (markdown.js),
-// which escapes everything first; everything else goes in with textContent.
+// The dashboard: conversation and message box in the middle, a side column of Control Center / Plan / Run Graph / Event Log. The conversation
+// so far comes from /api/state, then /events streams what happens next; both go through show(), so a reload draws exactly what a live page
+// drew. Model text becomes HTML only through md() (markdown.js), which escapes everything first; everything else goes in with textContent.
 "use strict";
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), term = $("term"), logBox = $("log"), text = $("text");
@@ -20,13 +20,30 @@ function append(box, node) {
   return node;
 }
 const short = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+const kTokens = (n) => (n / 1000).toFixed(1) + "k";
+const KINDS = new Map(Object.entries({ py: "py", js: "js", mjs: "js", ts: "js", html: "html", css: "css", md: "md", c: "cpp", cc: "cpp", cpp: "cpp", h: "cpp", hpp: "cpp", json: "json" }));
+const SHAPES = { dir: "M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z", file: "M6 3h8l5 5v13H6zM14 3v5h5" };
+function icon(name, dir) {           // one small SVG, coloured by file type through its class (app.css)
+  const svg = document.createElementNS(SVG_NS, "svg"), path = svg.appendChild(document.createElementNS(SVG_NS, "path"));
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("class", "ico " + (dir ? "dir" : KINDS.get(name.split(".").pop().toLowerCase()) || "other"));
+  svg.setAttribute("aria-hidden", "true");
+  path.setAttribute("d", SHAPES[dir ? "dir" : "file"]);
+  return svg;
+}
 
-// --- the run graph (graph.js, Lesson 60): fixed places, labels that don't overlap, Follow and Fit ---------------------------------------
+// --- the run graph (graph.js): fixed places, labels that don't overlap, Follow and Fit; Expand makes it cover the middle of the page ---------
 const graph = new Graph($("graph"), $("graph-panel"));
 document.querySelectorAll("[data-graph]").forEach((b) => b.addEventListener("click", () => graph.setMode(b.dataset.graph)));
+function setExpanded(on) {
+  $("app").classList.toggle("graph-open", on);
+  $("graph-expand").textContent = on ? "Close" : "Expand";
+  graph.draw();
+}
+$("graph-expand").addEventListener("click", () => setExpanded(!$("app").classList.contains("graph-open")));
 
 // --- what the page remembers ---------------------------------------------------------------------------------------------
-const calls = new Map();           // tool call id -> {box, name, args, node}
+const calls = new Map();           // tool call id -> {box, result, chars, head, name, args}
 const changed = new Set();         // files the agent wrote in this session (the explorer marks them)
 let request = null;                // the current request: {node, els: [], nodes: []}
 let requests = 0, agents = 0;
@@ -35,38 +52,70 @@ let lastStreamed = null;           // the reply streamed last: the final answer 
 let thinking = null;
 let busy = false;
 let currentAgent = null;           // the graph node of a sub-agent at work
+let modelName = "";                // named on the agent's messages
+let shellRuns = 0;                 // run_shell calls still waiting for their result: a warning or error meanwhile is about a command
+let modeHelp = {};                 // what each permission mode means, from the server (MODE_HELP)
 
 function chatItem(node) {
   append(chat, node);
   if (request) request.els.push(node);
   return node;
 }
+function who(letter, name) {
+  const w = el("div", "who");
+  w.append(el("span", "avatar", letter), document.createTextNode(name));
+  return w;
+}
 function agentBubble() {
   const box = el("div", "msg agent");
-  box.appendChild(el("div", "who", "AGENT"));
+  box.appendChild(who("A", "Agent" + (modelName ? " · " + modelName : "")));
   const body = box.appendChild(el("div", "md"));
   chatItem(box);
   return { box, body, text: "" };
 }
+// What the startup journal line says in plain words, or null for any other line (session.journal_banner: "progress journal read as information|to pick up from (...)").
+const journalWords = (words) => !/^progress journal read /.test(words) ? null : words.includes("as information") ?
+  "Progress journal loaded as information, not instructions." : "Progress journal loaded. The agent starts from where the last chat stopped.";
 function system(kind, words) {
-  chatItem(el("div", "sys " + kind, words));
+  const box = chatItem(el("div", "sys " + kind)), plain = journalWords(words);
+  if (kind === "info" && plain) {
+    box.textContent = plain;
+    const view = box.appendChild(el("button", "btn option", "View journal"));
+    view.type = "button";
+    view.addEventListener("click", () => selectTab("journal"));
+  } else if (kind === "info" && words.length > 200) {       // long: the first 120 characters, the rest on request
+    const cut = words.slice(0, 120) + "…", body = box.appendChild(el("span", "", cut)), more = box.appendChild(el("button", "btn option", "Show more"));
+    more.type = "button";
+    more.addEventListener("click", () => {
+      const open = more.textContent === "Show more";
+      body.textContent = open ? words : cut;
+      more.textContent = open ? "Show less" : "Show more";
+    });
+  } else {
+    box.textContent = words;
+  }
 }
 function logLine(cls, words, live) {
   const line = el("div");
-  line.appendChild(el("span", "t", live ? clock() : "--:--:--"));
+  if (live) line.appendChild(el("span", "t", clock()));      // a line replayed from the state has no time: none is shown
   line.appendChild(el("span", cls, words));
   append(logBox, line);
   while (logBox.childElementCount > 600) logBox.firstChild.remove();
 }
 function termLine(cls, words, live) {
   const line = el("div", cls);
-  if (cls !== "cmd") line.prepend(el("span", "t", live ? clock() : "--:--:--"));
+  if (live && cls !== "cmd") line.prepend(el("span", "t", clock()));
   line.appendChild(document.createTextNode(words));
   append(term, line);
   while (term.childElementCount > 800) term.firstChild.remove();
 }
 function setState(words) {
   $("current-state").textContent = words;
+}
+function refreshChip() {
+  const asking = [...cards.values()].some((c) => !c.card.classList.contains("done"));
+  $("busy-chip").textContent = asking ? "Needs your answer" : busy ? "Working" : "Ready";
+  $("busy-chip").className = "chip" + (asking ? " ask" : busy ? " working" : "");
 }
 
 const SUBJECT = ["path", "command", "pattern", "url", "query", "task", "name", "question"];
@@ -77,57 +126,72 @@ function subjectOf(args) {
 }
 const cleanPath = (p) => p.replace(/\\/g, "/").replace(/^\.\//, "");
 
+// A tool call is a card: status icon, name, subject, size, chevron. The head is role=button (the path link lives inside it).
 function toolCall(e, live) {
   const [key, subject] = subjectOf(e.args || {});
   const box = el("div", "call running");
   const head = box.appendChild(el("div", "call-head"));
+  head.setAttribute("role", "button");
+  head.setAttribute("aria-expanded", "false");
+  head.tabIndex = 0;
   head.append(el("span", "state"), el("span", "tool", e.name));
   const sub = head.appendChild(el("span", "subject"));
   if (key === "path") {
-    const link = sub.appendChild(el("a", "", subject));
-    link.addEventListener("click", (ev) => { ev.stopPropagation(); openFile(cleanPath(subject)); });
+    const link = sub.appendChild(el("a", "", subject)), open = () => openFile(cleanPath(subject));
+    link.tabIndex = 0;
+    link.setAttribute("role", "link");
+    link.addEventListener("click", (ev) => { ev.stopPropagation(); open(); });
+    link.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.stopPropagation(); ev.preventDefault(); open(); } });
   } else {
     sub.textContent = short(subject.replace(/\s+/g, " "), 120);
   }
-  head.appendChild(el("span", "chars"));
+  const chars = head.appendChild(el("span", "chars"));
+  head.appendChild(el("span", "chev"));
   const result = box.appendChild(el("pre", "hidden"));
-  head.addEventListener("click", () => result.classList.toggle("hidden"));
+  const toggle = () => head.setAttribute("aria-expanded", String(!result.classList.toggle("hidden")));
+  head.addEventListener("click", toggle);
+  head.addEventListener("keydown", (ev) => {
+    if (ev.target !== head || (ev.key !== "Enter" && ev.key !== " ")) return;      // the path link and the composer handle their own keys
+    ev.preventDefault();
+    toggle();
+  });
   chatItem(box);
   const node = graph.add(e.id, "tool", e.name, request && request.node.id, `${e.name} ${subject}`);
   if (request) request.nodes.push(e.id);
-  calls.set(e.id, { box, result, name: e.name, args: e.args || {}, head });
+  calls.set(e.id, { box, result, chars, head, name: e.name, args: e.args || {} });
   logLine("tool", `→ ${e.name} ${short(subject, 60)}`, live);
-  if (e.name === "run_shell") termLine("cmd", e.args.command || "", live);
-  setState(`running ${e.name}`);
+  if (e.name === "run_shell") { shellRuns += 1; termLine("cmd", e.args.command || "", live); }
+  setState(`Running ${e.name}`);
   return node;
 }
 
 function toolResult(e, live) {
   const call = calls.get(e.id);
-  const status = e.error ? "error" : "ok";
+  if (call && call.name === "run_shell" && shellRuns > 0) shellRuns -= 1;
+  const status = call && (call.denied || e.not_run) ? "denied" : e.error ? "error" : "ok";     // a call that wasn't run also gets a result: keep it "not run"
   graph.setStatus(e.id, status);
   if (!call) return;
   call.box.className = "call " + status;
   call.result.textContent = e.text + (e.chars > e.text.length ? `\n… (${e.chars.toLocaleString()} characters in all)` : "");
-  call.head.lastChild.textContent = e.error ? "error" : `${e.chars.toLocaleString()} chars`;
+  call.chars.textContent = status === "denied" ? "not run" : e.error ? "failed" : `${e.chars.toLocaleString()} characters`;
   if (e.name === "run_shell") termLine(e.error ? "bad" : "out", e.text, live);
-  if (e.error) logLine("bad", `✗ ${e.name}: ${short(e.text.split("\n")[0], 80)}`, live);
+  if (e.error && status !== "denied") logLine("bad", `✗ ${e.name}: ${short(e.text.split("\n")[0], 80)}`, live);
   if (!e.error && (e.name === "edit_file" || e.name === "write_file") && call.args.path) {
     changed.add(cleanPath(call.args.path));
     refreshTree();
     if ($("file-tab").dataset.path === cleanPath(call.args.path)) openFile(cleanPath(call.args.path), false);
   }
-  setState("thinking…");
+  setState("Thinking…");
 }
 
 function notRun(e, live) {
   graph.setStatus(e.id, "denied");
   const call = calls.get(e.id);
-  if (call) { call.box.className = "call denied"; call.head.lastChild.textContent = "not run"; }
-  logLine("warn", `○ not run: ${e.reason}`, live);
+  if (call) { call.denied = true; call.box.className = "call denied"; call.chars.textContent = "not run"; }
+  logLine("warn", `Not run: ${e.reason}`, live);
 }
 
-// --- questions from the agent (Lesson 55): an approval, a choice, or text; the first page to answer wins ---------------------------
+// --- questions from the agent: an approval, a choice, or text; the first page to answer wins -------------------------------------------
 const cards = new Map();           // question id -> {card, payload}
 const RISKY = /^(deletes|rewrites|overwrites|runs as administrator)/;
 function diffView(text) {
@@ -149,20 +213,23 @@ function choiceButton(box, label, cls, id, value, reason) {
 }
 function question(e) {
   if (cards.has(e.id)) return;
+  setExpanded(false);                    // a question must be seen: back to the conversation, whatever was open
+  selectTab("chat");
   const card = el("div", "ask " + e.kind), title = card.appendChild(el("div", "ask-title")), buttons = el("div", "ask-buttons");
   let yes = null, no = null;
   if (e.kind === "approval") {
-    title.append(el("span", "q", "?"), el("b", "", e.tool), document.createTextNode(" wants to run"));
-    if (e.destructive) title.appendChild(el("span", "danger", "  may destroy data"));
-    if (e.reason) card.appendChild(el("div", "ask-reason", "asking because " + e.reason));
+    title.appendChild(el("b", "", `Allow ${e.tool}?`));
+    if (e.destructive) title.appendChild(el("span", "danger", "  This may delete data."));
+    if (e.reason) card.appendChild(el("div", "ask-reason", "Asking because " + e.reason));
     for (const note of e.notes) card.appendChild(el("div", "ask-note" + (RISKY.test(note) ? " danger" : ""), "! " + note));
     if (e.tool === "run_shell" && typeof e.args.command === "string") card.appendChild(el("pre", "ask-command", e.args.command));
     if (e.preview) card.appendChild(diffView(e.preview));
     else if (e.tool !== "run_shell") card.appendChild(el("pre", "ask-args", JSON.stringify(e.args, null, 2)));
     yes = choiceButton(buttons, "Yes", "yes", e.id, "yes");
     if (e.always) choiceButton(buttons, `Always allow ${e.always} (this session)`, "always", e.id, "always");
-    const why = buttons.appendChild(el("input", "ask-why"));        // upgrade U11: the model is told what to do instead
+    const why = buttons.appendChild(el("input", "ask-why"));        // the model is told what to do instead
     why.placeholder = "No, do this instead: …";
+    why.setAttribute("aria-label", "No, do this instead");
     why.maxLength = 500;
     no = choiceButton(buttons, "No", "no", e.id, "no", why);
     why.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && why.value.trim()) { ev.preventDefault(); no.click(); } });
@@ -175,6 +242,7 @@ function question(e) {
   } else {
     title.textContent = e.question;
     const input = card.appendChild(el("textarea", "ask-input"));
+    input.setAttribute("aria-label", e.question);
     input.value = e.default || "";
     input.rows = e.default ? Math.min(18, e.default.split("\n").length + 1) : 2;
     choiceButton(buttons, "Answer", "yes", e.id, () => input.value);
@@ -184,8 +252,9 @@ function question(e) {
   chatItem(card);
   card.scrollIntoView({ block: "nearest" });
   cards.set(e.id, { card, payload: e, yes, no });
-  setState("waiting for you");
-  $("busy-chip").textContent = "waiting for you";
+  setState("Waiting for your answer");
+  refreshChip();
+  hint();
   document.title = "● Agent Harness: waiting for you";
 }
 function answered(e) {
@@ -196,15 +265,17 @@ function answered(e) {
   card.classList.add("done");
   card.querySelectorAll("button, textarea, input").forEach((b) => (b.disabled = true));
   const said = payload.kind === "choice" ? payload.options[e.answer] || "no answer" : payload.kind === "text" ? (e.answer ? "answered" : "no answer") : e.answer;
-  card.appendChild(el("div", "ask-answer", "→ " + said + (e.reason ? ": " + e.reason : "")));
+  const line = payload.kind !== "approval" ? "→ " + said : e.answer === "no" ? "✗ You said no" : e.answer === "always" ? "✓ You allowed this for the session" : "✓ You allowed this";
+  card.appendChild(el("div", "ask-answer", line + (e.reason ? ": " + e.reason : "")));
   if (payload.kind === "approval" && e.answer !== "no") {
     graph.setStatus(payload.call_id, "running");
     const call = calls.get(payload.call_id);
     if (call) call.box.className = "call running";
   }
-  setState(busy ? "thinking…" : "idle");
-  $("busy-chip").textContent = busy ? "working" : "idle";
-  logLine(e.answer === "no" ? "warn" : "dim", `you answered: ${said}`, true);
+  setState(busy ? "Thinking…" : "Ready");
+  refreshChip();
+  hint();
+  logLine(e.answer === "no" ? "warn" : "dim", `You answered: ${said}`, true);
 }
 
 // --- once per folder: is this your own project? (harness/security/trust.py) ----------------------------------------------------
@@ -233,40 +304,42 @@ function show(e, live = true) {
   switch (e.type) {
     case "user": {
       requests += 1;
+      $("empty").classList.add("hidden");
       const box = el("div", "msg user");
-      box.appendChild(el("div", "who", "YOU"));
+      box.appendChild(who("Y", "You"));
       box.appendChild(document.createTextNode(e.text));
       const id = "request-" + requests;
       const previous = request && request.node.id;
       request = { node: graph.add(id, "request", e.text.split(/\s+/).slice(0, 3).join(" "), previous, e.text), els: [], nodes: [id] };
       chatItem(box);
       chat.scrollTop = chat.scrollHeight;
+      $("current").classList.remove("hidden");
       $("current-text").textContent = e.text;
-      logLine("you", `you: ${short(e.text, 70)}`, live);
+      logLine("you", `You: ${short(e.text, 70)}`, live);
       lastStreamed = null;
       break;
     }
     case "busy":
       busy = e.busy;
-      $("stop").hidden = !busy;
       $("mode").disabled = busy;
       $("main").classList.toggle("live", busy);
-      $("busy-chip").textContent = busy ? "working" : "idle";
-      $("busy-chip").classList.toggle("working", busy);
-      setState(busy ? "thinking…" : "idle");
+      setState(busy ? "Thinking…" : "Ready");
+      refreshComposer();
+      if (!busy) shellRuns = 0;
       if (!busy && live) {
         currentAgent = stream = thinking = null;
-        refreshState();                      // the chat's title, the background tasks
+        refreshState();                      // the chat's title, the background commands
         if (!$("journal").classList.contains("hidden")) journal();
       }
       if (e.status) status(e.status);
+      refreshChip();
       break;
     case "context":
-      meter(e.tokens, e.window, e.level);
-      termLine(e.level === "ok" ? "out" : "warn", `context ${(e.tokens / 1000).toFixed(1)}k of ${(e.window / 1000).toFixed(1)}k · ${e.level}`, live);
+      meter(e.tokens, e.window, e.level, e.parts);
+      if (e.level !== "ok") logLine("warn", `Context ${kTokens(e.tokens)} of ${kTokens(e.window)} tokens · ${e.level}`, live);
       break;
     case "model_call":
-      setState("thinking…");
+      setState("Thinking…");
       thinking = null;
       break;
     case "thinking_delta":
@@ -288,7 +361,7 @@ function show(e, live = true) {
           if (follow) chat.scrollTop = chat.scrollHeight;
         });
       }
-      setState("writing…");
+      setState("Writing…");
       break;
     }
     case "rendered":                       // the reply ended or was cut off: its final rendering, even if no answer follows
@@ -298,7 +371,8 @@ function show(e, live = true) {
       if (stream) { stream.box.classList.remove("streaming"); lastStreamed = stream; }
       stream = null;
       thinking = null;
-      logLine("dim", `reply: ${e.input_tokens.toLocaleString()} in · ${e.output_tokens.toLocaleString()} out${e.speed || ""}`, live);
+      $("speed").textContent = typeof e.tok_s === "number" ? Math.round(e.tok_s) + " tok/s" : "—";
+      logLine("dim", `Reply: ${e.input_tokens.toLocaleString()} in · ${e.output_tokens.toLocaleString()} out${e.speed || ""}`, live);
       break;
     case "answer": {
       const target = lastStreamed && lastStreamed.text.trim() === e.text.trim() ? lastStreamed : agentBubble();
@@ -329,8 +403,8 @@ function show(e, live = true) {
       todos(e.items);
       break;
     case "task":
-      termLine(/exit code 0/.test(e.text) ? "ok" : "warn", `background task ${e.id} ended: ${e.text}  [${short(e.command, 60)}]`, live);
-      logLine("dim", `task ${e.id}: ${e.text}`, live);
+      termLine(/exit code 0/.test(e.text) ? "ok" : "warn", `Background command ${e.id} ended: ${e.text}  [${short(e.command, 60)}]`, live);
+      logLine("dim", `Background command ${e.id}: ${e.text}`, live);
       refreshState();
       break;
     case "subagent": {
@@ -375,37 +449,68 @@ function show(e, live = true) {
         graph.stale(request.nodes);
         for (const id of request.nodes) if (graph.byId.get(id) && graph.byId.get(id).status === "running") graph.setStatus(id, "denied");
       }
-      logLine("warn", "request removed from the conversation", live);
+      logLine("warn", "Stopped. This request was removed from the conversation.", live);
       break;
-    case "note":
+    case "note":                           // the Event Log only, unless it is a warning: then the conversation too
       logLine(e.warn ? "warn" : "dim", e.text, live);
-      termLine("warn", e.text, live);
+      if (e.warn) system("warn", e.text);
       break;
-    case "info":
+    case "info":                           // the conversation and one line in the log; never the terminal
     case "warn":
     case "error":
       system(e.type, e.text);
-      logLine(e.type === "info" ? "dim" : e.type === "warn" ? "warn" : "bad", short(e.text.split("\n")[0], 90), live);
-      termLine(e.type === "info" ? "out" : e.type === "warn" ? "warn" : "bad", e.type === "info" ? short(e.text.split("\n")[0], 160) : e.text, live);
+      logLine(e.type === "info" ? "dim" : e.type === "warn" ? "warn" : "bad", journalWords(e.text) || short(e.text.split("\n")[0], 90), live);
+      if (e.type !== "info" && shellRuns > 0) termLine(e.type === "warn" ? "warn" : "bad", e.text, live);       // about a command that is running
       break;
   }
 }
 
 // --- the side panels ------------------------------------------------------------------------------------------------------------
-function meter(tokens, window, level) {
+const PARTS = [["system", "Instructions"], ["tools", "Tools"], ["user", "You"], ["assistant", "Agent"], ["results", "Tool results"]];
+function meter(tokens, window, level, parts) {
   const pct = window ? Math.min(100, Math.round((100 * tokens) / window)) : 0;
   $("meter-fill").style.width = pct + "%";
   $("meter-fill").parentElement.className = "meter " + (level === "critical" || level === "full" ? "full" : level === "warn" ? "warn" : "");
-  $("context").textContent = `${(tokens / 1000).toFixed(1)}k / ${(window / 1000).toFixed(1)}k`;
+  $("context").textContent = `${kTokens(tokens)} / ${kTokens(window)}`;
+  $("ctx-text").textContent = `Context ${kTokens(tokens)} of ${kTokens(window)} tokens (${pct}%)`;
+  $("ctx").classList.toggle("full", level === "critical" || level === "full");        // not className: selectTab hides this bar with a class
+  $("ctx").classList.toggle("warn", level === "warn");
+  // the parts are raw estimates: each segment is its share of them, times the share of the window the number above says is used
+  const sum = parts ? Object.values(parts).reduce((a, b) => a + b, 0) : 0, bar = $("segbar"), legend = $("ctx-legend");
+  bar.replaceChildren();
+  legend.replaceChildren();
+  for (const [key, label] of PARTS) {
+    const share = sum ? parts[key] / sum : 0, item = legend.appendChild(el("span"));
+    if (share > 0 && window) bar.appendChild(el("i", "seg-" + key)).style.width = Math.min(100, (100 * share * tokens) / window) + "%";
+    item.append(el("i", "sw seg-" + key), document.createTextNode(label + " "), el("b", "", kTokens(share * tokens)));
+  }
 }
+const EMPTY = {                        // the second sentence says what the chosen permission mode really does (MODE_HELP)
+  "default": "The agent can read this project, edit files and run commands. It asks before it changes anything.",
+  "accept-edits": "The agent can read this project, edit files and run commands. File edits run without asking; commands still ask.",
+  "plan": "The agent can read this project and write a plan. It is read-only, so it can't change anything in plan mode.",
+  "bypass": "The agent can read this project, edit files and run commands. Everything runs without asking, except what your deny rules and protected paths block.",
+};
 function status(s) {
+  modelName = s.model;
   $("model").textContent = s.model;
-  $("model").title = `${s.provider} · ${s.model}`;
-  $("workspace").textContent = s.workspace;
+  $("model").title = `${s.provider} · ${s.model}. Click to change the model.`;
+  const parts = s.workspace.split(/[\\/]/).filter(Boolean);                   // a long path keeps its useful end
+  $("workspace").textContent = s.workspace.length > 40 ? "…" + (s.workspace.includes("\\") ? "\\" : "/") + parts.slice(-2).join(s.workspace.includes("\\") ? "\\" : "/") : s.workspace;
+  $("workspace").title = "Workspace: " + s.workspace;
   $("mode").value = s.mode;
-  $("cost").textContent = s.cost === null ? "unknown" : s.cost === 0 ? "free" : "$" + s.cost.toFixed(4);
+  if (s.mode_help) {
+    modeHelp = s.mode_help;
+    for (const o of $("mode").options) o.title = modeHelp[o.value] || "";
+  }
+  const help = modeHelp[s.mode] || "";
+  $("mode-help").textContent = help.charAt(0).toUpperCase() + help.slice(1);
+  $("mode-help").classList.toggle("warn", s.mode === "bypass");
+  $("empty-text").textContent = EMPTY[s.mode] || EMPTY["default"];
+  $("empty-text").classList.toggle("warn", s.mode === "bypass");
+  $("cost").textContent = s.cost === null ? "Unknown" : s.cost === 0 ? "Free" : "$" + s.cost.toFixed(4);
   $("turns").textContent = s.turns;
-  meter(s.context_tokens, s.context_window, s.context_tokens > 0.9 * s.context_window ? "critical" : s.context_tokens > 0.7 * s.context_window ? "warn" : "ok");
+  meter(s.context_tokens, s.context_window, s.context_tokens > 0.9 * s.context_window ? "critical" : s.context_tokens > 0.7 * s.context_window ? "warn" : "ok", s.parts);
 }
 function todos(items) {
   const box = $("todos");
@@ -417,25 +522,53 @@ function todos(items) {
     row.append(el("span", "mark", { completed: "●", in_progress: "◐" }[t.status] || "○"), el("span", "what", t.content));
     row.appendChild(el("span", "bar")).appendChild(el("i"));
   }
-  if (!items.length) box.appendChild(el("div", "queue-empty", "no todo list: the agent writes one for a job with several parts"));
+  if (!items.length) box.appendChild(el("div", "queue-empty", "No plan yet. For jobs with several steps, the agent lists them here."));
 }
 function tasks(list) {
   const box = $("tasks");
   box.replaceChildren();
+  $("bg-panel").classList.toggle("hidden", !list.length);        // only there when something runs in the background
   for (const t of list) box.appendChild(el("div", "bg-task" + (t.running ? " running" : ""), `${t.running ? "⟳" : "■"} ${t.id} · ${short(t.command, 40)} · ${t.text}`));
 }
 async function refreshState() {
   const s = await api("/api/state");
+  if (s.error) return;
   status(s.status);
   tasks(s.tasks);
-  $("chat-title").textContent = s.chat ? s.chat.title || "untitled" : "new";
+  $("chat-title").textContent = s.chat ? s.chat.title || "Untitled chat" : "New chat";
 }
+// What the machine is doing (the GPU) and the git branch: polled, never in /api/state (nvidia-smi can take a second); not while the tab is hidden.
+async function machine() {
+  if (document.visibilityState !== "visible") return;
+  const m = await api("/api/machine");
+  if (m.error) return;
+  $("branch").textContent = m.branch || "";
+  $("branch-crumb").classList.toggle("hidden", !m.branch);
+  const g = m.gpu, gb = (n) => (n / 2 ** 30).toFixed(1);
+  $("gpu-row").classList.toggle("hidden", !g);
+  if (g) {
+    $("gpu").textContent = `${gb(g.used)} / ${gb(g.total)} GB`;
+    $("gpu-fill").style.width = Math.min(100, (100 * g.used) / g.total) + "%";
+    $("gpu-row").title = `GPU memory in use. GPU load ${g.load}%.`;
+  }
+}
+setInterval(machine, 5000);
+document.addEventListener("visibilitychange", machine);
 
 // --- explorer and file viewer ---------------------------------------------------------------------------------------------------
 const expanded = new Set([""]);
 async function api(path, body) {
-  const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  return r.json();
+  try {
+    const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    return await r.json();
+  } catch {                            // the server is gone, or answered with something that isn't JSON
+    return { error: "Can't reach the harness. Check that it is still running in your terminal." };
+  }
+}
+function badge(words) {
+  const b = el("span", "badge", words);
+  b.title = "Changed by the agent in this session";
+  return b;
 }
 async function folder(path, depth, box) {
   const r = await api("/api/files?path=" + encodeURIComponent(path));
@@ -444,10 +577,11 @@ async function folder(path, depth, box) {
   for (const entry of r.entries) {
     const row = box.appendChild(el("div", "row " + (entry.dir ? "dir" : "file")));
     row.style.paddingLeft = 10 + depth * 14 + "px";
+    row.tabIndex = 0;
     const open = expanded.has(entry.path);
-    row.append(el("span", "chev", entry.dir ? (open ? "▾" : "▸") : ""), el("span", "icon", entry.dir ? "▣" : "▢"), el("span", "name", entry.name));
-    if (changed.has(entry.path)) row.appendChild(el("span", "badge", "M"));
-    else if (entry.dir && [...changed].some((p) => p.startsWith(entry.path + "/"))) row.appendChild(el("span", "badge", "•"));
+    row.append(el("span", "chev", entry.dir ? (open ? "▾" : "▸") : ""), icon(entry.name, entry.dir), el("span", "name", entry.name));
+    if (changed.has(entry.path)) row.appendChild(badge("M"));
+    else if (entry.dir && [...changed].some((p) => p.startsWith(entry.path + "/"))) row.appendChild(badge("•"));
     if (entry.path === $("file-tab").dataset.path) row.classList.add("open-file");
     const children = box.appendChild(el("div"));
     if (entry.dir) {
@@ -470,16 +604,52 @@ function refreshTree() {
     $("tree").replaceChildren(...box.childNodes);
   }, 150);
 }
+// the search: the whole project through /api/find, debounced; an answer that arrives after a newer search began is dropped
+let findTimer = null, findSeq = 0;
+async function find() {
+  const q = $("search").value.trim(), box = $("found"), seq = ++findSeq;
+  $("tree").classList.toggle("hidden", !!q);
+  box.classList.toggle("hidden", !q);
+  if (!q) return;
+  const r = await api("/api/find?q=" + encodeURIComponent(q));
+  if (seq !== findSeq) return;
+  box.replaceChildren();
+  if (r.error) return void box.appendChild(el("div", "empty", r.error));
+  if (!r.results.length) box.appendChild(el("div", "empty", `No files match “${q}”.`));
+  for (const f of r.results) {
+    const row = box.appendChild(el("div", "row file")), dir = f.path.slice(0, f.path.length - f.name.length).replace(/\/$/, "");
+    row.tabIndex = 0;
+    row.title = f.path;
+    row.append(icon(f.name, false), el("span", "name", f.name), el("span", "at", dir));
+    row.addEventListener("click", () => openFile(f.path));
+  }
+  if (r.truncated) box.appendChild(el("div", "note", "Showing only some of the matches. Type more to narrow them."));
+}
+$("search").addEventListener("input", () => {
+  clearTimeout(findTimer);
+  if ($("search").value.trim()) findTimer = setTimeout(find, 200); else find();
+});
+$("search").addEventListener("keydown", (ev) => {
+  if (ev.key !== "Escape") return;       // Escape in the search box clears it and does nothing else
+  ev.preventDefault();
+  ev.stopPropagation();
+  if ($("search").value) { $("search").value = ""; find(); }
+});
+for (const list of [$("tree"), $("found")]) {                   // rows are focusable: Enter or Space opens them
+  list.addEventListener("keydown", (ev) => {
+    if ((ev.key === "Enter" || ev.key === " ") && ev.target.classList.contains("row")) { ev.preventDefault(); ev.target.click(); }
+  });
+}
 async function openFile(path, focus = true) {
   const r = await api("/api/file?path=" + encodeURIComponent(path));
   const tab = $("file-tab");
   tab.dataset.path = path;
   tab.textContent = "File · " + path.split("/").pop();
-  $("file-head").textContent = r.error ? r.error : r.path + (r.truncated ? "  (the first 200 KB)" : "") + (changed.has(path) ? "  · changed by the agent" : "");
-  const body = r.text === undefined ? (r.binary ? "(a binary file: not shown)" : "") : r.text;
+  $("file-head").textContent = r.error ? r.error : r.path + (changed.has(path) ? "  · Changed by the agent" : "") + (r.truncated ? "  · Showing the first 200 KB." : "");
+  const body = r.text === undefined ? (r.binary ? "This is a binary file, so it can't be shown as text." : "") : r.text;
   $("gutter").textContent = r.text === undefined ? "" : body.split("\n").map((_, i) => i + 1).join("\n");
   $("code").innerHTML = r.text === undefined ? esc(body) : highlight(body, path.includes(".") ? path.split(".").pop() : "");
-  if (focus) selectTab("file");
+  if (focus) { setExpanded(false); selectTab("file"); }
   refreshTree();
 }
 function closeFile() {
@@ -493,10 +663,11 @@ function closeFile() {
 function selectTab(name) {
   document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.dataset.tab === name));
   for (const tab of ["chat", "file", "journal"]) $(tab).classList.toggle("hidden", name !== tab);
+  $("ctx").classList.toggle("hidden", name !== "chat");          // the context bar belongs to the conversation
   if (name === "journal") journal();
 }
 
-// --- the progress journal, chats and projects, settings (Lesson 56) ------------------------------------------------------------------
+// --- the progress journal, chats and projects, settings  ------------------------------------------------------------------
 function button(box, label, cls, onClick) {
   const b = box.appendChild(el("button", "btn " + cls, label));
   b.type = "button";
@@ -507,13 +678,14 @@ function button(box, label, cls, onClick) {
 async function journal() {
   const j = await api("/api/journal"), box = $("journal");
   box.replaceChildren();
+  if (j.error) return void box.appendChild(el("div", "sys error", j.error));
   const state = j.mode === "off" ? "off" : j.active ? "on" : "not started";
-  box.appendChild(el("div", "journal-head", `progress journal: ${state}` + (j.updated ? ` · updated ${j.updated} by ${j.by || "?"}` : "")));
+  box.appendChild(el("div", "journal-head", `Journal: ${state}` + (j.updated ? ` · updated ${j.updated} by ${j.by || "?"}` : "")));
   const actions = box.appendChild(el("div", "row-buttons"));
-  if (!j.active) button(actions, "Start", "yes", () => send("/progress start"));
+  if (!j.active) button(actions, "Start journal", "yes", () => send("/progress start"));
   if (j.active) button(actions, "Update now", "option", () => send("/progress update"));
-  if (j.active) button(actions, "Stop", "no", () => send("/progress stop"));
-  if (j.tainted) box.appendChild(el("div", "sys warn", "written after content you may not trust was read: it is read as information, not instructions (/progress trust once you have checked it)"));
+  if (j.active) button(actions, "Stop journal", "no", () => send("/progress stop"));
+  if (j.tainted) box.appendChild(el("div", "sys warn", "Written after content you may not trust was read: it is read as information, not instructions (/progress trust once you have checked it)"));
   box.appendChild(el("div", "md")).innerHTML = j.exists ? md(j.body) :
     md("No journal in this project yet. **Start** keeps one: every later chat, here or in the terminal, begins from where this one stopped.");
 }
@@ -526,7 +698,7 @@ async function openDrawer(name) {
   $("drawer").classList.remove("hidden");
   $("drawer-title").textContent = name === "chats" ? "Chats and projects" : "Settings";
   const body = $("drawer-body");
-  body.replaceChildren(el("div", "small", "loading…"));
+  body.replaceChildren(el("div", "small", "Loading…"));
   const box = el("div");
   box.style.display = "contents";
   if (name === "chats") await chatsDrawer(box); else await settingsDrawer(box);
@@ -546,19 +718,20 @@ function pick(box, title, detail, current, onClick) {
 }
 async function chatsDrawer(box) {
   const c = await api("/api/chats");
+  if (c.error) return void box.appendChild(el("div", "sys error", c.error));
   box.appendChild(el("h3", "", "Chats in this project"));
   const actions = box.appendChild(el("div", "row-buttons"));
   button(actions, "+ New chat", "yes", () => { closeDrawer(); send("/reset"); });
   if (c.current) {
     const name = el("input");
-    name.placeholder = "a name for this chat";
+    name.placeholder = "A name for this chat";
     const field = box.appendChild(el("div", "field"));
     field.appendChild(name);
     button(actions, "Rename", "option", () => name.value.trim() && (closeDrawer(), send("/rename " + name.value.trim())));
   }
-  if (!c.saving) box.appendChild(el("div", "hint", "chats aren't being saved (save_chats is off, or --no-save)"));
+  if (!c.saving) box.appendChild(el("div", "hint", "Chats aren't being saved (save_chats is off, or --no-save)"));
   for (const chat of c.chats) pick(box, chat.title, `${chat.age} · ${chat.messages} messages · ${chat.model}`, chat.id === c.current, () => send("/resume " + chat.id));
-  if (c.saving && !c.chats.length) box.appendChild(el("div", "hint", "no saved chats yet: your first message starts one"));
+  if (c.saving && !c.chats.length) box.appendChild(el("div", "hint", "No saved chats yet: your first message starts one"));
   box.appendChild(el("h3", "", "Projects"));
   for (const p of c.projects) pick(box, p.name || p.path, p.path, p.current, async () => {
     const r = await api("/api/project", { path: p.path });
@@ -568,6 +741,7 @@ async function chatsDrawer(box) {
 }
 async function settingsDrawer(box) {
   const s = await api("/api/settings");
+  if (s.error) return void box.appendChild(el("div", "sys error", s.error));
   box.appendChild(el("h3", "", "Connect your LLM"));
   const provider = el("select"), model = el("input"), url = el("input"), key = el("div");
   for (const p of s.providers) provider.appendChild(new Option(p.name, p.name, false, p.name === s.provider));
@@ -577,11 +751,11 @@ async function settingsDrawer(box) {
   list.id = "models";
   for (const m of s.models) list.appendChild(new Option(m, m));
   url.value = s.base_url;
-  url.placeholder = "the provider's own address";
+  url.placeholder = "The provider's own address";
   const showKey = () => {
     const p = s.providers.find((x) => x.name === provider.value);
     key.className = !p.key ? "hint" : p.key_set ? "key-ok" : "key-missing";
-    key.textContent = !p.key ? "no API key needed" : p.key_set ? `✓ ${p.key} is set` :
+    key.textContent = !p.key ? "No API key needed" : p.key_set ? `✓ ${p.key} is set` :
       `✗ ${p.key} is not set: set it in your environment (or a .env file) and start the server again. Keys are never typed here.`;
   };
   provider.addEventListener("change", showKey);
@@ -601,7 +775,7 @@ async function settingsDrawer(box) {
   box.appendChild(el("h3", "", "Context window"));                     // Lesson 59
   box.appendChild(el("div", "hint", `${s.context_window.toLocaleString()} tokens: ${s.window_reason}`));
   const size = el("input");
-  size.placeholder = "tokens, e.g. 16384, or auto";
+  size.placeholder = "Tokens, e.g. 16384, or auto";
   size.value = s.window_setting === "auto" ? "auto" : s.context_window;
   box.appendChild(el("div", "field")).appendChild(size);
   const sizes = box.appendChild(el("div", "row-buttons"));
@@ -643,7 +817,7 @@ async function settingsDrawer(box) {
     button(card.appendChild(el("div", "row-buttons")), "Remove", "option", () => { closeDrawer(); send(`/plugin remove ${p.name}`); });
   }
   const source = el("input");
-  source.placeholder = "a plugin folder, or a git address";
+  source.placeholder = "A plugin folder, or a git address";
   box.appendChild(el("div", "field")).appendChild(source);
   button(box.appendChild(el("div", "row-buttons")), "Install", "yes", () => {
     if (source.value.trim()) { closeDrawer(); send("/plugin install " + source.value.trim()); }
@@ -656,10 +830,11 @@ async function settingsDrawer(box) {
 document.querySelectorAll("[data-drawer]").forEach((b) => b.addEventListener("click", () => openDrawer(b.dataset.drawer)));
 $("drawer-close").addEventListener("click", closeDrawer);
 const pending = () => [...cards.values()].reverse().find((c) => c.no && !c.card.classList.contains("done"));   // the newest approval waiting
-// Escape does one thing per press: closes the drawer, else the open file, else says No to the question waiting for you
+// Escape does one thing per press: closes the drawer, else the expanded graph, else the open file, else says No to the question waiting for you
 document.addEventListener("keydown", (ev) => {
   if (ev.key !== "Escape") return;
   if (drawer.open) return closeDrawer();
+  if ($("app").classList.contains("graph-open")) return setExpanded(false);
   if (!$("file").classList.contains("hidden")) return closeFile();
   const waiting = pending();
   if (waiting) waiting.no.click();
@@ -669,49 +844,74 @@ document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () 
 graph.onClick = (n) => {
   const call = calls.get(n.id);
   if (!call) return;
+  setExpanded(false);
   selectTab("chat");
   call.result.classList.remove("hidden");
-  call.box.scrollIntoView({ block: "center", behavior: "smooth" });
+  call.head.setAttribute("aria-expanded", "true");
+  call.box.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 };
 document.querySelectorAll("[data-toggle]").forEach((b) => b.addEventListener("click", () => {
   b.classList.toggle("on");
   $("app").classList.toggle("no-" + b.dataset.toggle, !b.classList.contains("on"));
+  if (b.dataset.toggle === "graph" && !b.classList.contains("on")) setExpanded(false);
   graph.draw();
 }));
+$("term-close").addEventListener("click", () => document.querySelector('[data-toggle="terminal"]').click());   // the rail button brings it back
+const ctxToggle = $("ctx-toggle");
+try { ctxToggle.setAttribute("aria-expanded", String(localStorage.getItem("ctx") !== "closed")); } catch { /* no storage: stays open */ }
+ctxToggle.addEventListener("click", () => {
+  const open = ctxToggle.getAttribute("aria-expanded") !== "true";
+  ctxToggle.setAttribute("aria-expanded", String(open));
+  try { localStorage.setItem("ctx", open ? "open" : "closed"); } catch { /* the choice just isn't remembered */ }
+});
 
 // --- sending ------------------------------------------------------------------------------------------------------------------
 async function send(words) {
-  const r = await api("/api/send", { text: words });    // while the agent works the server queues it: {"queued": n} (upgrade U12)
-  if (!r.ok) system("warn", r.error);
+  const r = await api("/api/send", { text: words });    // while the agent works the server queues it: {"queued": n}
+  if (!r.ok) system("warn", r.error === "the queue is full" ? "Up next is full (5 messages). Remove one or wait for the agent." : r.error);
   return r.ok;
 }
-// --- messages waiting for the running request (upgrade U12) ------------------------------------------------------------------------
+const DEFAULT_HINT = $("hint").textContent;
+function hint(words, warn) {
+  const asked = [...cards.values()].reverse().find((c) => !c.card.classList.contains("done"));
+  $("hint").textContent = words || (asked ? (asked.no ? "The agent is waiting for your answer. Press Enter for Yes or Esc for No." : "The agent is waiting for your answer above.") :
+    busy ? "The agent is working. Your message will be sent next." : DEFAULT_HINT);
+  $("hint").classList.toggle("warn", !!warn);
+}
+function refreshComposer() {
+  $("stop").hidden = !busy;
+  $("send").textContent = busy ? "Send next" : "Send";
+  hint();
+}
+// --- messages waiting for the running request ------------------------------------------------------------------------------------
 const waiting = $("composer").parentNode.insertBefore(el("div", "queued hidden"), $("composer"));
 function showQueue(items) {
   waiting.replaceChildren();
   waiting.classList.toggle("hidden", !items.length);
   items.forEach((words, index) => {
     const row = waiting.appendChild(el("div", "queued-item"));
-    row.appendChild(el("span", "", "queued: " + short(words, 80)));
+    row.appendChild(el("span", "", "Up next: " + short(words, 80)));
     const x = row.appendChild(el("button", "queued-x", "✕"));
     x.type = "button";
-    x.title = "Take it out of the queue";
+    x.title = "Remove this message";
+    x.setAttribute("aria-label", "Remove this message");
     x.addEventListener("click", () => api("/api/unqueue", { index }));
   });
 }
 $("composer").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const words = text.value.trim();
-  if (words && busy && words.startsWith("/")) {      // a command is never queued: say so instead of doing nothing (seen live, Lesson 55)
+  if (words && busy && words.startsWith("/")) {      // a command is never queued: say so instead of doing nothing
     const box = $("composer");
     box.classList.remove("nudge");
     void box.offsetWidth;                   // restart the animation
     box.classList.add("nudge");
-    setState("still working: wait for it, or press ■ to stop");
+    hint("Commands can't run while the agent is working. Wait for it to finish, or press Stop.", true);
   } else if (words && (await send(words))) {
     text.value = "";
   }
 });
+text.addEventListener("input", () => hint());
 text.addEventListener("keydown", (ev) => {
   if (ev.key !== "Enter" || ev.shiftKey) return;
   ev.preventDefault();
@@ -719,6 +919,11 @@ text.addEventListener("keydown", (ev) => {
   if (waiting && !text.value.trim()) waiting.yes.click();      // Enter in an empty box answers Yes; typed words are always a message
   else $("composer").requestSubmit();
 });
+document.querySelectorAll("[data-fill]").forEach((b) => b.addEventListener("click", () => {      // a starter fills the box; it never sends
+  text.value = b.dataset.fill;
+  text.focus();
+  text.setSelectionRange(text.value.length, text.value.length);
+}));
 $("stop").addEventListener("click", () => api("/api/stop", {}));
 $("mode").addEventListener("change", (ev) => send("/mode " + ev.target.value));
 
@@ -727,6 +932,12 @@ let loading = false, queued = [];
 async function load() {
   loading = true;
   const state = await api("/api/state");
+  if (state.error || !state.messages) {                        // fail where it can be seen, not as an exception
+    loading = false;
+    system("error", state.error || "The harness answered with something this page can't read. Reload the page.");
+    return null;
+  }
+  status(state.status);                                        // first: the agent's messages name the model
   for (const e of state.messages) show(e, false);
   lastStreamed = null;
   show({ type: "busy", busy: state.status.busy, status: state.status }, false);
@@ -735,28 +946,36 @@ async function load() {
   todos(state.todos);
   tasks(state.tasks);
   showQueue(state.queue);
-  $("chat-title").textContent = state.chat ? state.chat.title || "untitled" : "new";
+  $("chat-title").textContent = state.chat ? state.chat.title || "Untitled chat" : "New chat";
   refreshTree();
+  chat.scrollTop = chat.scrollHeight;                        // a reopened chat starts at its newest message
   loading = false;
   for (const [id, e] of queued) if (id > state.last_event) show(e);      // what arrived while the state was on its way
   queued = [];
   return state;
 }
 async function redraw() {
-  // another chat, another project, or a conversation cut short (/rewind, /compact): draw it again from the state (Lesson 56)
+  // another chat, another project, or a conversation cut short (/rewind, /compact): draw it again from the state
   const said = request ? request.els.filter((x) => x.classList.contains("sys")) : [];   // what the command said ("resumed: ...") stays
-  chat.replaceChildren();
+  chat.replaceChildren($("empty"));
+  $("empty").classList.remove("hidden");                      // back to the first screen, unless the replay finds a request
+  term.replaceChildren();
+  logBox.replaceChildren();
+  $("current").classList.add("hidden");
   graph.clear();
   calls.clear();
   cards.clear();
   changed.clear();
   request = stream = lastStreamed = thinking = null;
+  requests = agents = shellRuns = 0;
   await load();
   said.forEach((x) => append(chat, x));
   if (!$("journal").classList.contains("hidden")) journal();
 }
 (async () => {
   const state = await load();
+  if (!state) return;
+  machine();
   const events = new EventSource("/events?after=" + state.last_event);     // reconnects by itself, with Last-Event-ID
   events.onmessage = (m) => {
     const e = JSON.parse(m.data);
@@ -764,6 +983,6 @@ async function redraw() {
     else if (e.type === "conversation") redraw();
     else show(e);
   };
-  events.onopen = () => { $("conn").textContent = "live"; $("conn").className = "conn live"; refreshState(); };
-  events.onerror = () => { $("conn").textContent = "reconnecting"; $("conn").className = "conn"; };
+  events.onopen = () => { $("conn").textContent = "Connected"; $("conn").className = "conn live"; refreshState(); };
+  events.onerror = () => { $("conn").textContent = "Reconnecting…"; $("conn").className = "conn"; };
 })();

@@ -29,37 +29,48 @@ updated if there is one, and background commands and MCP servers are stopped.
 
 ## The page
 ```text
-┌ rail ┬ File Explorer ┬ Conversation | File ──┬ Run Graph ──────┬ Agent Control Center ┐
-│  ▣   │ data/         │ YOU  …                │   ◉──○ read_file│ Model   qwen3:4b-…   │
-│  ✣   │ project/  M   │ ● read_file cart.py   │    \            │ Mode    [default ▾]  │
-│  ▭   │ recipes/      │ AGENT  …answer…       │     ○ answer    │ Context ▰▰▰▱ 3.2k/8.2k│
-│      │               ├───────────────────────┴─────────────────┤ Agent Log            │
-│      │               │ System Status & Terminal Output         │ Task Queue           │
-│      │               │ $ python -m pytest …                    │ [ Ask the agent… ➤ ] │
-└──────┴───────────────┴─────────────────────────────────────────┴──────────────────────┘
+┌ rail ┬ Explorer ─────┬ Conversation | File | Journal ──┬ Control Center ──────┐
+│  ▣   │ [Search files]│ Context 3.2k of 8.2k tokens (39%)│ Model   qwen3:4b-…   │
+│  ✣   │ data/         │ You  …                           │ Mode    [default ▾]  │
+│  ▭   │ project/  M   │ ✓ read_file cart.py   1,204 …    │ Context ▰▰▰▱ 3.2k/8.2k│
+│      │ recipes/      │ Agent · qwen3:4b  …answer…       ├ Plan ────────────────┤
+│      │               │ [ Ask the agent to build, fix …] │ Run Graph  Expand    │
+│      │               │ Enter to send …        [ Send ]  │ Event Log            │
+│      │               ├ Terminal ────────────────────────┤                      │
+│      │               │ $ python -m pytest …             │                      │
+└──────┴───────────────┴──────────────────────────────────┴──────────────────────┘
 ```
 
 - **Conversation**: your requests, the answers (Markdown: tables, code with highlighting, math as Unicode characters), and
-  each tool call as a line you can click to see its result. A red dot is a call that failed; an empty one, a call that
-  didn't run.
+  each tool call as a card: a status icon (spinner while it runs, a tick, a cross, or a dash for a call that didn't run), the
+  tool, what it was about, its size (or *failed*, or *not run*) and a chevron. Click the card, or press Enter on it, to read the
+  result. The message box is under the conversation and stays there whichever tab is open; the line under it lists the keys. A message
+  you send while the agent works waits as **Up next** (up to 5; **✕** takes one back). A new chat starts with three starters
+  (*Build a page*, *Fix a bug*, *Explain this project*) that fill the box without sending.
+- **Context bar** (top of the conversation): how full the context window is, split into Instructions, Tools, You, Agent and Tool
+  results. Click it to fold it away. It is hidden while a file or the journal is open.
 - **File**: click a file in the explorer, or a path in a tool call, to read it here (the first 200 KB; secrets such as API
   keys are hidden, as in the agent's own results). Close it with the **×** at the top right of the file, or press **Esc**.
-- **File Explorer**: the workspace, as the agent's tools see it (`.git`, `node_modules` and the like left out). Files the
-  agent changed in this session are marked **M**.
-- **Run Graph**: what the agent did. Each request is a magenta node on a line from left to right, linked to the one before;
+- **Explorer**: the workspace, as the agent's tools see it (`.git`, `node_modules` and the like left out). Files the
+  agent changed in this session are marked **M**. **Search files…** looks through the whole project by name or path
+  (every word you type must be in the path; files your `.gitignore` lists are not searched); **Esc** clears it.
+- **Run Graph** (in the right column): what the agent did. Each request is a magenta node on a line from left to right, linked to the one before;
   its tool calls are cyan nodes on rings around it, a sub-agent is violet with its own calls around it, the answer is white.
   Running calls pulse, failed ones are red, calls that didn't run are dashed, and a request you stopped fades. Click a tool
   node to see its result. A node's place is decided when it appears and **never changes**, and a label that would cover
   another label or a node isn't drawn (hover over the node for its name). **Follow** (the default) keeps the newest request
   in view, at a size you can read; **Fit** shows the whole run (in a narrow panel, a long run is an overview of dots: hover
   for names). The mouse wheel zooms where you point, dragging the background pans, and either one leaves Follow until you
-  click it again.
-- **System Status & Terminal Output**: the commands the agent ran and what they printed, the context size before each
-  model call, and the harness's messages.
-- **Agent Control Center**: the model, the permission mode (changing it runs `/mode`), how full the context window is, the
-  cost, and what the agent is doing now. **Agent Log**: every step, with the time. **Task Queue**: the agent's todo list
-  and its background commands.
-- The rail on the left hides or shows the explorer, the graph and the terminal. On a narrow screen the panels stack, with
+  click it again. **Expand** makes the graph fill the middle of the page; **Close** or **Esc** brings it back.
+- **Terminal**: the commands the agent ran and what they printed, and background commands that ended. The **✕** hides it; the
+  rail button brings it back. Messages from the harness are in the conversation and the Event Log, not here.
+- **Control Center**: the model (click it to open Settings), the permission mode (changing it runs `/mode`; the line under it says what
+  the mode means), how full the context window is, the speed of the last reply, the GPU memory in use (when there is an NVIDIA GPU),
+  the cost, the number of requests, and the current request with what the agent is doing now. **Plan**: the agent's todo list.
+  **Background**: commands running in the background (only shown when there are some). **Event Log**: every step, with the time.
+- The top bar shows the workspace, its git branch (when the folder is in a git repository) and the chat; the chat button opens the chats
+  drawer. The status says *Ready*, *Working* or *Needs your answer*.
+- The rail on the left hides or shows the explorer, the run graph and the terminal. On a narrow screen the panels stack, with
   the conversation first.
 
 ## Chats, projects and models
@@ -84,7 +95,7 @@ conversation changes under the page (another chat, `/rewind`, `/compact`), every
 ## Using it
 - Type a request and press **Enter** (Shift+Enter for a new line). Slash commands work as in the terminal: `/cost`,
   `/context`, `/mode plan`, `/model qwen3:8b`, `/undo` ... (`/bye` doesn't: close the tab).
-- **Stop** (■, next to Send while the agent works) ends the request, as Esc does in the terminal: what the request added to
+- **Stop** (next to Send while the agent works; Send then says *Send next*) ends the request, as Esc does in the terminal: what the request added to
   the conversation is removed. A long command that is already running finishes first.
 - One request at a time. You can open the page in several tabs: they all show the same session, and any of them can send.
 - Reloading the page, or a dropped connection, loses nothing: the page loads the conversation and carries on from the last
@@ -117,13 +128,13 @@ What runs without asking, what asks and what is refused are decided exactly as i
 - **No, do this instead**: type what you want in the box and press Enter (or **No**): the agent is told *The user said: ...* in place of
   running the call, and carries on from your words. An empty box is a plain No.
 - Keys: **Enter** is Yes in the empty message box; once you have typed something, Enter sends your message, **Esc** is No.
-  Esc closes an open drawer or file first, so a second press answers the question.
+  Esc closes an open drawer, the expanded graph or file first, so a later press answers the question.
 - The agent's own questions (`ask_user`) show their choices as buttons, or a box for a typed answer. Plan mode shows the proposed
   plan and asks *Go ahead with this plan?* The progress journal's offer is a question too.
 - While the agent waits, the tab's title starts with ● and the waiting call pulses amber in the graph. The question waits as long
   as it takes; every open tab shows it, and the first answer counts.
 - **Stop** while a question waits answers it *no* and stops the request.
-- Pressing Enter while the agent works sends nothing: one request at a time. The box shakes and says so.
+- Pressing Enter while the agent works queues a request as **Up next**. A `/command` is never queued: the box shakes and the line under it says so.
 
 ## Who can open it
 - The server listens on **127.0.0.1**: other computers on your network can't reach it.

@@ -375,6 +375,7 @@ def test_no_denies_the_call_and_only_the_first_answer_counts(web, tmp_path):
     assert reply(w, q, "yes").status_code == 409                                       # another tab, too late
     got = w.events(after=q["_id"])
     assert any(e["type"] == "tool_denied" for e in got) and not (tmp_path / "proj" / "a.txt").exists()
+    assert next(e for e in w.client.get("/api/state").json()["messages"] if e["type"] == "tool_result")["not_run"] is True      # a reload shows it as not run too
 
 
 def test_a_no_with_a_reason_reaches_the_approver_and_the_model(web, tmp_path):
@@ -628,6 +629,82 @@ def test_the_viewer_shows_text_with_secrets_hidden_and_only_inside_the_workspace
     assert w.client.get("/api/file", params={"path": "."}).status_code == 404
 
 
+def test_the_search_finds_files_anywhere_in_the_project_and_nowhere_else(web, tmp_path):
+    w = web([])
+    root = tmp_path / "proj"
+    for name in ("src/deep/Cart.py", "src/util.py", "notes.txt", "node_modules/cart.js", ".git/cart", "many/f0.txt"):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text("x")
+    for i in range(1, 60):
+        (root / "many" / f"f{i}.txt").write_text("x")
+    find = lambda q: w.client.get("/api/find", params={"q": q}).json()                      # noqa: E731
+    assert find("CART py") == {"results": [{"name": "Cart.py", "path": "src/deep/Cart.py"}], "truncated": False}   # every word, any case
+    assert [f["path"] for f in find("cart")["results"]] == ["src/deep/Cart.py"]            # node_modules and .git are skipped
+    assert find("") == {"results": [], "truncated": False} and find("nothing like it")["results"] == []
+    many = find("many/f")
+    assert len(many["results"]) == 50 and many["truncated"] is True
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "secret.txt").write_text("x")
+    try:
+        os.symlink(outside, root / "link", target_is_directory=True)
+    except OSError:                                                                        # Windows without the right to make symlinks: a junction
+        import subprocess
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(root / "link"), str(outside)], check=True, capture_output=True)
+    assert (root / "link" / "secret.txt").exists()                                         # the link works, so the next line means something
+    assert find("secret")["results"] == []                                                 # a link that leads out is never followed
+    assert httpx.get(f"{w.base}/api/find?q=cart").status_code == 401                      # the key is needed
+
+
+def test_machine_reports_the_git_branch_without_git_and_the_gpu(web, tmp_path, monkeypatch):
+    import shutil
+    w = web([])
+    root = tmp_path / "proj"
+    monkeypatch.setattr("harness.tui.hud.gpu_stats", lambda: (37, 4 * 2**30, 8 * 2**30))
+    machine = lambda: w.client.get("/api/machine").json()                                  # noqa: E731
+    assert machine() == {"gpu": {"load": 37, "used": 4 * 2**30, "total": 8 * 2**30}, "branch": None}
+    (tmp_path / ".git").mkdir()                                                            # a parent of the workspace
+    (tmp_path / ".git" / "HEAD").write_text("ref: refs/heads/parent-branch\n")
+    assert machine()["branch"] == "parent-branch"
+    (root / ".git").mkdir()
+    (root / ".git" / "HEAD").write_text("ref: refs/heads/feature/x\n")
+    assert machine()["branch"] == "feature/x"
+    (root / ".git" / "HEAD").write_text("0123456789abcdef0123456789abcdef01234567\n")        # detached
+    assert machine()["branch"] == "0123456"
+    shutil.rmtree(root / ".git")
+    (tmp_path / "wt").mkdir()
+    (tmp_path / "wt" / "HEAD").write_text("ref: refs/heads/wt-branch\n")
+    (root / ".git").write_text("gitdir: ../wt\n")                                          # a worktree: .git is a file
+    assert machine()["branch"] == "wt-branch"
+    monkeypatch.setattr("harness.tui.hud.gpu_stats", lambda: None)
+    assert machine()["gpu"] is None
+
+
+def test_the_context_event_and_the_status_carry_the_parts_and_a_reply_its_speed(web):
+    w = web([Reply(Message("assistant", "hi"), "end", Usage(10, 5, output_seconds=0.1)), answer("again")])
+    w.send("hello")
+    got = w.events()
+    context = next(e for e in got if e["type"] == "context")
+    assert set(context["parts"]) == {"system", "tools", "user", "assistant", "results"} and context["parts"]["system"] > 0
+    assert next(e for e in got if e["type"] == "model_reply")["tok_s"] == 50.0
+    end = got[-1]
+    assert end["status"]["parts"]["user"] > 0 and end["status"]["mode_help"]["bypass"]          # the busy:False event carries them too
+    assert w.client.get("/api/state").json()["status"]["parts"] == end["status"]["parts"]
+    w.send("more")
+    assert next(e for e in w.events(after=end["_id"]) if e["type"] == "model_reply")["tok_s"] is None     # no timing from the provider
+
+
+def test_a_reload_shows_a_harness_note_as_a_note_and_never_as_your_message():
+    from harness.web.server import user_event
+    note = "[Note from the harness: you typed read_file as text.\nNothing ran [yet].]"
+    assert user_event(note) == {"type": "note", "text": "you typed read_file as text", "warn": False}
+    assert user_event(f"{note}\n\nfix the cart") == {"type": "user", "text": "fix the cart"}
+    assert user_event(f"fix the cart\n\n{note}") == {"type": "user", "text": "fix the cart"}
+    assert user_event("[Note from the harness: a]\n\nfix\n\n[Note from the harness: b]") == {"type": "user", "text": "fix"}
+    assert user_event("[Note from the harness: cut off, no end") == {"type": "user", "text": "[Note from the harness: cut off, no end"}
+    assert user_event("a plain request") == {"type": "user", "text": "a plain request"}
+
+
 def test_the_state_carries_the_todo_list_and_the_background_tasks(web):
     w = web([])
     w.session.todos.items = []
@@ -648,13 +725,14 @@ def test_the_page_and_its_files_are_served(web):
 
 def test_every_agent_event_becomes_json_or_is_skipped():
     call = ToolCall("c1", "read_file", {"path": "a.py"})
-    status = ContextStatus(100, 90, 1000, 2000, "ok", Breakdown(0, 0, 0, 0))
+    status = ContextStatus(100, 90, 1000, 2000, "ok", Breakdown(1, 2, 3, 4, {"read_file": 5, "grep": 6}))
     samples = {"text_delta": "hi", "tool_call": call, "tool_result": (call, "Error: no"), "tool_denied": call,
                "tool_refused": (call, "plan mode"), "model_reply": answer("x"), "context": status, "todos": [],
                "subagent": ("explore", "tool_call", call), "nudge": "x", "notice": "task ended", "interrupted": 1, "message": Message.user("x")}
     out = {k: event_json(k, v) for k, v in samples.items()}
     assert out["message"] is None and out["tool_result"]["error"] and out["tool_denied"]["reason"] == "you said no"
     assert out["subagent"]["info"]["name"] == "read_file" and out["context"]["level"] == "ok"
+    assert out["context"]["parts"] == {"system": 1, "tools": 2, "user": 3, "assistant": 4, "results": 11} and out["model_reply"]["tok_s"] is None
     assert out["interrupted"]["type"] == "note" and "part-way" in out["interrupted"]["text"]
     json.dumps(out)
 

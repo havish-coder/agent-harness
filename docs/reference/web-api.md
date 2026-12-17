@@ -22,6 +22,8 @@ Everything is JSON over HTTP on `127.0.0.1`; every request needs the key (see [w
 | `POST /api/project` | `{"path"}` | open a project used before (one of `/api/chats`' `projects`); `400` for any other path, `409` while a request runs |
 | `POST /api/connect` | `{"provider", "model", "base_url"}` | a new session with this provider and model (`""` for the defaults); the chat carries on. `400` for an unknown provider, long text or an address that isn't `http(s)`; a missing key is reported as an `error` event and nothing changes |
 | `GET /api/files?path=P` | | `{"path", "entries": [{"name", "path", "dir"}]}`: folder `P` of the workspace (`""` for its root), folders first, without the folders the tools skip (`.git`, `node_modules` ...); `403` outside the workspace, `404` if it isn't a folder |
+| `GET /api/find?q=WORDS` | | `{"results": [{"name", "path"}], "truncated"}`: the files of the whole workspace whose path holds every word (any case), at most 50, in folder order; skips what `glob` skips (`.git`, `node_modules` ..., `.gitignore`d files) and links that lead outside; looks at 20,000 files at most (`truncated`: more matches, or the limit was reached). An empty `q` finds nothing |
+| `GET /api/machine` | | `{"gpu": {"load", "used", "total"} or null, "branch": "main" or null}`: GPU load in percent, memory in bytes (NVIDIA only); the branch from `.git/HEAD` of the workspace or a parent, a short hash when detached. The page polls it every 5 s while visible; it is not in `/api/state` because `nvidia-smi` can take a second |
 | `GET /api/file?path=P` | | `{"path", "text", "truncated"}` (the first 200 KB, secrets hidden), or `{"path", "binary": true}`; `403` outside the workspace, `404` if it isn't a file |
 
 Refusals: `403` when the `Host` header isn't `127.0.0.1:PORT` or `localhost:PORT`; `401` without the key. For a POST: `403` when an
@@ -33,7 +35,8 @@ base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, `X-Frame-Options: 
 `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Resource-Policy: same-origin`, and no CORS headers.
 
 `status` is what the status line shows: `provider`, `model`, `context_tokens`, `context_window`, `cost` (`null` when the
-price is unknown), `style`, `mode`, `tasks_running`, `workspace`, `turns`, `busy`.
+price is unknown), `style`, `mode`, `tasks_running`, `workspace`, `turns`, `busy`, `parts` (estimated tokens of the context by
+`system`, `tools`, `user`, `assistant` and `results`), `mode_help` (what each permission mode means).
 
 `todos` is the todo list (`[{content, status}]`), `tasks` the background commands (`[{id, command, text, running}]`), `question` the
 question the agent is waiting on (the `question` event below), if any.
@@ -57,11 +60,11 @@ and a `: ping` comment every 15 s when nothing happens. A client that reconnects
 |---|---|---|
 | `user` | `text` | a request was accepted (shown in every open page), or the harness sent one for you: after you accept a plan, the request that carries it out |
 | `busy` | `busy`, `status` (when it ends) | a request started or ended |
-| `context` | `tokens`, `window`, `level` | before each model call ([context](../user-guide/context.md)) |
+| `context` | `tokens`, `window`, `level`, `parts` (as in `status`) | before each model call ([context](../user-guide/context.md)) |
 | `model_call` | | the model is being asked |
 | `text_delta` | `text` | a piece of the answer |
 | `thinking_delta` | `text` | a piece of a thinking model's reasoning |
-| `model_reply` | `input_tokens`, `output_tokens`, `speed` (`" · 42 tok/s"`, or `""` when the provider reports no timing) | a reply is complete |
+| `model_reply` | `input_tokens`, `output_tokens`, `speed` (`" · 42 tok/s"`, or `""` when the provider reports no timing), `tok_s` (a number, or `null` without timing) | a reply is complete |
 | `tool_call` | `id`, `name`, `args` | the model asked for a call |
 | `tool_result` | `id`, `name`, `text` (first 4,000 characters), `chars`, `error` | after every call, run or not |
 | `tool_denied`, `tool_refused` | `id`, `reason` | you said no; the permissions refused it |
