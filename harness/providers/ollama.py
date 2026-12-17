@@ -58,6 +58,8 @@ class OllamaProvider:
             raise ProviderError(f"cannot connect to Ollama at {self.url}. Is it running?", retryable=True) from None
         except httpx.TimeoutException:
             raise ProviderError("the model took too long to respond", retryable=True) from None
+        except httpx.TransportError as e:            # the connection dropped, perhaps in the middle of the answer
+            raise ProviderError(f"the connection to the model was lost ({type(e).__name__})", retryable=True) from None
         if r.is_error:
             raise http_error(r.status_code, r.text)
         try:
@@ -97,6 +99,8 @@ class OllamaProvider:
             raise ProviderError(f"cannot connect to Ollama at {self.url}. Is it running?", retryable=True) from None
         except httpx.TimeoutException:
             raise ProviderError("the model took too long to respond", retryable=True) from None
+        except httpx.TransportError as e:            # the connection dropped, perhaps in the middle of the answer
+            raise ProviderError(f"the connection to the model was lost ({type(e).__name__})", retryable=True) from None
         yield from_ollama(merged)
 
 

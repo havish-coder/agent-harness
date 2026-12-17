@@ -36,6 +36,7 @@ variable `HARNESS_<NAME>` (upper case) and most as a flag. How the layers combin
 | `max_steps` | integer | `20` | `--max-steps` | Maximum model calls per request. |
 | `stream` | boolean | `true` | `--no-stream` | Show answers as they are generated. |
 | `think` | boolean | `false` | `--think` | Ask thinking models for separate reasoning. |
+| `engine` | `"ollama"`, `"direct"` | `"ollama"` | `HARNESS_ENGINE` | Who runs a local model. `"direct"`: the `llama-server` inside Ollama, started by the harness with part of the model in RAM so that a long chat stays fast on a small GPU ([the direct engine](../user-guide/context.md#the-direct-engine-a-long-chat-on-a-small-gpu)); Ollama takes over when it can't be used. `/engine` changes it for the session. Not accepted from project settings. |
 | `keep_alive` | string | `"30m"` | | How long Ollama keeps the model loaded while idle (`"30m"`, `"2h"`, `"-1"` = forever). Ollama's own default, 5 minutes, makes a long pause cost a slow reload. Ollama only. |
 | `shell` | string or null | `null` (auto) | | `bash`, `pwsh` or `powershell` for `run_shell`. |
 | `max_retries` | integer | `4` | | Retries for temporary model-server failures. |

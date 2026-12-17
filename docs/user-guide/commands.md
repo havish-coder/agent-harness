@@ -35,6 +35,7 @@ send a ready-made request to the model.
 | `/hud` | a full-screen live dashboard: GPU load and memory, context ring, speed, tokens, cost, the clock; refreshes every second, any key returns ([the HUD](terminal.md#the-hud-look)) |
 | `/context` | where the conversation's tokens go, against the model's window ([details](context.md)) |
 | `/window [tokens\|auto]` | the context window's size and why; `/window 16384` (or `16k`) changes it for the session, `/window auto` sizes it for your GPU again ([details](context.md#change-it-while-you-work-window)) |
+| `/engine [direct\|ollama]` | who runs the local model; `direct` keeps long chats fast on a small GPU ([details](context.md#the-direct-engine-a-long-chat-on-a-small-gpu)) |
 | `/compact [what to keep in mind]` | replace the older conversation with a summary now, optionally telling the summary what matters ([details](context.md#summarising-the-conversation-compact)) |
 | `/prompt [full]` | the system prompt's sections and what each costs; `full` prints the text the model reads ([details](context.md#the-system-prompt)) |
 | `/audit [N\|verify]` | the [audit log](audit-and-limits.md): recent entries, or check the chain |

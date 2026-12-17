@@ -69,8 +69,8 @@ What it picks for `qwen3:4b-instruct` by the GPU's memory (if all of it is free;
 |---|---|---|
 | 4 GB | 8,192 | 16,384 |
 | 6 GB | 16,384 | 40,960 |
-| 8 GB | 32,768 | 73,728 |
-| 12 GB | 65,536 | 131,072 |
+| 8 GB | 32,768 | 65,536 |
+| 12 GB | 65,536 | 122,880 |
 | 16 GB | 90,112 | 131,072 |
 | 24 GB | 131,072 | 131,072 |
 
@@ -108,6 +108,37 @@ window and accept a slower model, say how slow is too slow: the `min_speed` sett
 
 A measurement takes a few minutes, since the model reloads at every size (more past the GPU's memory). A number in `context_window` still wins over all of it.
 
+### The direct engine: a long chat on a small GPU
+When the model and its KV cache don't both fit, Ollama moves whole layers to the CPU, and the longer the chat, the slower it gets. The direct
+engine moves something cheaper: only the *feed-forward* weights of as few layers as needed, which do the same small work however long the
+chat is, and leaves attention and the cache on the GPU. The model and its answers are the same; only where the arithmetic happens changes.
+
+```text
+> /engine direct
+the direct engine starts with your next message. To keep it: "engine": "direct" in ~/.harness/settings.json
+```
+
+In the harness with `qwen3:4b-instruct` and a 4-bit cache on a laptop with a 4 GB GPU (RTX 3050) and 16 GB of RAM:
+
+| window | tokens in the chat | Ollama | direct engine |
+|---|---|---|---|
+| 32,768 | 2,700 | 15 tokens/s | **30 tokens/s** |
+| 32,768 | 13,600 | 10 tokens/s | **22 tokens/s** |
+| 65,536 | 13,600 | | **11 tokens/s** |
+| 65,536 | 40,700 | | **8.5 tokens/s** |
+
+Choose the window with `/window`: at 32,768 the feed-forward weights of 5 of 36 layers stay in RAM here, at 65,536 those of all 36, and 2 whole layers. `/engine` and
+`/window` say what was done. On a GPU with room to spare everything stays on it.
+
+- **It needs** an NVIDIA GPU, Ollama on this computer (a version from late 2026 or newer: the engine is the `llama-server` inside it) and the model pulled there. Nothing
+  is downloaded. Without any of these, or if it fails, the harness says why and Ollama answers as before.
+- **One at a time.** Ollama's copy of the model is unloaded first. A second harness window shares the engine when its model is the same and its window no bigger;
+  otherwise it uses Ollama, which then finds the GPU taken.
+- **Close the harness and the GPU is free**, also if it crashes. Idle for `keep_alive` (30 minutes), the engine puts the model down by itself and
+  picks it up again with your next message (2 seconds here).
+- It listens on your computer only, with a key made for each start. Its log is `~/.harness/cache/engine.log`.
+- The cache's type is the one Ollama is set to ([below](#make-room-for-it-in-memory-ollama)); `q4_0` leaves the most room.
+
 ### `harness setup`
 Asks, with plain prompts: the provider and the model (for Ollama, the models it has; none means `ollama pull` one first), the
 slowest speed you accept, and whether to switch Ollama to a **quantized KV cache** (flash attention on, 8-bit cache, or 4-bit if
@@ -125,7 +156,7 @@ context window: 8,192 tokens (auto: 8,192: a bigger window wouldn't fit ...)
 qwen3:4b-instruct: up to 262,144 tokens; 2.3 GB of weights + 1.1 GB of cache per 8K (half that with OLLAMA_KV_CACHE_TYPE=q8_0)
 /window 16384 sets a size, /window auto sizes it for your GPU (the context guide has the trade-offs)
 > /window 16k
-context window: 16,384 tokens (set to 16,384). Ollama reloads the model once at the new size.
+context window: 16,384 tokens (set to 16,384). The model is loaded again at the new size, once.
 ```
 
 `/window N` (or `16k`) sets a size of at least 4,096, `/window auto` measures again ([measured](#measured-the-biggest-window-that-is-still-fast-enough): minutes, for a local Ollama model). The conversation carries on: the next
@@ -196,7 +227,7 @@ Check: with a model loaded, `ollama ps` shows a smaller SIZE than before (here 3
 
 **Auto knows about them** when they are set where the harness can see them too (`setx` and `launchctl setenv` set them for
 every program you start afterwards): with `OLLAMA_FLASH_ATTENTION=1`, the cache counts the bytes `OLLAMA_KV_CACHE_TYPE` says
-(1 for `q8_0`, half for `q4_0`), so on a 4 GB GPU auto picks 16,384 instead of 8,192. Without flash attention Ollama ignores
+(a little over 1 for `q8_0`, over half for `q4_0`), so on a 4 GB GPU auto picks 16,384 or more instead of 8,192. Without flash attention Ollama ignores
 the cache type, and so does auto. Then check with `ollama ps` that it says `100% GPU`: that is what keeps answers fast. A model
 has its own limit too (`ollama show <model>` lists the context length; 262,144 for `qwen3:4b-instruct`).
 

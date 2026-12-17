@@ -15,9 +15,10 @@ QWEN = ModelFacts("qwen3:4b-instruct", 262_144, 36, 8, 128, 2_500_000_000)      
 
 
 def test_the_cache_per_token_matches_what_ollama_reported():
-    assert QWEN.per_token() == 147_456 and QWEN.per_token("q8_0") == 73_728
+    assert QWEN.per_token() == 147_456 and QWEN.per_token("q8_0") == 78_336
     at_8k = QWEN.weights + 8_192 * QWEN.per_token() + hardware.BUFFERS
     assert abs(at_8k - 4_130_487_663) / 4_130_487_663 < 0.01          # `ollama ps` said 4,130,487,663 bytes at 8K
+    assert 32_768 * QWEN.per_token("q4_0") == 1_296 * 2**20                 # its log at 32K: KV buffers of 612 + 684 MiB
 
 
 def test_the_gpu_is_read_from_nvidia_smi(monkeypatch):
@@ -65,8 +66,8 @@ def test_a_bigger_gpu_gets_a_bigger_window_in_steps_of_8k():
     window, why = auto_window(QWEN, (12 * GIB, 12 * GIB))
     room = 12 * GIB - QWEN.weights - hardware.BUFFERS
     assert window == int(room // QWEN.per_token()) // 8192 * 8192 == 65_536 and "fits beside qwen3:4b-instruct" in why
-    assert auto_window(QWEN, (8 * GIB, 8 * GIB))[0] == 32_768 and auto_window(QWEN, (8 * GIB, 8 * GIB), "q8_0")[0] == 73_728   # 8-bit: twice the tokens
-    assert auto_window(QWEN, (12 * GIB, 12 * GIB), "q8_0")[0] == CEILING
+    assert auto_window(QWEN, (8 * GIB, 8 * GIB))[0] == 32_768 and auto_window(QWEN, (8 * GIB, 8 * GIB), "q8_0")[0] == 65_536   # 8-bit: twice the tokens
+    assert auto_window(QWEN, (12 * GIB, 12 * GIB), "q8_0")[0] == 122_880
 
 
 def test_the_window_stops_at_the_models_limit_or_the_ceiling():

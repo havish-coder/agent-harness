@@ -17,7 +17,7 @@ from collections.abc import Iterator
 import httpx
 
 from harness.messages import Message, Reply, ToolCall, Usage
-from harness.providers.base import ProviderError, StreamItem, TextDelta, is_overflow
+from harness.providers.base import ProviderError, StreamItem, TextDelta, ThinkingDelta, is_overflow
 
 FINISH = {"stop": "end", "tool_calls": "tool_calls", "function_call": "tool_calls", "length": "max_tokens"}
 
@@ -25,11 +25,12 @@ FINISH = {"stop": "end", "tool_calls": "tool_calls", "function_call": "tool_call
 class OpenAICompatProvider:
     def __init__(self, model: str, base_url: str = "https://api.openai.com/v1", api_key: str | None = None,
                  temperature: float | None = None, max_tokens: int | None = None, timeout: float = 300,
-                 transport: httpx.BaseTransport | None = None):
+                 extra: dict | None = None, transport: httpx.BaseTransport | None = None):
         self.model = model
         self.base_url = base_url.rstrip("/")
         self.temperature = temperature
         self.max_tokens = max_tokens
+        self.extra = extra or {}               # more request fields, for a server that knows them (the direct engine's sampling)
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         self.http = httpx.Client(base_url=self.base_url, headers=headers, transport=transport,
                                  timeout=httpx.Timeout(timeout, connect=10))
@@ -38,7 +39,7 @@ class OpenAICompatProvider:
         return f"OpenAICompatProvider(model={self.model!r}, base_url={self.base_url!r})"
 
     def body(self, messages: list[Message], tools: list[dict], stream: bool) -> dict:
-        body: dict = {"model": self.model, "messages": [to_openai(m) for m in messages]}
+        body: dict = {"model": self.model, "messages": [to_openai(m) for m in messages]} | self.extra
         if tools:
             body["tools"] = [{"type": "function", "function": t} for t in tools]
         if self.temperature is not None:
@@ -57,6 +58,8 @@ class OpenAICompatProvider:
             raise ProviderError(f"cannot connect to {self.base_url}", retryable=True) from None
         except httpx.TimeoutException:
             raise ProviderError("the model took too long to respond", retryable=True) from None
+        except httpx.TransportError as e:            # the connection dropped, perhaps in the middle of the answer
+            raise ProviderError(f"the connection to the model was lost ({type(e).__name__})", retryable=True) from None
         if r.is_error:
             raise http_error(r)
         try:
@@ -65,7 +68,7 @@ class OpenAICompatProvider:
             raise ProviderError("the model's reply isn't JSON", retryable=True) from None
 
     def stream(self, messages: list[Message], tools: list[dict]) -> Iterator[StreamItem]:
-        text, finish, usage = "", None, {}
+        text, finish, usage, timings = "", None, {}, {}
         calls: dict[int, dict] = {}            # index → {"id", "name", "arguments" (joined fragments)}
         try:
             with self.http.stream("POST", "/chat/completions", json=self.body(messages, tools, stream=True)) as r:
@@ -81,9 +84,11 @@ class OpenAICompatProvider:
                         raise ProviderError("the model's stream sent a line that isn't JSON", retryable=True) from None
                     if "error" in chunk:
                         raise ProviderError(f"error mid-stream: {chunk['error']}", retryable=True)
-                    usage = chunk.get("usage") or usage
+                    usage, timings = chunk.get("usage") or usage, chunk.get("timings") or timings
                     for choice in chunk.get("choices", []):
                         delta = choice.get("delta") or {}
+                        if delta.get("reasoning_content"):
+                            yield ThinkingDelta(delta["reasoning_content"])
                         if delta.get("content"):
                             text += delta["content"]
                             yield TextDelta(delta["content"])
@@ -98,11 +103,13 @@ class OpenAICompatProvider:
             raise ProviderError(f"cannot connect to {self.base_url}", retryable=True) from None
         except httpx.TimeoutException:
             raise ProviderError("the model took too long to respond", retryable=True) from None
+        except httpx.TransportError as e:            # the connection dropped, perhaps in the middle of the answer
+            raise ProviderError(f"the connection to the model was lost ({type(e).__name__})", retryable=True) from None
         message = {"content": text, "tool_calls": [
             {"id": c["id"], "function": {"name": c["name"], "arguments": c["arguments"]}}
             for _, c in sorted(calls.items())]}
         yield from_openai({"choices": [{"message": message, "finish_reason": finish}], "usage": usage,
-                           "model": self.model})
+                           "timings": timings, "model": self.model})
 
 
 def sse_data(lines) -> Iterator[str]:
@@ -158,5 +165,6 @@ def from_openai(data: dict) -> Reply:
     u = data.get("usage") or {}
     cached = (u.get("prompt_tokens_details") or {}).get("cached_tokens", 0)
     return Reply(Message("assistant", msg.get("content") or "", tool_calls=calls), stop,
-                 Usage(u.get("prompt_tokens", 0), u.get("completion_tokens", 0), cache_read_tokens=cached or 0),
+                 Usage(u.get("prompt_tokens", 0), u.get("completion_tokens", 0), cache_read_tokens=cached or 0,
+                       output_seconds=(data.get("timings") or {}).get("predicted_ms", 0) / 1000),      # llama-server says how long it wrote
                  model=data.get("model"))

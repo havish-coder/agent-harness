@@ -18,6 +18,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from harness import config
 from harness.agent import CUT_NOTE, Agent, _accepts
@@ -49,7 +50,7 @@ from harness.config import Settings, write_local_setting
 from harness.context.prompt import PROMPT_SHARE, Assembly, Section, assemble, environment_text
 from harness.context.rolling import Rolling
 from harness.context.tokens import ContextBudget, estimate_tokens
-from harness.context.windows import resolve_window, scale
+from harness.context.windows import LOCAL_HOSTS, kv_cache_type, resolve_window, scale
 from harness.environment import probe
 from harness.filehistory import FileHistory, clean_name, listing, outcome_text, plan_text
 from harness.hooks import Hooks, from_entries
@@ -74,6 +75,7 @@ from harness.plan import (
     plan_items,
     save_plan,
 )
+from harness.providers.engine import ENGINE, EngineProvider
 from harness.providers.factory import make_provider
 from harness.providers.retry import RetryingProvider
 from harness.security.permissions import CHANGES, MODES, Permissions, Rule
@@ -254,9 +256,10 @@ class Session:
             if removed_chats:
                 self.history.sweep({i.id for i in self.store.infos()})
         # the window before the provider: a local model's num_ctx is the window (Lesson 59: "auto" measures the GPU and the model)
-        self.window, self.window_reason = resolve_window(settings.provider, settings.model, settings.context_window, settings.base_url, settings.min_speed)
+        self.window, self.window_reason = resolve_window(settings.provider, settings.model, settings.context_window, settings.base_url, settings.min_speed,
+                                                         direct=self.direct(), held=ENGINE.held())
         set_scale(scale(self.window))             # tool limits grow with the window (scale S1)
-        self.provider = RetryingProvider(self.make_provider(settings.model), max_retries=settings.max_retries,
+        self.provider = RetryingProvider(self.make_provider(settings.model, main=True), max_retries=settings.max_retries,
                                          fallback=self.make_provider(settings.fallback_model)
                                          if settings.fallback_model else None,
                                          on_retry=ui.retry)
@@ -341,11 +344,22 @@ class Session:
                    sandbox=self.sandbox.name if self.sandbox else None,
                    hooks=len(self.hooks.hooks))
 
-    def make_provider(self, model: str | None):
+    def direct(self) -> bool:
+        """Does the direct engine run the main model (ADR 0066)? Only a model of the Ollama on this computer."""
         s = self.settings
-        return make_provider(s.provider, model, s.base_url, temperature=s.temperature,
-                             think=True if s.think else None, context_window=self.window,
-                             max_output_tokens=min(s.max_output_tokens, self.window // 4), keep_alive=s.keep_alive)
+        return s.engine == "direct" and s.provider == "ollama" and not s.think and urlsplit(s.base_url or "http://localhost").hostname in LOCAL_HOSTS
+
+    def make_provider(self, model: str | None, main: bool = False):
+        """`main`: the conversation's model. Only that one may run in the direct engine: there is room for one model on the GPU."""
+        s = self.settings
+        longest = min(s.max_output_tokens, self.window // 4)
+        provider = make_provider(s.provider, model, s.base_url, temperature=s.temperature,
+                                 think=True if s.think else None, context_window=self.window,
+                                 max_output_tokens=longest, keep_alive=s.keep_alive)
+        if not (main and self.direct()):
+            return provider
+        return EngineProvider(provider.model, self.window, provider, cache=kv_cache_type(), temperature=s.temperature, max_tokens=longest,
+                              keep_alive=s.keep_alive, base_url=s.base_url, say=self.ui.info, user=self)
 
     def account(self, kind, data) -> None:
         """What every event changes in the session, whichever agent it came from: cost, limits, which calls ran, what changed."""
@@ -1255,6 +1269,8 @@ class Session:
             self.agent.rolling.cancel()          # a digest must not go on for a session that is over
         if self.unjournaled and self.journal_active():
             self.checkpoint("chat ended")
+        if self in ENGINE.users:
+            ENGINE.leave(self)                   # after the journal, which may still ask the model
         cost = self.costs.cost()
         self.audit("end", tool_calls=self.limits.tool_calls, tokens=self.limits.tokens,
                    cost=None if cost is None else round(cost, 6))
@@ -1454,9 +1470,10 @@ class Session:
         for the new size (Ollama reloads the model once), the budget and the system prompt follow. Returns why it is this size."""
         s = self.settings
         s.context_window, s.sources["context_window"] = value, "command"
-        self.window, self.window_reason = resolve_window(s.provider, self.provider.model, value, s.base_url, s.min_speed, fresh)
+        self.window, self.window_reason = resolve_window(s.provider, self.provider.model, value, s.base_url, s.min_speed, fresh,
+                                                         direct=self.direct(), held=ENGINE.held())
         set_scale(scale(self.window))
-        self.provider.inner = self.make_provider(self.provider.model)
+        self.provider.inner = self.make_provider(self.provider.model, main=True)
         if self.provider.fallback is not None:
             self.provider.fallback = self.make_provider(s.fallback_model)
         self.context = self.agent.context = ContextBudget(self.window, reserve=min(s.max_output_tokens, self.window // 4),
@@ -1466,9 +1483,24 @@ class Session:
         self.audit("window", tokens=self.window, why=self.window_reason)
         return self.window_reason
 
+    def set_engine(self, value: str) -> None:
+        """Who runs the local model from now on, for this session (ADR 0066)."""
+        self.settings.engine, self.settings.sources["engine"] = value, "command"
+        self.provider.inner = self.make_provider(self.provider.model, main=True)
+        if not self.direct():
+            ENGINE.leave(self)
+
+    def engine_text(self) -> str:
+        inner = self.provider.inner
+        if not isinstance(inner, EngineProvider):
+            return "Ollama runs the model" if self.settings.provider == "ollama" else "the model runs at " + self.settings.provider
+        if inner.why_not:
+            return f"Ollama runs the model: the direct engine isn't used ({inner.why_not})"
+        return f"the direct engine runs the model: {inner.at.note}" if inner.at else "the direct engine starts with your next message"
+
     def switch_model(self, model: str) -> None:
         """Keep the conversation, change the model (same provider)."""
-        self.provider.inner = self.make_provider(model)
+        self.provider.inner = self.make_provider(model, main=True)
         self.settings.model = model
         self.settings.sources["model"] = "command"
 

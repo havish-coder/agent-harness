@@ -72,3 +72,4 @@ Copy [the template](template.md) to `NNNN-short-title.md` with the next number.
 | [0063](0063-locks-the-system-drops-let-several-terminals-share-one-folder.md) | Locks the operating system drops let several terminals share one folder | Accepted |
 | [0064](0064-web-search-reads-duckduckgos-html-page.md) | Search the web by reading DuckDuckGo's HTML results page, and say so when it can't be read | Accepted |
 | [0065](0065-the-summary-is-written-a-digest-at-a-time-while-you-are-idle.md) | The summary is written a digest at a time while you are idle, and the conversation starts over from it | Accepted |
+| [0066](0066-the-direct-engine-keeps-feed-forward-weights-in-ram.md) | A direct engine that keeps feed-forward weights, not whole layers, in RAM | Accepted |

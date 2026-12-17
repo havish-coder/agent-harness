@@ -15,6 +15,14 @@ def no_hardware_probe(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_engine(monkeypatch):
+    """No test may start the direct engine: it would load gigabytes on this machine's GPU (ADR 0066). tests/test_engine.py fakes the program."""
+    def refuse(*a, **k):
+        raise AssertionError("a test tried to start the real engine")
+    monkeypatch.setattr("harness.providers.engine.Engine.launch", refuse)
+
+
+@pytest.fixture(autouse=True)
 def isolated_user_folder(tmp_path_factory, monkeypatch):
     """No test may read or write the real ~/.harness (settings, trust, audit log). A test that wants a
     particular user folder sets config.USER_DIR itself, which overrides this."""

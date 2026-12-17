@@ -15,7 +15,7 @@ from typing import Protocol, runtime_checkable
 from harness.messages import Message, Reply
 
 # What servers say when the prompt doesn't fit the window (upgrade U2): the agent makes room and asks again.
-OVERFLOW = re.compile(r"prompt is too long|context length|context_length_exceeded|maximum context|too many tokens|context window", re.I)
+OVERFLOW = re.compile(r"prompt is too long|context length|context_length_exceeded|maximum context|too many tokens|context window|available context size", re.I)
 
 
 def is_overflow(status: int, text: str) -> bool:

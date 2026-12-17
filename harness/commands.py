@@ -588,15 +588,30 @@ def _window(session, args):
         if facts is not None:
             lines.append(f"{facts.name}: up to {facts.max_window:,} tokens; {gb(facts.weights)} of weights + "
                          f"{gb(facts.per_token() * 8192)} of cache per 8K (half that with OLLAMA_KV_CACHE_TYPE=q8_0)")
+        lines.append(session.engine_text() + " · /engine changes it")
         lines.append("/window 16384 sets a size, /window auto measures what your computer runs fast (the context guide has the trade-offs)")
         return "\n".join(lines)
     value = "auto" if word == "auto" else int(word[:-1]) * 1024 if word[:-1].isdigit() and word.endswith("k") else int(word) if word.isdigit() else None
     if value is None or (value != "auto" and value < MIN_WINDOW):
         return f"usage: /window [TOKENS|auto]: a number of at least {MIN_WINDOW:,} (16384, or 16k), or auto"
-    if value == "auto" and session.settings.provider == "ollama":
+    if value == "auto" and session.settings.provider == "ollama" and not session.direct():
         session.ui.info("measuring: loading the model at several sizes, which takes a few minutes ...")      # scale S2
     why = session.set_window(value, fresh=value == "auto")
-    return f"context window: {session.window:,} tokens ({why}). Ollama reloads the model once at the new size."
+    return f"context window: {session.window:,} tokens ({why}). The model is loaded again at the new size, once."
+
+
+def _engine(session, args):
+    """/engine [direct|ollama]: who runs the local model (ADR 0066)."""
+    from harness.config import ENGINES
+    word = args.strip().lower()
+    if word and word not in ENGINES:
+        return "usage: /engine [direct|ollama]"
+    if word and session.settings.provider != "ollama":
+        return f"/engine is for a local Ollama model; this chat uses {session.settings.provider}"
+    if word:
+        session.set_engine(word)
+    keep = f' To keep it: "engine": "{word}" in ~/.harness/settings.json' if word else ""
+    return session.engine_text() + "." + keep
 
 
 def _hud(session, args):
@@ -866,6 +881,7 @@ def builtin_commands() -> list[Command]:
         Command("untrust", "stop trusting this folder", run=_trust_command(False)),
         Command("context", "where the conversation's tokens go, against the model's window", run=_context),
         Command("window", "show or change the context window: a size, or auto for your GPU", run=_window, argument_hint="[tokens|auto]"),
+        Command("engine", "who runs the local model: ollama, or direct (faster in long chats on a small GPU)", run=_engine, argument_hint="[direct|ollama]"),
         Command("hud", "a full-screen live dashboard: GPU, context, speed, cost; any key returns", run=_hud),
         Command("memory", "the HARNESS.md notes the agent was given; `reload` reads them again", run=_memory, argument_hint="[reload]"),
         Command("remember", "add a line to this project's HARNESS.md (--user: for every project, --local: just yours)", run=_remember,

@@ -8,6 +8,12 @@ is below 1.0, minor releases may contain breaking changes.
 
 ## [Unreleased]
 
+### Added
+- The direct engine (`"engine": "direct"`, `/engine`, ADR 0066): the harness runs the `llama-server` inside Ollama itself and, when the model and a long chat's KV cache
+  don't both fit on the GPU, keeps only the feed-forward weights of as few layers as needed in RAM instead of whole layers. Same model, same answers: on a
+  4 GB GPU with `qwen3:4b-instruct` and a 32K window, 22 tokens a second instead of 10 with 13,600 tokens in the chat, and a 64K window becomes usable (11). Tool
+  calls arrive whole: Ollama drops one the model got slightly wrong without an error. Nothing to download; Ollama takes over when it can't be used.
+
 ### Changed
 - The web page has a new layout: the conversation with its message box in the middle and the terminal under it; Control Center, Plan, Run Graph (with Expand) and Event Log in a right column; an explorer with project-wide search; a context bar split into instructions, tools, you, agent and tool results; tool calls as cards; GPU memory, speed and git branch (new `GET /api/find` and `GET /api/machine`; `parts` on the `context` event and `status`, `tok_s` on `model_reply`).
 - Folder trust is asked once. The first time you start in a folder you haven't answered about (terminal, or the web page's first load), the harness asks "Is <folder> your own project?" and remembers both answers in `trusted-folders.json` (a new `untrusted` list; older files still load). Yes means reading files there no longer taints the chat, so bypass, accept-edits and "always" work as set; the home folder or a drive root warns and defaults to no. `/trust` and `/untrust` still change it. `-p` never asks: its refusal now says to run `/trust` in the folder or use the new `--trust` (this run only, nothing saved).
@@ -20,6 +26,8 @@ is below 1.0, minor releases may contain breaking changes.
 - The "asking the agent to carry on" line says the real reason. Before, it always said the todo list had open items.
 
 ### Fixed
+- A connection to a model that drops in the middle (`ReadError`, a server that closes) is retried like any temporary failure, for every provider. Before, it ended the request.
+- The size of an 8-bit or 4-bit KV cache was counted 6 to 12% too small (the scales stored beside the numbers were left out), so `auto` could pick a window that didn't quite fit.
 - The checks that a changed file was run, and that a failed command was dealt with, read a command's result inside its `<untrusted>` tags. Before, a run that worked was reported to the model as never made, and a failed one was never sent back.
 - A model that types a tool call as text (`write_file("a.html", ...)` in a code block) and then says the file exists no longer gets away with it: it is told to make a real call, at most twice per request, also when the typed call is in the first part of a continued reply. If it still only typed it, a warning after the answer says no file was written.
 - A tool call the model types as text now runs for real, through the same permission check as any call, when it can be read: like a shell command

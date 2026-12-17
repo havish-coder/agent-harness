@@ -36,16 +36,21 @@ def kv_cache_type() -> str:
 
 
 def resolve_window(provider: str, model: str | None, setting, base_url: str | None = None, min_speed: float = 25.0,
-                   fresh: bool = False) -> tuple[int, str]:
+                   fresh: bool = False, direct: bool = False, held: int = 0) -> tuple[int, str]:
     """(window, why), Lesson 59. A number is the user's; "auto" (the default) uses, for a local Ollama model, the saved benchmark
     (harness/context/bench.py, scale S2) or else an estimate from the GPU's memory (harness/context/hardware.py), and the table for a
-    cloud model. `fresh` measures again instead of using the saved answer."""
+    cloud model. `fresh` measures again instead of using the saved answer. `direct`: the direct engine runs the model (ADR 0066), so the
+    benchmark, which measures Ollama, says nothing about it; `held` is the GPU memory that engine has now and would give back."""
     if setting != "auto":
         return setting, f"set to {setting:,}"
     if provider == "ollama":
         if urlsplit(base_url or "http://localhost").hostname not in LOCAL_HOSTS:
             return FLOOR, "auto: 8,192 (the Ollama server is on another computer: its GPU can't be measured from here)"
         model = model or "qwen3:4b-instruct"
+        if direct:
+            memory = usable_memory(base_url)
+            window, why = auto_window(model_facts(model, base_url), memory and (min(memory[0] + held, memory[1]), memory[1]), kv_cache_type())
+            return window, why + "; a bigger one keeps part of the model in RAM (/window 65536)"
         saved = bench.lookup(model, base_url, min_speed)
         if saved and not fresh:
             speed = f" at {saved['tok_s']:g} tokens a second" if saved.get("tok_s") else ""

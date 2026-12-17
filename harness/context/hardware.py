@@ -27,7 +27,7 @@ STEP = 8_192
 FLOOR = 8_192
 CEILING = 131_072              # ponytail: bigger windows are slow to fill and rarely needed; a number in the settings goes higher
 BUFFERS = 400 * 2**20          # compute buffers beside weights and cache, about 0.4 GB (4.13 GB measured - 2.5 - 1.21)
-BYTES = {"f16": 2, "q8_0": 1, "q4_0": 0.5}         # per number in the cache, by OLLAMA_KV_CACHE_TYPE
+BYTES = {"f16": 2, "q8_0": 1.0625, "q4_0": 0.5625}      # per number in the cache, by OLLAMA_KV_CACHE_TYPE: 8 or 4 bits, and a scale per 32 numbers
 
 
 @dataclass

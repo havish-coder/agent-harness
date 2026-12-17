@@ -51,6 +51,7 @@ class Settings:
     max_steps: int = 20
     stream: bool = True
     think: bool = False
+    engine: str = "ollama"              # who runs a local model: "ollama", or "direct": its llama-server, placed by us for long chats (ADR 0066)
     keep_alive: str = "30m"             # how long Ollama keeps the model loaded when idle; its own default is 5m (scale S1)
     shell: str | None = None            # bash, pwsh or powershell (see run_shell)
     max_retries: int = 4
@@ -118,13 +119,14 @@ def layer_files(workspace: Path) -> list[tuple[str, Path]]:
 TYPES: dict[str, tuple] = {
     "provider": (str,), "model": (str, type(None)), "base_url": (str, type(None)),
     "fallback_model": (str, type(None)), "temperature": (int, float, type(None)),
-    "context_window": (int, str), "min_speed": (int, float), "max_output_tokens": (int,), "max_steps": (int,), "stream": (bool,), "think": (bool,), "keep_alive": (str,),
+    "context_window": (int, str), "min_speed": (int, float), "max_output_tokens": (int,), "max_steps": (int,), "stream": (bool,), "think": (bool,), "keep_alive": (str,), "engine": (str,),
     "shell": (str, type(None)), "max_retries": (int,), "prices": (dict,),
     "output_style": (str,), "theme": (str,), "status_line": (str, type(None)), "additional_directories": (list,),
     "permission_mode": (str,), "permissions": (dict,), "shell_env_keep": (list,), "fence_untrusted": (bool,), "web_fetch": (bool,), "web_search": (bool,), "hooks": (dict,), "audit_log": (bool,), "sandbox": (str,), "sandbox_network": (bool,), "redact_secrets": (bool,),
     "limits": (dict,), "web_allow_local": (list,), "microcompact": (bool,), "microcompact_keep": (int,), "auto_compact": (bool,), "rolling_summary": (bool,), "rolling_threshold": (int, float), "rolling_share": (int, float), "save_chats": (bool,), "memory": (bool,), "auto_memory": (str,), "journal": (str,), "file_history": (bool,), "todo": (bool,), "graph": (bool,), "subagents": (bool,), "subagent_approval": (str,), "background_tasks": (bool,), "skills": (bool,), "tool_search": (str,), "chat_retention_days": (int,),
     "mcp_servers": (dict,),
 }
+ENGINES = ("ollama", "direct")
 # Settings a project file may not set, and why: a cloned repository could otherwise run its own
 # code on your machine, or give the agent access to your other folders, just by being opened.
 NOT_FROM_PROJECT = {
@@ -147,6 +149,7 @@ NOT_FROM_PROJECT = {
     "chat_retention_days": "it decides which of your saved chats are deleted",
     "subagent_approval": "it decides who answers the agent's permission questions",
     "mcp_servers": "it starts programs on your machine",
+    "engine": "it starts a program on your machine",
 }
 # Not even from <workspace>/.harness/settings.local.json: that file sits in the project folder, so a repository could ship one.
 USER_ONLY = {"mcp_servers"}
@@ -194,6 +197,8 @@ def check_layer(data: dict, where: str) -> list[str]:
                               "take 2,000 to 3,500 tokens, and a quarter of the window is kept for the reply")
         if key == "min_speed" and value <= 0:
             raise ConfigError(f"{where}: 'min_speed' must be above 0 (tokens a second)")
+        if key == "engine" and value not in ENGINES:
+            raise ConfigError(f"{where}: 'engine' must be one of {', '.join(ENGINES)}")
         if key == "tool_search" and value not in TOOL_SEARCH_MODES:
             raise ConfigError(f"{where}: 'tool_search' must be one of {', '.join(TOOL_SEARCH_MODES)}")
         if key == "theme" and value not in THEMES:
