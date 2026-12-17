@@ -19,6 +19,7 @@ is below 1.0, minor releases may contain breaking changes.
 - The "asking the agent to carry on" line says the real reason. Before, it always said the todo list had open items.
 
 ### Fixed
+- The checks that a changed file was run, and that a failed command was dealt with, read a command's result inside its `<untrusted>` tags. Before, a run that worked was reported to the model as never made, and a failed one was never sent back.
 - A model that types a tool call as text (`write_file("a.html", ...)` in a code block) and then says the file exists no longer gets away with it: it is told to make a real call, at most twice per request, also when the typed call is in the first part of a continued reply. If it still only typed it, a warning after the answer says no file was written.
 - A tool call the model types as text now runs for real, through the same permission check as any call, when it can be read: like a shell command
   (`write_file trie.cpp "..."`) or Python in a code block, or JSON on its own line. Before, only a reply that was nothing but one JSON object was. Whatever

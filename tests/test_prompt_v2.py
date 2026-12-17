@@ -16,7 +16,7 @@ CODE = "```python\n" + "\n".join(f"x{i} = {i}" for i in range(30)) + "\n```"
 FAILED = "The last command failed"
 
 
-@tool(read_only=True, subject=None)
+@tool(read_only=True, subject=None, content_kind="command")          # fenced for the model, as the real one is
 def run_shell(command: str) -> str:
     """Pretend shell.
 

@@ -80,7 +80,7 @@ from harness.security.permissions import CHANGES, MODES, Permissions, Rule
 from harness.security.redact import redact
 from harness.security.sandbox import detect as detect_sandbox
 from harness.security.sandbox import hint as sandbox_hint
-from harness.security.taint import SYSTEM_RULE, fence
+from harness.security.taint import SYSTEM_RULE, fence, unfenced
 from harness.security.trust import is_trusted
 from harness.skills import listing_text, load_skills, make_skill_tools
 from harness.styles import BUILTIN, Style
@@ -937,7 +937,7 @@ class Session:
                 continue
             if m.tool_name in ("write_file", "edit_file"):
                 changed = True
-            elif m.tool_name == "run_shell" and (m.content or "").startswith("exit code 0"):
+            elif m.tool_name == "run_shell" and unfenced(m.content or "").startswith("exit code 0"):
                 changed = False
         return VERIFY_NUDGE if changed else None
 
@@ -1002,7 +1002,7 @@ class Session:
                 last = m
             elif any(c.name in ("edit_file", "write_file", "run_shell") for c in m.tool_calls):
                 last = None                          # an edit, or a fresh run whose result comes next
-        found = re.match(r"exit code (-?\d+) \(failure\)|TIMED OUT", last.content or "") if last else None
+        found = re.match(r"exit code (-?\d+) \(failure\)|TIMED OUT", unfenced(last.content or "")) if last else None
         if not found:
             return None
         return FAIL_NUDGE.format(status=f"exit {found[1]}" if found[1] else "it timed out")

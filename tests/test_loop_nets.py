@@ -141,3 +141,20 @@ def test_a_run_before_the_change_does_not_count(tmp_path, monkeypatch):
 def test_no_verify_nudge_after_a_denial(tmp_path, monkeypatch):
     s, n = verify(tmp_path, monkeypatch, "fix app.py", c("edit_file", path="a"), c("deploy", target="x"), text("done"))
     assert s.agent.denied and n == 0
+
+
+def test_the_real_shells_fenced_results_are_read(tmp_path, monkeypatch):
+    """The real run_shell's result reaches the model in <untrusted> tags; both checks looked only at the first characters, so a run that
+    worked was nudged as never made and a failed one was never sent back (seen live in the web page)."""
+    def go(folder, command):
+        s = make_session(tmp_path / folder, monkeypatch, todo=False)
+        s.agent.approve, s.agent._approve_takes_decision = (lambda call, tool, decision=None: True), True
+        s.agent.provider = ScriptedProvider([c("write_file", path="a.txt", content="x"), c("run_shell", command=command)] + [text("done")] * (MAX_NUDGES + 1))
+        s.agent.run("fix a.txt and run it")
+        shell = next(m.content for m in s.agent.messages if m.tool_name == "run_shell")
+        said = [m.content for m in s.agent.messages if m.role == "user"]
+        return shell, sum(VERIFY_NUDGE in m for m in said), sum("The last command failed (exit 3)" in m for m in said)
+    shell, unverified, failed = go("ok", "echo ok")
+    assert shell.startswith("<untrusted") and "exit code 0" in shell and (unverified, failed) == (0, 0)
+    shell, unverified, failed = go("bad", "exit 3")
+    assert shell.startswith("<untrusted") and "exit code 3" in shell and failed == 1
