@@ -45,6 +45,7 @@ plus [`httpx`](https://www.python-httpx.org/). Every design decision is written 
 | ✅ | Argument validation with errors the model can act on; capped results | v0.2 |
 | ✅ | Paged `read_file`, `glob` and `grep` | v0.2 |
 | ✅ | `edit_file` / `write_file`: exact edits, only after reading, never on stale files | v0.2 |
+| ✅ | `write_function`: whole functions put in place in a Python file, with nothing else changed | unreleased |
 | ✅ | `run_shell`: bash (or PowerShell), timeouts, real exit codes | v0.2 |
 | ✅ | Approval before every change, with a diff; `a`lways per tool | v0.2 |
 | ✅ | Safe tool calls run in parallel | v0.2 |

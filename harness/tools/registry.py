@@ -81,7 +81,8 @@ class ToolRegistry:
         if tool.name in self.deferred and tool.name not in self.loaded and tool.is_enabled():
             return None, f"Error: '{call.name}' hasn't been loaded yet. Find it first with tool_search(query='what you want to do'), then call it."
         if not tool.is_enabled():
-            return None, (f"Error: the tool '{call.name}' isn't available right now. Available tools: "
+            use = " This step is about a Python file: send the whole new function with write_function." if call.name == "edit_file" and "write_function" in self._tools else ""
+            return None, (f"Error: the tool '{call.name}' isn't available right now.{use} Available tools: "
                           f"{', '.join(t.name for t in self if self.shown(t))}")
         errors = validate_arguments(call.arguments, tool.parameters)
         if errors:

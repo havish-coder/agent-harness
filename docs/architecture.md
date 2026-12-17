@@ -246,7 +246,8 @@ harness/
     registry.py     lookup, argument validation, running, result caps, held-back tools
     fs.py           list_dir, read_file, workspace_snapshot
     search.py       glob, grep
-    edit.py         edit_file, write_file
+    edit.py         edit_file, write_file, write_function
+    merge.py        puts whole functions into a Python file, and proves nothing else changed
     shell.py        run_shell (in the foreground or the background), task_output, task_stop
     web.py          web_fetch
   security/         permissions and rules, shell command analysis, taint and folder trust, the network guard,

@@ -21,6 +21,9 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from harness.tools.base import EDIT_TOOLS  # noqa: E402
+
 sys.stdout.reconfigure(encoding="utf-8")
 
 COUNCIL = ("alright i am very busy so can you create a file and run it by yourself? where you can use ollama as a model and model is "
@@ -135,12 +138,12 @@ def trace(stdout: str) -> dict:
             code = int(m.group(1)) if m else None
             exits.append(code)
             failed = failed or (code is not None and code != 0)   # None: no exit code (a background start)
-        elif c["name"] in ("edit_file", "write_file") and failed:
+        elif c["name"] in EDIT_TOOLS and failed:
             fixed = True
     shells = [c for c in calls if c["name"] == "run_shell"]
     shell_out = "\n".join(results.get(c["id"], "") for c in calls if c["name"] in ("run_shell", "task_output"))
     return {"calls": calls, "shell_out": shell_out, "refused": refused, "tools": [c["name"] for c in calls], "exits": exits, "fixed_after_fail": fixed,
-            "wrote": any(c["name"] in ("write_file", "edit_file") for c in calls), "ran": bool(shells),
+            "wrote": any(c["name"] in EDIT_TOOLS for c in calls), "ran": bool(shells),
             "ran_python": any("python" in str(c["args"].get("command", "")) for c in shells),
             "bg": any(c["args"].get("background") for c in shells),
             "web_search": sum(c["name"] == "web_search" for c in calls),

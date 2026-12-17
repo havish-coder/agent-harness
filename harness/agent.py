@@ -34,7 +34,7 @@ from harness.providers.base import Provider, ProviderError, StreamingProvider, T
 from harness.security.permissions import CHANGES, AskForChanges, Decision, Permissions
 from harness.security.redact import redact
 from harness.security.taint import fence
-from harness.tools.base import Tool
+from harness.tools.base import EDIT_TOOLS, Tool
 from harness.tools.registry import ToolRegistry, validate_arguments
 
 # on_event(kind, data) lets a UI show progress without the loop knowing anything about UIs.
@@ -159,9 +159,9 @@ class Agent:
         last = self.messages[-1] if self.messages[-1].role == "assistant" and len(self.messages) - 1 >= self.turn_start else None   # this request's reply only
         names = self.typed_calls(answer + "\n" + (last.content if last else ""))
         if names:         # the answer stays as it was (a UI compares it with what it streamed); the harness says what is false about it (follow-up F2)
-            wrote = any(m.role == "tool" and m.tool_name in ("write_file", "edit_file") and not (m.content or "").startswith("Error")
+            wrote = any(m.role == "tool" and m.tool_name in EDIT_TOOLS and not (m.content or "").startswith("Error")
                         for m in self.messages[self.turn_start:])
-            line = (NOT_WRITTEN if {"write_file", "edit_file", "run_shell"} & set(names) and not wrote else NOT_CHECKED
+            line = (NOT_WRITTEN if {*EDIT_TOOLS, "run_shell"} & set(names) and not wrote else NOT_CHECKED
                     ).format(names=", ".join(f"{n}(...)" for n in names), verb="was" if len(names) == 1 else "were")
         else:
             files = self.unwritten(answer)
@@ -413,7 +413,7 @@ class Agent:
         if any(i in now and name not in readers for i, name in done.items()):
             return []
         wrote = {str(c.arguments.get("path", "")).replace("\\", "/").rsplit("/", 1)[-1] for m in self.messages for c in m.tool_calls
-                 if c.id in done and c.name in ("write_file", "edit_file")}
+                 if c.id in done and c.name in EDIT_TOOLS}
         return [n for n in dict.fromkeys(CLAIM.findall(text or "")) if n.replace("\\", "/").rsplit("/", 1)[-1] not in wrote]
 
     def close_open_calls(self, why: str) -> int:

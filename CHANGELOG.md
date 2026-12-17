@@ -9,6 +9,8 @@ is below 1.0, minor releases may contain breaking changes.
 ## [Unreleased]
 
 ### Added
+- `write_function` (ADR 0071): the model sends a whole function, method or class and the harness puts it into the Python file, keeping everything that wasn't sent. While an approved plan works on a Python
+  file it replaces `edit_file`, where a small model sent the same old and new text in 49 of 75 edits. Deny and ask rules and hooks for `edit_file` cover it too.
 - An approved plan is carried out in small steps (ADR 0068): the harness has the model split it into `file | what to add | command that proves it` lines, sends them one at a time, and counts a step
   only when a command has succeeded after the last change. `scripts/minigit_eval.py` measures the result on a mini GitHub, judged by `git`: `qwen3:4b-instruct` passes at most 1 of 10 checks so far.
 - The direct engine guesses ahead from text already in the chat: rewriting code at 175 tokens a second instead of 24 with a 32K window, 42 instead of 12 with 64K. New text is as fast as before.
@@ -38,6 +40,7 @@ is below 1.0, minor releases may contain breaking changes.
 - `./echo hi` no longer counts as `echo`: a program given by its path is a file in the project, and it ran without a question, in plan mode too. `echo ../*`, which lists names outside the workspace, asks.
 
 ### Fixed
+- `write_file` no longer replaces a working Python file with one that has a syntax error, and says which functions and classes a new version lacks. `edit_file`, given part of a class, keeps the methods that weren't sent.
 - `edit_file` accepts a change whose old text isn't copied exactly when it is clear what is meant (the same lines with other indentation, or the whole new version of a Python function), and no longer
   applies one that would leave a working Python file with a syntax error. It and `write_file` say whether a Python file parses.
 - A model that repeats itself is stopped after about a thousand tokens instead of running to the output limit, and the same call with the same result four times ends the request.

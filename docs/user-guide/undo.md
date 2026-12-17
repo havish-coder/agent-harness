@@ -25,7 +25,7 @@ the conversation goes on from before that request
 ```
 
 ## How it works
-Each time the agent is about to change a file with `edit_file` or `write_file`, the harness first **keeps a copy of the file as it is**. The copies belong to the request you had made, so "undo" means
+Each time the agent is about to change a file with `edit_file`, `write_file` or `write_function`, the harness first **keeps a copy of the file as it is**. The copies belong to the request you had made, so "undo" means
 "put back what that request changed". A file the agent created is removed again (and the folders it created, if they are empty).
 
 The copies are in your user folder, next to your [saved chats](chats.md), not in your project, so they can't be committed by accident and a repository can't ship its own:

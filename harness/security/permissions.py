@@ -83,8 +83,11 @@ class Rule:
         return self.tool if self.pattern is None else f"{self.tool}({self.pattern})"
 
     def names(self, tool_name: str) -> bool:
-        """Is the rule about this tool? Its name, `*`, or an MCP server's name for all of that server's tools (`mcp__github`, Lesson 51)."""
-        return self.tool in ("*", tool_name) or (self.tool.startswith("mcp__") and tool_name.startswith(self.tool + "__"))
+        """Is the rule about this tool? Its name, `*`, or an MCP server's name for all of that server's tools (`mcp__github`, Lesson 51).
+        A deny or ask rule for `edit_file` also names `write_function` (the same power under a new name, so no rule or hook is walked around);
+        an allow rule doesn't extend: permission is never granted by guessing."""
+        return (self.tool in ("*", tool_name) or (self.tool.startswith("mcp__") and tool_name.startswith(self.tool + "__"))
+                or (self.action != "allow" and self.tool == "edit_file" and tool_name == "write_function"))
 
     def matches(self, tool_name: str, subject: str | None, kind: str | None) -> bool:
         if not self.names(tool_name):

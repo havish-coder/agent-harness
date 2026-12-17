@@ -10,6 +10,7 @@ Tools the model can call. Paths are relative to the workspace root.
 | `grep` | yes | yes | yes | Search inside files with a regular expression. |
 | `edit_file` | no | no | no | Replace exact text in a file the model has read. A copy of the file is kept first ([undo](../user-guide/undo.md)). |
 | `write_file` | no | no | no | Create a file, or replace a whole file the model has read. A copy of an existing file is kept first ([undo](../user-guide/undo.md)). |
+| `write_function` | no | no | no | Add or replace whole functions, methods or classes in a Python file the model has read. A copy of the file is kept first ([undo](../user-guide/undo.md)). |
 | `run_shell` | no | no | yes | Run a shell command; returns the exit code and output, or with `background` starts it and returns an id ([background tasks](../user-guide/background-tasks.md)). |
 | `web_fetch` | no | yes | yes | Fetch one web page and return its text. |
 | `web_search` | no | yes | yes | Search the web (DuckDuckGo) and return result titles, links and snippets. |
@@ -104,6 +105,24 @@ Result: matching file paths, most recently modified first, at most 100 (then
 Result (`lines`): `path:line: text` for matches, `path-line- text` for context lines, `--`
 between groups, then a summary such as `(2 matches in 2 files)`. Binary files, files over
 2 MB and ignored folders are skipped. Lines longer than 300 characters are cut.
+
+## `write_function`
+`write_function(path, code)`: the model sends whole definitions and the harness puts them in place. Python files only.
+
+| Sent | What happens |
+|---|---|
+| a function the file has | replaced where it stands |
+| a new function or class | added, before the `if __name__ == "__main__"` block |
+| a method (`self` or `cls` first, or sent with its indentation) | goes into the class that has it, or the file's only class |
+| a class the file has | merged: the methods you send are replaced or added, **the others stay** |
+| imports | only the names that are missing are added |
+| `NAME = value` | replaced or added |
+
+Nothing disappears that wasn't sent. Before writing, the result is read back and compared with the old file; if anything else changed, nothing is written. It also refuses, and says why: code or a file with a syntax error,
+a name that appears twice (a property's getter and setter, for example), a method that could belong to several classes, an import that would take the place of another, and code with a placeholder such as
+`# ... existing code ...`. A new version that no longer handles a text the old one compared with (`command == "log"`) is written, with a note.
+
+While an approved plan works on a Python file, `edit_file` isn't offered: a small model sent the same old and new text 49 times in 75 edits.
 
 ## `edit_file`
 | Argument | Type | Required | Default | Description |

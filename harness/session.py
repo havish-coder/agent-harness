@@ -102,7 +102,7 @@ from harness.styles import BUILTIN, Style
 from harness.tasks import TaskManager
 from harness.todo import TodoItem, TodoList, from_messages, make_todo_tools, nudge_text, numbered_items
 from harness.tools import default_tools
-from harness.tools.base import set_scale
+from harness.tools.base import EDIT_TOOLS, set_scale
 from harness.tools.edit import unified_diff
 from harness.tools.fs import workspace_snapshot
 from harness.tools.registry import RESULTS_DIR, ToolRegistry, sweep_results
@@ -119,8 +119,8 @@ Paths are relative to the workspace root. Be concise."""
 # a model that `ollama list` shows, and rarely ran code. A numbered loop beats one rule per feature; lines for tools that are off are left out.
 HOW = """How you work:
 1. Look: {look} For facts about this machine (installed programs, models, versions) run a command (`ollama list`, `python --version`). Use web_search only for what isn't on this machine or in the project, or when asked.
-2. Do: create or change files with write_file / edit_file. Never paste a whole file into your answer.
-3. Check: run it with run_shell. If it fails, read the error, fix it with edit_file, and run again, up to 3 tries. Slow things (servers, windows, over a minute): run_shell with background=true, then keep going."""
+2. Do: create files with write_file; change them with edit_file, or write_function in Python. Never paste a whole file into your answer.
+3. Check: run it with run_shell. If it fails, read the error, fix it, and run again, up to 3 tries. Slow things (servers, windows, over a minute): run_shell with background=true, then keep going."""
 REPORT = "4. Report: briefly what you did, the file paths, and the result."
 # The last word of the system prompt, after the workspace listing, so it is what the model read most recently.
 LAST_WORD = "The user's next message is your task. It can be about anything, in any language: do it."
@@ -136,9 +136,9 @@ TYPED_NUDGE = ("[Note from the harness: you typed {names} as text. Text in your 
                "Make a real tool call instead.]")
 CLAIM_NUDGE = ("[Note from the harness: no file was written: you said {names} was saved, but you made no tool call. "
                "Call write_file now with the full content, or tell the user it isn't saved.]")
-EDIT_NUDGE = ("[Note from the harness: you showed the code but {name} is unchanged. Read it with read_file, change it with edit_file, "
+EDIT_NUDGE = ("[Note from the harness: you showed the code but {name} is unchanged. Read it with read_file, change it with write_function (Python) or edit_file, "
               "and if you were asked to run it, run it with run_shell.]")
-FAIL_NUDGE = ("[Note from the harness: The last command failed ({status}). Read the error, fix it with edit_file, and run it again "
+FAIL_NUDGE = ("[Note from the harness: The last command failed ({status}). Read the error, fix it with write_function (Python) or edit_file, and run it again "
               "- or say why it can't be fixed.]")
 VERIFY_NUDGE = ("[Note from the harness: You changed files but didn't run them. Run it with run_shell to check before you answer.]")
 VERIFY_ASK = re.compile(r"\b(run|fix|test|check)\b", re.I)
@@ -314,6 +314,9 @@ class Session:
             self.agents = self.read_agents()
             tools = tools + make_agent_tools(self.delegate, self.agents)
         tools = tools + make_plan_tools(self.review_plan, lambda: self.permissions.mode == "plan")
+        for t in tools:
+            if t.name == "edit_file":
+                t.enabled = self.edit_file_offered
         if settings.todo:
             tools = tools + make_todo_tools(self.todos, self.permissions.taint, self.todos_changed)
         if settings.journal != "off":
@@ -635,8 +638,8 @@ class Session:
                 data = p.read_bytes()
             except OSError:
                 continue
-            # not this agent's edit_file/write_file, which keep its stamp fresh: a command (a formatter, sed -i), a sub-agent, the user, a program
-            note = f"{name} was changed since you last read it, not by your own edit_file or write_file"
+            # not this agent's own edit tools, which keep its stamp fresh: a command (a formatter, sed -i), a sub-agent, the user, a program
+            note = f"{name} was changed since you last read it, not by your own {' or '.join(EDIT_TOOLS)}"
             if stamp.seen is None or len(data) > SEEN_MAX:
                 note += ". Read it again before relying on it."
             else:
@@ -893,6 +896,11 @@ class Session:
         self.todos_changed(self.todos)
         return STEPS_COME.format(n=self.plan_size)
 
+    def edit_file_offered(self) -> bool:
+        """Not while an approved plan's step is about a Python file: write_function is the tool for it, and with edit_file a small model sent old text == new text (49 of 75 edits).
+        A step with no "File:" line, or another kind of file, keeps it; so does a request that isn't part of a plan."""
+        return not (self.plan_size and re.search(r"^File: .+\.py\s*$", self.plan_now[0], re.M | re.I))
+
     def split_plan(self, plan: str) -> list[tuple[str, str]]:
         """Have the model turn the approved plan into small steps, each with the command that proves it (ADR 0068). [] keeps the plan's own steps: they
         already are small, the model gave fewer than it was shown, or it couldn't."""
@@ -940,7 +948,7 @@ class Session:
         good = False
         for m in self.agent.messages[self.agent.turn_start:]:
             if m.role == "tool" and not (m.content or "").startswith("Error"):
-                if m.tool_name in ("write_file", "edit_file"):
+                if m.tool_name in EDIT_TOOLS:
                     good = False
                 elif m.tool_name == "run_shell":
                     good = unfenced(m.content or "").startswith("exit code 0")
@@ -1045,7 +1053,7 @@ class Session:
         for m in msgs:
             if m.role != "tool" or (m.content or "").startswith("Error"):
                 continue
-            if m.tool_name in ("write_file", "edit_file"):
+            if m.tool_name in EDIT_TOOLS:
                 changed = True
             elif m.tool_name == "run_shell" and unfenced(m.content or "").startswith("exit code 0"):
                 changed = False
@@ -1061,7 +1069,7 @@ class Session:
         """A step of a plan ended with nothing written and nothing run: it isn't done, whatever the answer says. Said once."""
         msgs = self.agent.messages[self.agent.turn_start:]
         if (not self.plan_size or not (msgs[0].content or "").startswith("Step ") or any(m.content == IDLE_STEP for m in msgs)
-                or any(c.name in ("write_file", "edit_file", "run_shell") for m in msgs for c in m.tool_calls)):
+                or any(c.name in (*EDIT_TOOLS, "run_shell") for m in msgs for c in m.tool_calls)):
             return None
         return IDLE_STEP
 
@@ -1070,7 +1078,7 @@ class Session:
         msgs = self.agent.messages[self.agent.turn_start:]
         name = self.to_change(msgs[0].content or "")
         if (name is None or NOT_ASK.search(msgs[0].content or "") or self.permissions.mode == "plan" or not self.file_blocks(msgs[-1].content or "", SHORT_FILE)
-                or any(c.name in ("write_file", "edit_file") for m in msgs for c in m.tool_calls) or any(EDIT_NUDGE[:50] in (m.content or "") for m in msgs)):
+                or any(c.name in EDIT_TOOLS for m in msgs for c in m.tool_calls) or any(EDIT_NUDGE[:50] in (m.content or "") for m in msgs)):
             return None
         return EDIT_NUDGE.format(name=name)
 
@@ -1081,7 +1089,7 @@ class Session:
         ask = msgs[0].content or ""
         tool = self.agent.tools.get("write_file")
         if (self.permissions.mode == "plan" or tool is None or not self.agent.tools.shown(tool) or not FILE_ASK.search(ask) or NOT_ASK.search(ask) or self.to_change(ask)
-                or any(c.name in ("write_file", "edit_file") for m in msgs for c in m.tool_calls)):
+                or any(c.name in EDIT_TOOLS for m in msgs for c in m.tool_calls)):
             return []
         named = re.search(r"\bfiles?\b", ask, re.I) or FILE_NAME.search(ask)
         blocks = self.file_blocks(text, SHORT_FILE if named else LONG_CODE)
@@ -1133,7 +1141,7 @@ class Session:
         for m in msgs:
             if m.role == "tool" and m.tool_name == "run_shell":
                 last = m
-            elif any(c.name in ("edit_file", "write_file", "run_shell") for c in m.tool_calls):
+            elif any(c.name in (*EDIT_TOOLS, "run_shell") for c in m.tool_calls):
                 last = None                          # an edit, or a fresh run whose result comes next
         found = re.match(r"exit code (-?\d+) \(failure\)|TIMED OUT", unfenced(last.content or "")) if last else None
         if not found:

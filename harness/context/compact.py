@@ -22,6 +22,7 @@ from harness.context.tokens import estimate_tokens, message_tokens
 from harness.messages import Message, Reply
 from harness.providers.base import Provider
 from harness.security.taint import fence
+from harness.tools.base import EDIT_TOOLS
 
 SUMMARY_START = "[Summary of the earlier conversation"
 KEEP_SHARE = 0.3             # the newest messages worth this share of the limit are kept as they are
@@ -183,7 +184,7 @@ def files_line(head: list[Message]) -> str:
     """What was really written, from tool results that didn't fail, not from the model's words: a summary once said
     "Files created: ..." about a reply that only typed write_file(...) as text. An earlier summary's line is carried forward."""
     ok = {m.tool_call_id for m in head if m.role == "tool" and not (m.content or "").startswith("Error")}
-    names = [c.arguments.get("path", "?") for m in head for c in m.tool_calls if c.name in ("write_file", "edit_file") and c.id in ok]
+    names = [c.arguments.get("path", "?") for m in head for c in m.tool_calls if c.name in EDIT_TOOLS and c.id in ok]
     for m in head:
         found = re.search(re.escape(FILES_LINE) + r"(.*)", m.content) if is_summary(m) else None
         names += found[1].split(", ") if found else []

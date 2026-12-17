@@ -33,6 +33,7 @@ from harness.providers.fake import committed_copy  # noqa: E402
 from harness.security.trust import set_trusted  # noqa: E402
 from harness.session import ASK_RULE as RULE  # noqa: E402
 from harness.session import Session  # noqa: E402
+from harness.tools.base import EDIT_TOOLS  # noqa: E402
 from harness.tui.plain import PlainUI  # noqa: E402
 from harness.workspace import Workspace  # noqa: E402
 
@@ -41,7 +42,7 @@ TASKS = {
     "clear": ["Fix the subtotal bug in project/shop/cart.py: it ignores the quantity.", "Create project/shop/py.typed containing the single word typed."],
     "findable": ["Add a test for the total method of Cart, in the project's existing test file.", "Which function in project/ applies the tax? Answer from the code."],
 }
-EDITS = ("edit_file", "write_file")
+EDITS = EDIT_TOOLS
 
 
 class User(PlainUI):

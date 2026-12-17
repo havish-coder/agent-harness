@@ -19,6 +19,7 @@ from rich.text import Text
 from harness.agent import RECOVERED, SAVING, note_line
 from harness.context.rolling import describe as describe_roll
 from harness.security.permissions import CHANGES
+from harness.tools.base import EDIT_TOOLS
 from harness.tui.latex import render_math
 from harness.tui.plain import PlainApprover
 from harness.tui.theme import HUD, MODEL, RESULT, TOOL
@@ -225,7 +226,7 @@ class RichUI:
         elif kind == "tool_result":
             call, result = data
             lines = result.splitlines() or ["(empty)"]
-            if call.name in ("edit_file", "write_file") and not result.startswith("Error"):
+            if call.name in EDIT_TOOLS and not result.startswith("Error"):
                 lines = shown = lines[:1]            # the diff was already shown when approving
             elif call.name == "todo_write":
                 shown = lines[:22]                    # the whole checklist: it is the point of the call

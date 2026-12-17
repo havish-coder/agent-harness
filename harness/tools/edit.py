@@ -1,7 +1,8 @@
 """Lesson 12: changing files safely.
 
-`edit_file` replaces an exact piece of text; `write_file` creates or overwrites a whole file.
-Both refuse to touch a file the model hasn't read, or one that changed since it was read,
+`edit_file` replaces an exact piece of text; `write_file` creates or overwrites a whole file; `write_function` puts whole new
+functions, methods or classes into a Python file, found by name.
+All refuse to touch a file the model hasn't read, or one that changed since it was read,
 and both return a diff so the model (and the user, when approving) can see what changes.
 """
 import ast
@@ -14,6 +15,7 @@ import warnings
 
 from harness.tools.base import Tool, tool
 from harness.tools.fs import read_lines
+from harness.tools.merge import MergeError, merge
 from harness.workspace import SEEN_MAX, FileStamp, Workspace
 
 MAX_EDIT_BYTES = 1_000_000
@@ -46,28 +48,43 @@ def unified_diff(name: str, before: str, after: str) -> str:
 def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
     """`history` (Lesson 43), when given, is shown each file's exact bytes just before a tool overwrites them, so the change can be undone."""
 
-    def check_fresh(p, name: str) -> bytes:
+    def check_fresh(p, name: str, tool: str = "edit_file") -> bytes:
         """The file must have been read in this conversation and not changed since.
 
         When it hasn't been (or has changed), the error includes the current content, which
         counts as reading it, and says plainly that nothing was changed. Measured (Lesson 24):
         after a bare "read it first" refusal the model read the file and then believed its edit
-        had been applied, never retrying it.
+        had been applied, never retrying it. `tool` words the retry for the tool that was called.
         """
         stamp: FileStamp | None = ws.reads.get(p)
+        by_code = tool == "write_function"
         if stamp is None:
             raise EditError(f"the edit was NOT made: you hadn't read '{name}' yet. Its current content is "
-                            f"below (this counts as reading it). If your old_string matches it, call the "
-                            f"tool again with the same arguments.\n{current(name)}")
+                            f"below (this counts as reading it). "
+                            + ("If your code still fits it, call write_function again with the same arguments." if by_code
+                               else "If your old_string matches it, call the tool again with the same arguments.") + f"\n{current(name)}")
         if p.stat().st_size > MAX_EDIT_BYTES:      # before reading: a huge file is never loaded just to be refused
             raise EditError(f"'{name}' is too large to edit ({p.stat().st_size:,} bytes; the limit is {MAX_EDIT_BYTES:,})")
         data = p.read_bytes()
         if p.stat().st_mtime_ns != stamp.mtime_ns and digest(data) != stamp.digest:
             ws.forget_reads()
             raise EditError(f"the edit was NOT made: '{name}' changed since you read it (by the user or "
-                            f"another program). Its current content is below; call the tool again with an "
-                            f"old_string that matches it.\n{current(name)}")
+                            f"another program). Its current content is below; "
+                            + ("call write_function again with code that fits it." if by_code else "call the tool again with an old_string that matches it.")
+                            + f"\n{current(name)}")
         return data
+
+    def load(p, name: str, tool: str = "edit_file") -> tuple[bytes, str]:
+        """A file's bytes and its UTF-8 text (a BOM dropped; the callers put it back), once it is fresh and editable."""
+        data = check_fresh(p, name, tool)
+        # ponytail: UTF-16 is read but not edited (P3); a UTF-8 BOM is dropped here and put back on write
+        if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+            raise EditError(f"'{name}' is UTF-16; {tool} only edits UTF-8 files. Convert it first (for example "
+                            "with PowerShell: Get-Content x | Set-Content -Encoding utf8 x) or ask the user.")
+        try:
+            return data, data.removeprefix(codecs.BOM_UTF8).decode("utf-8")
+        except UnicodeDecodeError:
+            raise EditError(f"'{name}' is not UTF-8 text, so it can't be edited safely") from None
 
     def current(name: str) -> str:
         """The file as read_file would show it, recorded as read."""
@@ -90,8 +107,9 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
         name = ws.display(p)
         if old_string == new_string:
             there = p.is_file() and old_string.strip() in p.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
+            to_change = " To change a function, send its new version with write_function." if p.suffix == ".py" else ""
             raise EditError("old_string and new_string are identical, so there is nothing to change"
-                            + (f": {name} already says exactly that.{valid(p, p.read_bytes())}" if there else ""))
+                            + (f": {name} already says exactly that.{valid(p, p.read_bytes())}" if there else ".") + to_change)
         if not p.exists():
             raise EditError(f"no file named '{name}'.{ws.suggest(p)} To create a new file, use write_file")
         if p.is_dir():
@@ -99,15 +117,7 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
         if old_string == "":
             raise EditError("old_string is empty. Copy the exact text to replace from read_file, "
                             "or use write_file to replace the whole file")
-        data = check_fresh(p, name)
-        # ponytail: UTF-16 is read but not edited (P3); a UTF-8 BOM is dropped here and put back on write
-        if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
-            raise EditError(f"'{name}' is UTF-16; edit_file only edits UTF-8 files. Convert it first (for example "
-                            "with PowerShell: Get-Content x | Set-Content -Encoding utf8 x) or ask the user.")
-        try:
-            text = data.removeprefix(codecs.BOM_UTF8).decode("utf-8")
-        except UnicodeDecodeError:
-            raise EditError(f"'{name}' is not UTF-8 text, so it can't be edited safely") from None
+        data, text = load(p, name)
 
         old, new = old_string, new_string
         if "\r\n" in text and "\r\n" not in old:      # file uses Windows line endings, model sent \n
@@ -136,11 +146,60 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
                             "Include more surrounding lines so it matches exactly one place, "
                             "or set replace_all=true to change every occurrence")
         after = text.replace(old, new) if replace_all else text.replace(old, new, 1)
-        broken = valid(p, after.encode("utf-8"))
-        if "SYNTAX ERROR" in broken and "SYNTAX ERROR" not in valid(p, data):        # a small model can't repair a file it broke: keep it working (ADR 0068)
-            raise EditError(f"this edit was NOT applied, because it would break {name}:{broken.removesuffix(' Fix this first.')} "
-                            "The file is unchanged and still works. Send the edit again with that line corrected")
+        keeps_working(p, name, data, after.encode("utf-8"))
         return p, name, text, after, count if replace_all else 1
+
+    def plan_function(path: str, code: str):
+        """Work out a write_function without writing anything. Returns (p, name, old bytes, new bytes, old text, new text, notes), the texts with "\\n" line ends."""
+        p = ws.path(path)
+        name = ws.display(p)
+        if not p.exists():
+            raise EditError(f"no file named '{name}'.{ws.suggest(p)} To create a new file, use write_file")
+        if p.is_dir():
+            raise EditError(f"'{name}' is a folder")
+        if p.suffix != ".py":
+            raise EditError(f"'{name}' is not a Python file: use edit_file for it")
+        data, text = load(p, name, "write_function")
+        crlf = "\r\n" in text
+        if crlf and text.count("\r\n") != text.count("\n"):
+            raise EditError(f"'{name}' has mixed line endings (some Windows, some not), so write_function can't keep them. Use edit_file")
+        before = text.replace("\r\n", "\n")
+        try:
+            after, notes = merge(before, code)
+        except MergeError as e:
+            raise EditError(str(e)) from None
+        final = (codecs.BOM_UTF8 if data.startswith(codecs.BOM_UTF8) else b"") + (after.replace("\n", "\r\n") if crlf else after).encode("utf-8")
+        return p, name, data, final, before, after, notes
+
+    def check_function(path: str, code: str) -> str | None:
+        try:
+            plan_function(path, code)
+        except EditError as e:
+            return f"Error: {e}"
+        return None
+
+    def preview_function(path: str, code: str) -> str:
+        _, name, _, _, before, after, _ = plan_function(path, code)
+        return unified_diff(name, before, after)
+
+    @tool(read_only=False, concurrency_safe=False)
+    def write_function(path: str, code: str) -> str:
+        """Add or replace whole functions, methods or classes in a Python file. Send the complete new code; the rest of the file stays. Read the file first.
+
+        Args:
+            code: Whole definitions, plus any import they need.
+        """
+        p, name, old_bytes, data, before, after, said = plan_function(path, code)
+        if history is not None:
+            history.record(p, old_bytes, data, "write_function")
+        p.write_bytes(data)
+        remember(p, data)
+        done = [n for n in said if n.startswith(("replaced ", "added "))]
+        warnings = "".join(f"\nNote: {n}" for n in said if n not in done)
+        return f"Edited {name}: {', '.join(done)}.{valid(p, data)}{warnings}\n{unified_diff(name, before, after)}"
+
+    write_function.check = check_function
+    write_function.preview = preview_function
 
     def check_edit(path: str, old_string: str, new_string: str, replace_all: bool = False) -> str | None:
         try:
@@ -183,6 +242,10 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
                 check_fresh(p, ws.display(p))
             except EditError as e:
                 return f"Error: {e}. (write_file replaces the whole file; for small changes use edit_file)"
+            try:
+                keeps_working(p, ws.display(p), p.read_bytes(), content.encode("utf-8"))
+            except EditError as e:
+                return f"Error: {e}"
         return None
 
     def preview_write(path: str, content: str) -> str:
@@ -220,12 +283,13 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
         n = len(content.splitlines())
         if not existed:
             return f"Created {name} ({lines_word(n)}).{valid(p, data)}"
-        return (f"Overwrote {name} ({lines_word(n)}, was {len(before.splitlines())}).{valid(p, data)}\n"
+        gone = lost_names(p, before, content)
+        return (f"Overwrote {name} ({lines_word(n)}, was {len(before.splitlines())}).{valid(p, data)}{gone}\n"
                 f"{unified_diff(name, before, content)}")
 
     write_file.check = check_write
     write_file.preview = preview_write
-    return [edit_file, write_file]
+    return [edit_file, write_file, write_function]
 
 
 def valid(p, data: bytes) -> str:
@@ -243,6 +307,23 @@ def valid(p, data: bytes) -> str:
     except ValueError:
         return ""
     return f" {p.name} has no syntax errors."
+
+
+def keeps_working(p, name: str, before: bytes, after: bytes) -> None:
+    """A change that turns a Python file that parses into one that doesn't is refused: a small model can't repair a file it broke (ADR 0068)."""
+    broken = valid(p, after)
+    if "SYNTAX ERROR" in broken and "SYNTAX ERROR" not in valid(p, before):
+        raise EditError(f"this edit was NOT applied, because it would break {name}:{broken.removesuffix(' Fix this first.')} "
+                        "The file is unchanged and still works. Send the edit again with that line corrected")
+
+
+def lost_names(p, before: str, after: str) -> str:
+    """For a Python file written whole: the functions and classes it had and the new content hasn't (said in the result, since this is how code disappears)."""
+    if p.suffix != ".py" or "SYNTAX ERROR" in valid(p, before.encode("utf-8")):
+        return ""
+    from harness.graph.py import parse
+    gone = sorted({s[0] for s in parse(before)[0] if s[1] != "module"} - {s[0] for s in parse(after)[0] if s[1] != "module"})
+    return f" These definitions are gone: {', '.join(gone[:12])}{' ...' if len(gone) > 12 else ''}." if gone else ""
 
 
 def indent_of(text: str) -> str:
@@ -268,7 +349,7 @@ def same_lines(text: str, old: str, new: str) -> tuple[str, str, str] | None:
 
 
 def whole_function(text: str, old: str, new: str) -> tuple[str, str, str] | None:
-    """`new` is the complete new version of one function or class that `old` names too: the one in the file, whatever old's other lines say."""
+    """`new` is the complete new version of one function or class that `old` names too: merged into the file whatever old's other lines say. Returns (the whole text, the merged text, why)."""
     from harness.graph.py import DECL, parse
     try:
         body = ast.parse(textwrap.dedent(new)).body
@@ -280,13 +361,15 @@ def whole_function(text: str, old: str, new: str) -> tuple[str, str, str] | None
     if name not in [m[3] for line in old.splitlines() if (m := DECL.match(line))]:
         return None
     found = [s for s in parse(text)[0] if s[1] != "module" and s[0].rsplit(".", 1)[-1] == name]
-    if len(found) != 1:
+    if len(found) != 1 or text.count("\r\n") not in (0, text.count("\n")):
         return None
-    lines = text.splitlines(keepends=True)
-    there = "".join(lines[found[0][2] - 1:found[0][3]]).rstrip("\r\n")
-    if text.count(there) != 1:
+    try:
+        merged, done = merge(text.replace("\r\n", "\n"), new)       # in its place, keeping what it leaves out: a class sent with some of its methods keeps the others
+    except MergeError:
         return None
-    return there, reindent(new.strip("\r\n"), indent_of(there)), f" (old_string wasn't there word for word, so the whole of {found[0][0]} was replaced)"
+    if not isinstance(body[0], ast.ClassDef) and not done[0].startswith("replaced"):       # a def that was added, not put in place of the one old names, isn't what was said
+        return None
+    return text, merged, f" (old_string wasn't there word for word, so the whole of {found[0][0]} was replaced)"
 
 
 def closest_hint(text: str, old: str) -> str:

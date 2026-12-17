@@ -27,6 +27,11 @@ import httpx
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, os.environ.get("HARNESS_CODE", str(ROOT)))
+try:
+    from harness.tools.base import EDIT_TOOLS
+except ImportError:                          # HARNESS_CODE points at a tree from before write_function
+    EDIT_TOOLS = ("write_file", "edit_file")
+
 sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
 
 REQUEST = """Build a mini GitHub in one Python file, minigit.py, standard library only. It must work the way real Git works inside, not simulate it.
@@ -228,7 +233,7 @@ def build(args) -> tuple[Path, dict]:
             if kind == "model_reply":
                 said = " ".join((data.message.content or "").split())
                 print(f"  {time.time() - start:5.0f} s    {data.usage.output_tokens} tokens: {said[:110]}")
-            elif kind == "tool_result" and data[0].name in ("run_shell", "edit_file", "write_file"):
+            elif kind == "tool_result" and data[0].name in ("run_shell", *EDIT_TOOLS):
                 print(f"           -> {' '.join(data[1].split())[:170]}")
             elif kind == "tool_call":
                 what = str(data.arguments.get("path") or data.arguments.get("command") or data.arguments.get("query") or "")[:70]
@@ -250,7 +255,7 @@ def build(args) -> tuple[Path, dict]:
 
     def approve(call, tool, decision=None):
         command = str(call.arguments.get("command", ""))
-        return call.name in ("write_file", "edit_file", "web_search") or (
+        return call.name in (*EDIT_TOOLS, "web_search") or (
             call.name == "run_shell" and not UNSAFE.search(command) and all(SAFE.match(part.strip()) for part in re.split(r"&&|\|\||[;|\n]", command) if part.strip()))
 
     start, ui = time.time(), UI()

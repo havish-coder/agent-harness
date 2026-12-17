@@ -176,7 +176,7 @@ function toolResult(e, live) {
   call.chars.textContent = status === "denied" ? "not run" : e.error ? "failed" : `${e.chars.toLocaleString()} characters`;
   if (e.name === "run_shell") termLine(e.error ? "bad" : "out", e.text, live);
   if (e.error && status !== "denied") logLine("bad", `✗ ${e.name}: ${short(e.text.split("\n")[0], 80)}`, live);
-  if (!e.error && (e.name === "edit_file" || e.name === "write_file") && call.args.path) {
+  if (!e.error && ["write_file", "edit_file", "write_function"].includes(e.name) && call.args.path) {
     changed.add(cleanPath(call.args.path));
     refreshTree();
     if ($("file-tab").dataset.path === cleanPath(call.args.path)) openFile(cleanPath(call.args.path), false);

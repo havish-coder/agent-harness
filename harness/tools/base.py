@@ -102,6 +102,10 @@ def _resolve(flag: Flag, args: dict) -> bool:
 
 SUBJECTS = ("path", "command", "url")
 
+# The tools that put new content into a file: whole (write_file), a piece (edit_file), whole functions (write_function). Everything that
+# has to tell edits from other calls (what was written, what was proved, what a UI redraws) reads this one list.
+EDIT_TOOLS = ("write_file", "edit_file", "write_function")
+
 
 def tool(fn: Callable | None = None, *, name: str | None = None, read_only: Flag = False,
          concurrency_safe: Flag = False, destructive: Flag = False,

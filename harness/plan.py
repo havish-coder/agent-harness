@@ -66,7 +66,7 @@ app.py | add the login command, which checks the password against users.json | p
 PROVEN_STEP = """File: {file}
 Add: {add}
 Prove it with: {proof}"""
-IDLE_STEP = ("[Note from the harness: nothing happened in this step: no file was written and nothing was run. Do it now: make the change with write_file or edit_file, "
+IDLE_STEP = ("[Note from the harness: nothing happened in this step: no file was written and nothing was run. Do it now: make the change with write_file, write_function (Python) or edit_file, "
              "then run it with run_shell.]")
 RETRY_STEP = """Step {k} of {n} isn't proved yet: no command that uses it has succeeded since the last change.
 
@@ -75,7 +75,7 @@ RETRY_STEP = """Step {k} of {n} isn't proved yet: no command that uses it has su
 Look at the file as it is now, find what is wrong, fix only that, and run the command that proves it."""
 MAX_RETRIES = 1                # of a step, as a request of its own with a fresh start; then the plan goes on and the last check says what is broken
 FIRST_STEP = "Write only what this step needs."
-LATER_STEP = "Read the files from the earlier steps first and add to them with edit_file; don't write them again."
+LATER_STEP = "Read the files from the earlier steps first and add to them with write_function (Python) or edit_file; don't write them again."
 LAST_CHECK = """All {n} steps are done. Now check the whole thing against my first request, as I would use it: run each command or feature it asks for, one after the other, in order.
 Fix what fails and run it again. Then tell me in a short list which ones you ran and saw working, and which don't work."""
 STEPS_COME = "The harness now gives you its {n} steps one at a time. Don't start yet: answer only \"Ready.\""
