@@ -9,6 +9,9 @@ is below 1.0, minor releases may contain breaking changes.
 ## [Unreleased]
 
 ### Added
+- Specialists build a plan's steps (ADR 0074, setting `specialists`, off by default): a step that names a Python file and has a harness proof goes to a Builder, a clean chat that sees
+  only the step and the file, and if the proof fails to a Fixer that sees the failure and the code that matters (2 tries). They have no tools; the harness merges their code and writes it through the
+  usual permission question. At most 4 model calls each, streamed so a reply that repeats itself stops and Esc lands. `minigit_eval.py --specialists` also scores the program as it was before the last check.
 - The harness runs each plan step's proof itself (ADR 0073). The split asks for `file | what to add | command | expected` before the plan question, which shows each step's command and
   expectation, so one yes covers both. A `python FILE.py ARG...` proof runs in a fresh temporary folder with no shell and is judged by the harness: `prints TEXT`, `prints an id`, `creates PATH`, `page shows TEXT`;
   a non-zero exit, a timeout, a Traceback or words such as *not found* fail it. Earlier proofs run first. A step that fails, or breaks a proved one, goes back once with the real output, and is undone if it

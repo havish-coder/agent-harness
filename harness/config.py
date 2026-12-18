@@ -93,6 +93,7 @@ class Settings:
     background_tasks: bool = True                # let commands run in the background (`run_shell` with background=true, task_output, task_stop) (Lesson 48)
     subagents: bool = True                       # give the agent `delegate`, to hand jobs to sub-agents with conversations of their own (Lesson 47)
     subagent_approval: str = "user"              # who answers a sub-agent's routine permission questions: user, or parent (the main model reviews them)
+    specialists: bool = False                    # a plan's Python step that has a harness proof is built by a Builder and a Fixer with clean chats, not by the main agent (stage E)
     graph: bool = True                           # give the agent the code-graph tools (context_for, find_symbol, ...) and the prompt sentence about them (scale S3)
     todo: bool = True                            # give the agent a todo list tool (Lesson 44)
     file_history: bool = True                    # keep a copy of each file before the agent changes it, for /undo and /rewind (Lesson 43)
@@ -125,7 +126,7 @@ TYPES: dict[str, tuple] = {
     "shell": (str, type(None)), "max_retries": (int,), "prices": (dict,),
     "output_style": (str,), "theme": (str,), "status_line": (str, type(None)), "additional_directories": (list,),
     "permission_mode": (str,), "permissions": (dict,), "shell_env_keep": (list,), "fence_untrusted": (bool,), "web_fetch": (bool,), "web_search": (bool,), "hooks": (dict,), "audit_log": (bool,), "sandbox": (str,), "sandbox_network": (bool,), "redact_secrets": (bool,),
-    "limits": (dict,), "web_allow_local": (list,), "microcompact": (bool,), "microcompact_keep": (int,), "auto_compact": (bool,), "rolling_summary": (bool,), "rolling_threshold": (int, float), "rolling_share": (int, float), "save_chats": (bool,), "memory": (bool,), "auto_memory": (str,), "journal": (str,), "file_history": (bool,), "todo": (bool,), "graph": (bool,), "subagents": (bool,), "subagent_approval": (str,), "background_tasks": (bool,), "skills": (bool,), "tool_search": (str,), "chat_retention_days": (int,),
+    "limits": (dict,), "web_allow_local": (list,), "microcompact": (bool,), "microcompact_keep": (int,), "auto_compact": (bool,), "rolling_summary": (bool,), "rolling_threshold": (int, float), "rolling_share": (int, float), "save_chats": (bool,), "memory": (bool,), "auto_memory": (str,), "journal": (str,), "file_history": (bool,), "todo": (bool,), "graph": (bool,), "subagents": (bool,), "specialists": (bool,), "subagent_approval": (str,), "background_tasks": (bool,), "skills": (bool,), "tool_search": (str,), "chat_retention_days": (int,),
     "mcp_servers": (dict,),
 }
 ENGINES = ("ollama", "direct")

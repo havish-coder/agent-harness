@@ -132,6 +132,7 @@ NOTES = {                  # events the page shows as one line
     "not_run": lambda line: line,
     "notice": lambda text: text,
     "proof": lambda d: f"proof {d[1]}: {d[0]}" + (f" ({d[2]})" if d[2] else ""),
+    "specialist": lambda d: f"{d[0]}, step {d[1]}, call {d[2]}: {d[3]}",
     "saving_code": lambda call: SAVING.format(name=call.arguments["path"]),
     "recovered_call": lambda call: RECOVERED.format(name=call.name),
     "subagent_approval": lambda d: ("✓ " if d[0] else "✗ ") + d[1],

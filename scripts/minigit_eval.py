@@ -4,7 +4,11 @@ The model gets one request in an empty folder, in plan mode; its plan is accepte
 and stored as Git names and stores them, are there real tree and commit objects, do log, branches and checkout work, does `git` itself accept the
 objects, does push copy what is missing, and does the web page show the repository.
 
-    python scripts/minigit_eval.py [--runs 1] [--engine direct] [--window 32768] [--model qwen3:4b-instruct] [--check FOLDER] [--out results.json]
+    python scripts/minigit_eval.py [--runs 1] [--engine direct] [--window 32768] [--model qwen3:4b-instruct] [--check FOLDER] [--out results.json] [--specialists | --no-specialists]
+
+--specialists: the Builder and the Fixer build the steps that have a harness proof (stage E); without either flag, whatever the setting `specialists` says. The program as it
+was just before the last check is kept next to --out (or in a temporary folder) as minigit.before_last_check.py and judged too: the last check is the main agent's, and
+its changes can make a program worse. Both scores are printed.
 
 --check FOLDER only runs the checks on a minigit.py that is already there. Needs Ollama, git and an idle GPU; a run takes 10 to 40 minutes. Approved without asking:
 file writes in the throwaway folder, and python, ls, cat, mkdir commands.
@@ -215,7 +219,11 @@ def judge(program: Path) -> list[tuple[str, str]]:
     return out
 
 
-def build(args) -> tuple[Path, dict]:
+def find(root: Path) -> Path:
+    return next(iter(sorted(root.rglob("minigit.py"), key=lambda p: len(p.parts))), root / "minigit.py")
+
+
+def build(args, tag: str = "") -> tuple[Path, dict]:
     from harness import cli, config
     from harness.config import Settings
     from harness.security.trust import set_trusted
@@ -227,6 +235,11 @@ def build(args) -> tuple[Path, dict]:
     root.mkdir()
     set_trusted(root, config.USER_DIR, True)
     log: list[str] = []
+    specialist_calls = []
+    out_dir = Path(args.out).parent if getattr(args, "out", None) else Path(tempfile.mkdtemp(prefix="minigit-out-"))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    before_last = out_dir / f"minigit.before_last_check{tag}.py"
+    before_last.unlink(missing_ok=True)
 
     class UI(PlainUI):
         def __call__(self, kind, data):
@@ -242,12 +255,24 @@ def build(args) -> tuple[Path, dict]:
             elif kind == "proof":                                   # the harness's own check of a step: its command, what it found, and why
                 log.append(f"PROOF {data[1]}")
                 print(f"  {time.time() - start:5.0f} s  proof {data[1]}: {data[0][:90]} {data[2][:80]}")
+            elif kind == "specialist":                              # the Builder's or the Fixer's call: its role, the step, the call, what became of it
+                specialist_calls.append(data)
+                print(f"  {time.time() - start:5.0f} s  specialist {data[0]} step {data[1]} call {data[2]}: {data[3][:100]}")
             elif kind in ("nudge", "not_run", "compact", "recovered_call", "saving_code"):
                 log.append(kind.upper())
                 print(f"  {time.time() - start:5.0f} s  [{kind}] {str(data)[:90] if isinstance(data, str) else ''}")
 
         def info(self, text):
-            print(f"  {time.time() - start:5.0f} s  # {' '.join(text.split())[:160]}")
+            if text.startswith("the proofs, run again"):          # the table of the proofs: one line for each step, whole
+                print(f"  {time.time() - start:5.0f} s  # {text}")
+            else:
+                print(f"  {time.time() - start:5.0f} s  # {' '.join(text.split())[:160]}")
+
+        def request(self, text):
+            """What the harness sends the model by itself: at the last check, keep the program as the steps left it."""
+            self.info(text)
+            if text.startswith("All ") and "steps are done" in text and (program := find(root)).is_file():
+                shutil.copy(program, before_last)
 
         def ask_choice(self, question, options):
             print(f"  {time.time() - start:5.0f} s  asked: {question[:60]}")
@@ -262,8 +287,9 @@ def build(args) -> tuple[Path, dict]:
             call.name == "run_shell" and not UNSAFE.search(command) and all(SAFE.match(part.strip()) for part in re.split(r"&&|\|\||[;|\n]", command) if part.strip()))
 
     start, ui = time.time(), UI()
+    extra = {} if getattr(args, "specialists", None) is None else {"specialists": args.specialists}
     s = Session(Settings(model=args.model, engine=args.engine, context_window=args.window, save_chats=False, auto_memory="off", journal="off",
-                         permission_mode="plan"), Workspace(root), ui, approve)
+                         permission_mode="plan", **extra), Workspace(root), ui, approve)
 
     class Watcher:
         def watching(self):
@@ -273,8 +299,8 @@ def build(args) -> tuple[Path, dict]:
         cli.run_turn(s, Watcher(), REQUEST)
     finally:
         s.close()
-    found = next(iter(sorted(root.rglob("minigit.py"), key=lambda p: len(p.parts))), root / "minigit.py")
-    return found, {"seconds": round(time.time() - start), "calls": len(log), "stop": s.agent.stop_reason}
+    return find(root), {"seconds": round(time.time() - start), "calls": len(log), "specialists": s.settings.specialists, "specialist_calls": len(specialist_calls),
+                        "stop": s.agent.stop_reason, "before_last_check": str(before_last) if before_last.is_file() else None}
 
 
 def main() -> None:
@@ -285,16 +311,25 @@ def main() -> None:
     ap.add_argument("--model", default="qwen3:4b-instruct")
     ap.add_argument("--check", type=Path)
     ap.add_argument("--out", type=Path)
+    ap.add_argument("--specialists", action=argparse.BooleanOptionalAction, default=None)
     args = ap.parse_args()
     rows = []
     for run in range(1 if args.check else args.runs):
-        program, facts = (args.check / "minigit.py", {}) if args.check else build(args)
+        program, facts = (args.check / "minigit.py", {}) if args.check else build(args, f".run{run + 1}" if args.runs > 1 else "")
         results = judge(program)
         passed = sum(not why for _, why in results)
-        rows.append(facts | {"passed": passed, "results": results, "program": str(program)})
+        row = facts | {"passed": passed, "results": results, "program": str(program)}
         print(f"\nrun {run + 1}: {passed}/{len(CHECKS)} {facts}\n  {program}")
         for name, why in results:
             print(f"  {'ok  ' if not why else 'FAIL'} {name}" + (f": {why}" if why else ""))
+        if facts.get("before_last_check"):                  # the program as the steps left it, before the last check
+            earlier = judge(Path(facts["before_last_check"]))
+            row |= {"before_passed": sum(not why for _, why in earlier), "before_results": earlier}
+            print(f"  before the last check: {row['before_passed']}/{len(CHECKS)}  {facts['before_last_check']}")
+            for name, why in earlier:
+                if bool(why) != bool(dict(results)[name]):
+                    print(f"  {'ok  ' if not why else 'FAIL'} {name} (before the last check)" + (f": {why}" if why else ""))
+        rows.append(row)
     if args.out:
         args.out.write_text(json.dumps(rows, indent=1), encoding="utf-8")
 

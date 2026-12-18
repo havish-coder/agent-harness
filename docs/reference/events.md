@@ -37,6 +37,8 @@ agent = Agent(provider, tools, system_prompt, on_event=on_event)
 | `recovered_call` | `ToolCall` | the model typed this call as text; it is now run as a real call, permission check included, and what the reply said after it is dropped from the conversation |
 | `saving_code` | `ToolCall` | the model showed the code of a file you asked for without saving it, so the harness makes this `write_file` call itself; it asks like any other |
 | `not_run` | `str` | the request ended with a call that was only typed, or a file that was only claimed; the string is the warning to show after the answer |
+| `specialist` | `(role, step, call, outcome)` | with `specialists` on, one call of a plan step's Builder or Fixer ended: its role, the step number, the call number (at most 4) and what became of it (`ok`, `again: why`, `failed: why`) |
+| `specialist_tick` | `(role, step, call)` | a specialist's reply is being written (every few pieces); nothing to show, it lets Esc and the page's Stop land in the middle of a call. Its text is never sent as `text_delta` |
 | `rolled_back` | `int` | a turn that failed was undone; the conversation now has this many messages after the system prompt |
 | `interrupted` | `int` | a turn that failed or was stopped (Ctrl+C) had already run a call that changes things, so it was kept instead of rolled back; the number is how many open calls were answered with "may or may not have run", and a note to the model follows. Replaces `rolled_back` for that turn |
 | `tool_refused` | `(ToolCall, str)` | the permissions denied a call (a deny rule, plan mode, a path outside the workspace); the string is the reason |

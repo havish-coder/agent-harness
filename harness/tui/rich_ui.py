@@ -217,6 +217,11 @@ class RichUI:
             self.stop_live()
             self.console.print(Text(f"  ↺ proof {data[1]}: {data[0]}" + (f" ({data[2]})" if data[2] else ""), style=self.dim))
             self.start_spinner()
+        elif kind == "specialist":
+            self.stop_spinner()
+            self.stop_live()
+            self.console.print(Text(f"  ↺ {data[0]}, step {data[1]}, call {data[2]}: {data[3]}", style=self.dim))
+            self.start_spinner()
         elif kind == "interrupted":
             self.stop_spinner()
             self.stop_live()

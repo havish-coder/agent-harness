@@ -69,6 +69,7 @@ class Proving:
     approved: set = field(default_factory=set)          # the commands of the plan, as written: what one yes covers (D2)
     reads: int = 0                                      # the web and external reads at the yes: more than that asks again
     files: list = field(default_factory=list)           # the plan's .py files
+    existing: set = field(default_factory=set)          # of them, the ones that were there when the plan was approved: shown to a specialist, they count as a read (T31)
     proofs: list = field(default_factory=list)          # the proofs of the steps still to come, one per step (None: no harness proof)
     lines: list = field(default_factory=list)           # the steps' one-line names, for the table
     earlier: list = field(default_factory=list)         # steps that ran their proof and exited 0: (number, proof, was proved)

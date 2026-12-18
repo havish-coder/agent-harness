@@ -20,7 +20,7 @@ from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from harness import config
+from harness import config, specialists
 from harness.agent import CUT_NOTE, Agent, _accepts
 from harness.agents import (
     MAX_REPORT_CHARS,
@@ -89,6 +89,7 @@ from harness.plan import (
     step_blocks,
 )
 from harness.proofs import (
+    FIELD,
     Bench,
     Check,
     Declined,
@@ -103,7 +104,7 @@ from harness.providers.base import ProviderError
 from harness.providers.engine import ENGINE, EngineProvider
 from harness.providers.factory import make_provider
 from harness.providers.retry import RetryingProvider
-from harness.security.permissions import CHANGES, MODES, Permissions, Rule
+from harness.security.permissions import CHANGES, MODES, Permissions, Rule, protected_reason
 from harness.security.redact import redact
 from harness.security.sandbox import detect as detect_sandbox
 from harness.security.sandbox import hint as sandbox_hint
@@ -920,6 +921,7 @@ class Session:
         self.plan_steps = [text for _, text in split] or step_blocks(plan)
         self.plan_size = len(self.plan_steps)
         pr = self.proving = Proving(files=plan_files(split))
+        pr.existing = {f for f, before in snapshot(self.ws, pr.files).items() if before is not None}      # the plan's files that someone else made (T31)
         pr.proofs = [read_step(text, pr.files) for text in self.plan_steps]
         pr.lines = [line for line, _ in split] or [block.splitlines()[0] for block in self.plan_steps]
         pr.approved, pr.reads = {p.command for p in pr.proofs if p}, self.permissions.taint.reads          # the yes covers these commands, until something untrusted is read
@@ -979,28 +981,122 @@ class Session:
         if step and tries < MAX_RETRIES:
             if check and check.fix:                            # the harness ran it, and it is wrong (or broke an earlier step)
                 self.plan_now = (step, tries + 1)
-                r, p = check.result, check.proof
-                head = f"broke step {check.broke}" if check.broke else "isn't proved yet"
-                output = fence(redact(r.output[-1_500:]).text or "(no output)", "output of the harness's check")
-                return RETRY_PROOF.format(k=done, n=n, head=head, command=p.command, why=r.why, expected=p.expected or "(not said)", output=output, step=step)
+                return RETRY_PROOF.format(k=done, n=n, step=step, **self.failure_text(check))
             if not (check and check.verdict == "proved") and not self.proved():
                 self.plan_now = (step, tries + 1)
                 return RETRY_STEP.format(k=done, n=n, step=step)
         if step:
             self.conclude(done, check)
-        for i, item in enumerate(self.todos.items[:n]):             # the harness keeps the list: it knows where it is
-            item.status = "completed" if i < done else "in_progress" if i == done else "pending"
-        if self.todos.items:
-            self.todos_changed(self.todos)
-        self.plan_now = ("", 0)
-        if not self.plan_steps:
-            self.plan_size = 0
-            pr.final = True
-            return LAST_CHECK.format(n=n)
-        self.plan_now = (self.plan_steps.pop(0), 0)
-        pr.now = pr.proofs.pop(0) if pr.proofs else None
-        pr.backup = snapshot(self.ws, pr.files)                # to put back, if this step breaks what worked
-        return STEP_REQUEST.format(k=done + 1, n=n, step=self.plan_now[0], how=LATER_STEP if done else FIRST_STEP)
+        while True:                                            # the next step: the main agent's, or (specialists on) built here, one after the other
+            done = n - len(self.plan_steps)
+            for i, item in enumerate(self.todos.items[:n]):             # the harness keeps the list: it knows where it is
+                item.status = "completed" if i < done else "in_progress" if i == done else "pending"
+            if self.todos.items:
+                self.todos_changed(self.todos)
+            self.plan_now = ("", 0)
+            if not self.plan_steps:
+                self.plan_size = 0
+                pr.final = True
+                return LAST_CHECK.format(n=n)
+            self.plan_now = (self.plan_steps.pop(0), 0)
+            pr.now = pr.proofs.pop(0) if pr.proofs else None
+            pr.backup = snapshot(self.ws, pr.files)                # to put back, if this step breaks what worked
+            rel = self.specialist_file(self.plan_now[0], pr.now)
+            if rel is None:
+                return STEP_REQUEST.format(k=done + 1, n=n, step=self.plan_now[0], how=LATER_STEP if done else FIRST_STEP)
+            self.build_step(done + 1, rel, self.plan_now[0])
+            if not self.plan_size:                             # a write or a proof was refused, or a limit: that ended the plan
+                return None
+
+    # --- specialists (stage E) ---------------------------------------------------------------------------------------
+    def specialist_file(self, step: str, proof) -> str | None:
+        """The Python file of a step that the specialists build: the setting is on, and the step has a harness proof and names a .py file inside the project.
+        None: the main agent does it (a step with no harness proof, or a file of another language)."""
+        rel = dict(FIELD.findall(step)).get("File", "").replace("\\", "/")
+        if not (self.settings.specialists and proof and rel.endswith(".py") and not protected_reason(rel)):
+            return None
+        try:
+            self.ws.path(rel)
+        except (OSError, ValueError):
+            return None
+        return rel
+
+    def build_step(self, k: int, rel: str, step: str) -> None:
+        """Step `k`, built by the specialists: the Builder, the harness's proof, up to two Fixer tries (each a merge and the proof again), then what the main
+        agent's steps get too: undone if it broke something that worked (D3), a row in the table. One undo entry for the step in /undo. The main chat only
+        gets a note. An Esc in the middle puts the files back if the last check found the step hurt them (no proof runs then), leaves the note, and goes on up to run_turn."""
+        pr = self.proving                                      # (stop_steps replaces it)
+        if self.history is not None:
+            self.history_turn(Message.user(f"step {k}: {pr.lines[k - 1] if k <= len(pr.lines) else rel}", checkpoint=secrets.token_hex(4)))
+        state, check = "stopped", None
+        try:
+            built = specialists.build(self, k, rel, step)
+            check = self.check_step() if self.plan_size else None
+            for _ in range(specialists.MAX_FIXES):
+                if not (self.plan_size and built and check and check.fix):
+                    break
+                fixed = specialists.fix(self, k, rel, step, built, check)
+                if fixed is not None and fixed.wrote:           # nothing changed: the proof would say the same
+                    check = self.check_step() if self.plan_size else None
+            if not self.plan_size:
+                return
+            self.conclude(k, check)
+            state = pr.table[-1][2]
+        except specialists.Stop:
+            self.stop_steps("stopped at")
+        except KeyboardInterrupt:                               # Esc: no proofs now, but a step that is known to have hurt is put back
+            if check is not None and check.hurt:
+                self.put_back(k, check.hurt)
+                state = "undone"
+            raise
+        finally:
+            self.unjournaled = True
+            self.agent.pending_notes.append(f"Step {k} ({rel}) was built by the specialists, proof: {state}. Read {rel} again before you edit it.")
+
+    @contextmanager
+    def own_reads(self, rel: str):
+        """What a specialist reads and writes is recorded apart from the main agent's reads, as a sub-agent's is: the main agent didn't see it, so afterwards it
+        may not edit the file unread."""
+        mine, self.ws.reads = self.ws.reads, {}
+        try:
+            yield
+        finally:
+            self.ws.reads = mine
+            mine.pop(self.ws.path(rel), None)
+
+    def side_reply(self, reply) -> None:
+        """A model call of the harness's own work: paid for and counted against the limits, and in the audit log; not the chat, so `reported_tokens`
+        (what /context says the model read) stays the main chat's."""
+        self.costs.add(reply)
+        self.limits.tokens += reply.usage.input_tokens + reply.usage.output_tokens
+        self.record("model_reply", reply)
+
+    def allow_write(self, call, tool) -> bool:
+        """May this write of a specialist go ahead? The question the main agent's writes get: permissions, hooks, then the user (the plan's yes covers its
+        proofs, not writes; "accept file edits" covers those). A rule that denies, a no, or no one to ask: False."""
+        decision = self.permissions.decide(call, tool)
+        if self.agent.hooks and decision.action != "deny":
+            decision = self.agent.apply_hooks(call, tool, decision)
+        self.on_event("permission", (call, decision))
+        if decision.action == "deny":
+            self.on_event("tool_refused", (call, decision.reason))
+            self.ui.warn(f"the specialists' write to {call.arguments.get('path')} is not allowed: {decision.reason}")
+            return False
+        if decision.action == "ask":
+            answer = self.agent.ask_user(call, tool, decision)
+            if not answer or isinstance(answer, tuple):             # no one to ask (None), no, or no with a reason
+                self.on_event("tool_denied", call)
+                return False
+            self.on_event("tool_approved", (call, answer))
+            if answer == "always" and decision.remember:
+                self.permissions.remember(decision.remember)
+        return True
+
+    def failure_text(self, check) -> dict:
+        """What the harness's check found, in the words of the retry request and of the Fixer's report."""
+        r, p = check.result, check.proof
+        return {"head": f"broke step {check.broke}" if check.broke else "isn't proved yet", "command": p.command, "why": r.why, "expected": p.expected or "(not said)",
+                "output": fence(redact(r.output[-1_500:]).text or "(no output)", "output of the harness's check")}
 
     # --- the harness's own proofs (stage D) ------------------------------------------------------------------------
     def allow_proof(self, proof, command: str) -> bool:
@@ -1161,7 +1257,8 @@ class Session:
         key, plan, words = self.plan_choice(proposed)
         if key in ("y", "a"):
             self.approve_plan(plan, key)
-            return ("" if plan == proposed else f"I edited your plan. This is the plan now:\n\n{plan}\n\n") + (self.next_step() or IMPLEMENT)
+            first = self.next_step() if self.plan_size else IMPLEMENT       # (None with steps: a write or a proof was refused, or a limit: the plan is over)
+            return None if first is None else ("" if plan == proposed else f"I edited your plan. This is the plan now:\n\n{plan}\n\n") + first
         if words:
             return f"Revise your plan: {words}"
         return None

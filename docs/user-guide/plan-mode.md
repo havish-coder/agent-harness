@@ -75,6 +75,21 @@ still asks or refuses, and after the chat reads a web page or other outside cont
 
 A step whose command has another form, and every step of a project that isn't Python, keeps the model's own check: a command that succeeded after the last change.
 
+### Specialists build the steps (ADR 0074, setting `specialists`, off by default)
+With `"specialists": true`, a step that names a Python file and has a harness proof isn't sent to the main agent. Two small helpers, each in a **clean chat**,
+build it:
+
+- the **Builder** sees only the step (file, what to add, command, expected) and the file as it is, never your request or the conversation, and answers with the
+  whole functions to add or change;
+- if the harness's proof then fails, the **Fixer** sees what the check found (command, why, expected, output), what the step had to add, and the code that matters:
+  the whole file when it is short, else `main()` and the functions the error names. It gets two tries.
+
+Neither has tools. The harness merges their code into the file the way `write_function` does and writes it through the usual permission question (in
+"accept file edits", without asking). A no, a deny rule or nobody to ask stops the plan. Each helper has at most 4 model calls: a reply with no code block,
+code that doesn't parse, a merge the harness refuses, a reply that repeats itself or is cut off, or a model error each use one. What the helpers read is
+redacted like any read, and their text never enters the conversation: the main agent gets a note per step and re-reads the file before it edits it. Steps with
+no harness proof, or in another language, still go to the main agent, and so does the last check. `/undo` undoes one specialist step at a time.
+
 A small model can still fail at this: with `qwen3:4b-instruct`, building a mini Git from a detailed request passed at most 1 of 10 checks (`scripts/minigit_eval.py`).
 Look at the output of the proofs, not at "done".
 

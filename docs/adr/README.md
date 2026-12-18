@@ -80,3 +80,4 @@ Copy [the template](template.md) to `NNNN-short-title.md` with the next number.
 | [0071](0071-whole-functions-are-merged-by-name-and-the-result-is-proved.md) | Whole functions are merged by name, and the result is proved | Accepted; not yet measured with a model |
 | [0072](0072-nothing-of-a-project-runs-before-you-trust-it.md) | Nothing of a project runs before you trust it, and a path is judged before it is touched | Accepted |
 | [0073](0073-the-harness-runs-the-proofs-itself.md) | The harness runs each step's proof itself, and undoes a step that breaks what worked | Accepted |
+| [0074](0074-specialists-build-the-plan-steps.md) | A Builder and a Fixer, each in a clean chat, build the plan steps that have a harness proof | Accepted |

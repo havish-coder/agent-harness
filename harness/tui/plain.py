@@ -140,6 +140,9 @@ class PlainUI:
         elif kind == "proof":
             self.end_line()
             print(f"{DIM}  proof {data[1]}: {data[0]}" + (f" ({data[2]})" if data[2] else "") + RESET)
+        elif kind == "specialist":
+            self.end_line()
+            print(f"{DIM}  {data[0]}, step {data[1]}, call {data[2]}: {data[3]}{RESET}")
         elif kind == "interrupted":
             self.end_line()
             print(f"{DIM}  (stopped part-way: kept the calls that ran, files may be changed){RESET}")
