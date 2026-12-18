@@ -396,7 +396,7 @@ def test_the_eval_flow_goes_through_with_a_scripted_model_and_specialists_on(tmp
         "minigit.py | add checkout | python minigit.py checkout dev | nothing to check",
         "minigit.py | add push | python minigit.py push remote | creates remote/.minigit/refs/heads/main",
         "minigit.py | add serve | python minigit.py serve {port} | page shows first"])
-    replies = [text("Goal: mini git.\n\n" + "\n".join(f"{i}. minigit.py: step {i}" for i in range(1, 10))), text(nine)]
+    replies = [text("Goal: mini git.\n\n" + "\n".join(f"{i}. minigit.py: step {i}" for i in range(1, 10))), text(nine), text(nine), *[text("I cannot say.")] * 4]         # the re-split (the formats are in no step; the first is kept), then the Tester for step 7, which has no proof: 4 calls, no accepted line
     replies.append(block(program(0)))                                                       # step 1: the whole new file
     grown = [block(program(0).replace("# step 0", f"# step {k}") + f"\ndef extra{k}():\n    return {k}\n") for k in range(2, 10)]
     from harness.messages import ToolCall
@@ -408,7 +408,7 @@ def test_the_eval_flow_goes_through_with_a_scripted_model_and_specialists_on(tmp
     monkeypatch.setattr(Session, "make_provider", lambda self, model, main=False: scripted)
     found, facts = ev.build(SimpleNamespace(model="scripted", engine="ollama", window=32768, specialists=True, out=tmp_path / "results.json"))
     shown = capsys.readouterr().out
-    assert scripted.replies == [] and facts["stop"] == "completed" and facts["specialist_calls"] == 8
+    assert scripted.replies == [] and facts["stop"] == "completed" and facts["specialist_calls"] == 12
     assert "specialist builder" in shown and "proof proved" in shown and "the proofs, run again" in shown and "9. minigit.py: add serve: proved" in shown
     before = tmp_path / "minigit.before_last_check.py"
     assert before.is_file() and before.read_text(encoding="utf-8") == found.read_text(encoding="utf-8")

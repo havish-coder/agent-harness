@@ -74,6 +74,7 @@ from harness.plan import (
     MIN_PLAN_CHARS,
     NOT_A_PLAN,
     PLAN_RULE,
+    RESPLIT,
     RETRY_PROOF,
     RETRY_STEP,
     SPLIT_REQUEST,
@@ -83,6 +84,7 @@ from harness.plan import (
     latest_plan,
     looks_like_plan,
     make_plan_tools,
+    missing,
     plan_items,
     proven_steps,
     save_plan,
@@ -272,6 +274,7 @@ class Session:
         self.plan_steps: list[str] = []                  # the approved plan's steps still to be sent, one request each (ADR 0068)
         self.plan_now: tuple[str, int] = ("", 0)         # the step being done, and how often it was sent back
         self.plan_size = 0                               # how many there were; 0: no plan is being carried out
+        self.plan_missing: list[str] = []                # what the request names and no step of the last split carries (shown with the plan)
         self.plan_split: tuple[str, list] = ("", [])     # the plan last shown, and its steps with their proofs: split once, before the question (stage D)
         self.proving = Proving()                         # what the harness knows about the approved plan's proofs: gone when the plan ends
         self.plan_reviewed = False                       # exit_plan_mode was used in this request: the harness doesn't offer the plan again
@@ -895,7 +898,7 @@ class Session:
             self.plan_split = (plan, self.split_plan(plan) if getattr(self.ui, "ask_choice", None) is not None else [])      # nobody to ask: no split
             show = getattr(self.ui, "show_plan", None)
             if show is not None:
-                show(plan + steps_text(self.plan_split[1]))
+                show(plan + steps_text(self.plan_split[1], self.plan_missing))
             if taint.active:
                 self.ui.warn("this chat has read content you may not trust (" + ", ".join(taint.sources[:2]) + "): read each step before you approve")
             key = self.ask_user("What should happen with this plan?", options)
@@ -943,22 +946,50 @@ class Session:
 
     def split_plan(self, plan: str) -> list[tuple[str, str]]:
         """Have the model turn the approved plan into small steps, each with the command that proves it (ADR 0068). [] keeps the plan's own steps: they
-        already are small, the model gave fewer than it was shown, or it couldn't."""
+        already are small, the model gave fewer than it was shown, or it couldn't. Then (stage E2): what the request names and no step carries is asked for
+        once more, and what is still missing is kept in `plan_missing`; and (specialists on) a step with no proof the harness can judge gets one from the Tester."""
         own = step_blocks(plan)
-        request = next((m.content for m in self.agent.messages if m.role == "user" and m.checkpoint), "")
+        request = next((m.content for m in self.agent.messages if m.role == "user" and m.checkpoint), "")[:MAX_PLAN_CHARS]
+        prompt, self.plan_missing = SPLIT_REQUEST.format(request=request, plan=plan), []
         self.ui.info("splitting the plan into small steps that can each be proved ...")
+        found = self.ask_split(prompt, own)
+        if not found:
+            return []
+        absent = missing(request, "\n".join(text for _, text in found))
+        if absent:
+            again = self.ask_split(prompt + RESPLIT.format(items="\n".join(absent)), own)
+            left = missing(request, "\n".join(text for _, text in again))
+            if again and len(left) < len(absent):
+                found, absent = again, left
+        self.plan_missing = absent
+        self.ui.info("\n".join(f"{i}. {line}" for i, (line, _) in enumerate(found, 1)))
+        return self.test_steps(found) if self.settings.specialists else found
+
+    def ask_split(self, prompt: str, own: list[str]) -> list[tuple[str, str]]:
+        """One ask of the split, with the model's own accounting. [] when the model failed or gave fewer steps than the count rule wants."""
         try:
             with self.gpu_lock:
-                reply = self.agent.provider.chat([Message("system", "You plan programming work."), Message.user(SPLIT_REQUEST.format(request=request[:MAX_PLAN_CHARS], plan=plan))], [])
+                reply = self.agent.provider.chat([Message("system", "You plan programming work."), Message.user(prompt)], [])
         except ProviderError:
             return []
         self.costs.add(reply)
         self.limits.tokens += reply.usage.input_tokens + reply.usage.output_tokens
         found = proven_steps(reply.message.content or "")
-        if len(found) < max(2, len(own) if len(own) <= 3 else 3):
-            return []
-        self.ui.info("\n".join(f"{i}. {line}" for i, (line, _) in enumerate(found, 1)))
-        return found
+        return found if len(found) >= max(2, len(own) if len(own) <= 3 else 3) else []
+
+    def test_steps(self, found: list[tuple[str, str]]) -> list[tuple[str, str]]:
+        """The Tester for each Python step whose proof is missing or can't be judged. A limit stops it: the steps after that stay as they are."""
+        files, out = plan_files(found), list(found)
+        for k, (line, text) in enumerate(found, 1):
+            proof = read_step(text, files)
+            if dict(FIELD.findall(text)).get("File", "").endswith(".py") and not (proof and proof.kind):
+                try:
+                    if (new := specialists.test(self, k, text, files)) is not None:
+                        out[k - 1] = (line, new)
+                except specialists.Stop as e:
+                    self.ui.warn(f"the Tester stopped ({e}): the steps from {k} on keep the proof the split gave them")
+                    break
+        return out
 
     def next_step(self) -> str | None:
         """After a request: the harness's own proofs of the step it was (stage D), then the next step of the approved plan, then a check of the whole, then

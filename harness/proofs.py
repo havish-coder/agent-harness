@@ -178,8 +178,8 @@ def plan_files(found: list[tuple[str, str]]) -> list[str]:
     return list(dict.fromkeys(n for n in names if n.endswith(".py")))
 
 
-def steps_text(found: list[tuple[str, str]]) -> str:
-    """The steps and what the harness will run for each, shown with the plan: one yes approves both."""
+def steps_text(found: list[tuple[str, str]], absent: list[str] = ()) -> str:
+    """The steps and what the harness will run for each, shown with the plan: one yes approves both. `absent`: what the request names and no step carries."""
     if not found:
         return ""
     files = plan_files(found)
@@ -188,6 +188,8 @@ def steps_text(found: list[tuple[str, str]]) -> str:
         proof = read_step(text, files)
         rows.append(f"{i}. {line}")
         rows.append(f"     run: {proof.command}\n     expect: {proof.expected if proof.kind else 'not checkable'}" if proof else "     no harness proof: the model's own check")
+    if absent:
+        rows.append("From your request, in no step: " + "; ".join(absent))
     return "\n".join(rows)
 
 

@@ -14,6 +14,8 @@ import re
 from dataclasses import dataclass, field
 
 from harness.messages import Message, ToolCall
+from harness.plan import proof_text
+from harness.proofs import FIELD, parse_proof
 from harness.providers.base import ProviderError, StreamingProvider, TextDelta, ThinkingDelta
 from harness.tools.merge import MergeError, merge
 from harness.workspace import SEEN_MAX, FileStamp
@@ -31,6 +33,13 @@ If the file doesn't exist yet, the block is the whole file. You have no tools: d
 FIXER = """You repair Python code for one step of a project. You see what the harness's check of the step found and the code as it is now.
 Reply with ONE ```python block that holds the whole functions and classes you changed (each complete, nothing left out, no "..." for code that is the same), \
 and any import they need. Fix only what the check shows is wrong. You have no tools: don't ask to run or read anything, just send the code."""
+TESTER = """You prove one step of a project. You see only the step. Reply with ONE line, two parts split by |, that proves the step:
+command | expected
+The command is ONE shell command: python, then a .py file of the plan, then plain arguments (no argument starting with / or \\, none with .. ~ $ : | < >, no loops). To prove a step that needs an earlier one, \
+join the commands with &&. The files a.txt, b.txt and file.txt and an empty folder remote exist when it runs.
+The expected part says what it must show, in one of these forms: prints TEXT (a few words the program prints; they are not in the command), prints an id (a 40-character hex id), \
+creates PATH (a file the command makes), page shows TEXT (the command starts a web page: write {port} where its port number goes). Example:
+python app.py login ann secret | prints logged in"""
 NO_FILE = "The file doesn't exist yet: send the whole file."
 FORMAT = "Please send one ```python block with the whole functions."
 FIX_REPORT = """The step {head}. The harness ran its check in a clean folder:
@@ -192,6 +201,29 @@ def write(session, role: str, k: int, n: int, rel: str, code: str) -> tuple[Buil
     result += agent.post_hooks(call, result)                     # a formatter or linter hook sees the specialists' writes too
     session.on_event("tool_result", (call, result))
     return (None, for_specialist(result)) if result.startswith("Error") else (Built(names), "")
+
+
+# --- the Tester ---------------------------------------------------------------------------------------------------------------------
+
+def test(session, k: int, step: str, files: list[str]) -> str | None:
+    """The Tester: a step whose proof is missing or can't be judged, as the split made it (nothing else), and a `command | expected` line back that the harness
+    can run and judge. The step's text with that proof, or None when no reply was accepted (the step stays as it was)."""
+    got = dict(FIELD.findall(step))
+    add = (re.search(r"^Add: (.*)$", step, re.M) or [None, ""])[1]
+
+    def check(reply: str):
+        why = "Send one line: command | expected."
+        for line in reply.splitlines():
+            parts = [p.strip(" `*") for p in line.split("|")]
+            if len(parts) == 2 and parts[0].startswith("python"):
+                proof = parse_proof(got.get("File", ""), parts[0], parts[1], files)
+                if proof and proof.kind:
+                    return (parts[0], parts[1]), ""
+                why = ("That command is not one the harness can run: python, a .py file of the plan, plain arguments, nothing else."
+                       if proof is None else "That expected part is not one of the forms: prints TEXT, prints an id, creates PATH, page shows TEXT.") + " Send the line again, corrected."
+        return None, why
+    found = run(session, "tester", k, TESTER, step, check)
+    return proof_text(got["File"], add, *found) if found else None
 
 
 # --- the Builder and the Fixer -----------------------------------------------------------------------------------------------------

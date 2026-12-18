@@ -342,7 +342,7 @@ def test_the_eval_flow_goes_through_with_a_scripted_model(tmp_path, monkeypatch,
         "minigit.py | add checkout | python minigit.py checkout dev | nothing to check",
         "minigit.py | add push | python minigit.py push remote | creates remote/.minigit/refs/heads/main",
         "minigit.py | add serve | python minigit.py serve {port} | page shows first"])
-    replies = [text("Goal: mini git.\n\n" + "\n".join(f"{i}. minigit.py: step {i}" for i in range(1, 10))), text(nine)]
+    replies = [text("Goal: mini git.\n\n" + "\n".join(f"{i}. minigit.py: step {i}" for i in range(1, 10))), text(nine), text(nine)]         # (the second nine: the split leaves out some of the request's formats, so it is asked once more and the first is kept)
     for k in range(1, 10):
         replies += step(program(k), k)
     replies.append(text("All nine work."))

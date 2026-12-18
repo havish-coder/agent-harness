@@ -90,6 +90,11 @@ code that doesn't parse, a merge the harness refuses, a reply that repeats itsel
 redacted like any read, and their text never enters the conversation: the main agent gets a note per step and re-reads the file before it edits it. Steps with
 no harness proof, or in another language, still go to the main agent, and so does the last check. `/undo` undoes one specialist step at a time.
 
+Because a helper sees only its step, the split is told to copy into each step the commands, file formats and names of your request that it needs. The harness
+checks: a command line or a quoted text of your request that is in no step makes it ask for the split once more, naming them (ADR 0075). What is still missing
+is shown with the plan as "From your request, in no step: ...". With `specialists` on, a Python step whose proof the harness can't run or judge gets one from
+the **Tester**, a third clean chat that sees only the step; it is shown with the plan, and your one yes covers it.
+
 A small model can still fail at this: with `qwen3:4b-instruct`, building a mini Git from a detailed request passed at most 1 of 10 checks (`scripts/minigit_eval.py`).
 Look at the output of the proofs, not at "done".
 

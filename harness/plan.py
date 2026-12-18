@@ -59,7 +59,8 @@ Here is the plan they approved:
 {plan}
 
 Turn it into build steps for a programmer who does one at a time. Each step adds ONE small thing to one file and can be proved at once with one shell command. The first step \
-makes the smallest program that runs. When the user lists commands or features, give each its own step, in an order where each builds on the ones before. Leave nothing out.
+makes the smallest program that runs. When the user lists commands or features, give each its own step, in an order where each builds on the ones before. Leave nothing out. The programmer sees only its own step, never this request: copy into each step, exactly as the request writes them, \
+the commands, file formats and names that step needs.
 
 Write only the steps, one per line, 3 to 14 lines. Put a real file name first. Each line has four parts, exactly like this:
 app.py | add the login command, which checks the password against users.json | python app.py login ann secret | prints logged in
@@ -68,6 +69,13 @@ The third part is ONE command that proves the step: python, then a .py file of t
 To prove a step that needs an earlier one, join the commands with &&. The files a.txt, b.txt and file.txt and an empty folder remote exist when it runs.
 The fourth part says what it must show, in one of these forms: prints TEXT (a few words the program prints; they are not in the command), prints an id (a 40-character hex id), \
 creates PATH (a file the command makes), page shows TEXT (the command starts a web page: write {{port}} where its port number goes)."""
+# The second ask, when steps of the first leave out things the request names (E-C): the same text, then this.
+RESPLIT = """
+
+Your steps leave out these parts of the request, which no step carries:
+{items}
+
+Write all the steps again. Copy each of these, exactly as written above, into the step that needs it."""
 PROVEN_STEP = """File: {file}
 Add: {add}
 Prove it with: {proof}"""
@@ -98,6 +106,8 @@ LAST_CHECK = """All {n} steps are done. Now check the whole thing against my fir
 Fix what fails and run it again. Then tell me in a short list which ones you ran and saw working, and which don't work."""
 STEPS_COME = "The harness now gives you its {n} steps one at a time. Don't start yet: answer only \"Ready.\""
 MAX_STEP_CHARS = 900
+MAX_PROVEN_STEP_CHARS = 1_600     # a split step: it carries the request's own words, because its programmer sees nothing else
+MAX_MISSING = 12
 MIN_PLAN_CHARS = 20
 NOT_A_PLAN = ("[Note from the harness: that isn't a plan yet. Write it now as your answer: the goal in one line, then numbered steps (1. 2. 3. ...) that each "
               "name a file and what goes in it, and how to check it works.]")
@@ -145,8 +155,30 @@ def proven_steps(text: str) -> list[tuple[str, str]]:
 def proof_text(file: str, add: str, proof: str, expected: str) -> str:
     """The step as the model reads it. Cut from the description when it is too long: the proof and what to expect must stay whole."""
     proof, expect = proof[:300], f"\nExpect: {expected[:150]}" if expected else ""
-    room = MAX_STEP_CHARS - len(PROVEN_STEP.format(file=file, add="", proof=proof)) - len(expect)
+    room = MAX_PROVEN_STEP_CHARS - len(PROVEN_STEP.format(file=file, add="", proof=proof)) - len(expect)
     return PROVEN_STEP.format(file=file, add=add[:max(room, 40)], proof=proof) + expect
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"\bpython3\b", "python", text.lower()))
+
+
+def _flat(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def missing(request: str, steps: str) -> list[str]:
+    """What the request names that no step carries: its command lines (`python app.py cmd`, the first 3 words) and the text it puts in quotes or
+    backticks (compared by letters and digits only). In the order of the request, at most MAX_MISSING, each once."""
+    words, letters, out = _norm(steps), _flat(steps), []
+    for line in request.splitlines():
+        line = line.strip()
+        if re.match(r"python3?\s", line):
+            item = " ".join(_norm(re.split(r"\s{2,}", line)[0]).split()[:3])
+            out += [item] if item not in words else []
+        else:
+            out += [q for m in re.finditer(r'"([^"\n]{4,})"|`([^`\n]{4,})`', line) if _flat(q := m[1] or m[2]) not in letters]
+    return list(dict.fromkeys(out))[:MAX_MISSING]
 
 
 def looks_like_plan(answer: str) -> bool:

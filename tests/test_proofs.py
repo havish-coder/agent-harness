@@ -100,7 +100,7 @@ def test_the_fourth_column_is_what_to_expect_and_a_pipe_in_the_command_still_wor
 
 def test_a_long_step_keeps_its_proof_and_cuts_the_description():
     got = proven_steps("minigit.py | " + "add a lot. " * 200 + "| python minigit.py init | prints an id")
-    assert len(got[0][1]) <= 900 and got[0][1].endswith("Prove it with: python minigit.py init\nExpect: prints an id")
+    assert len(got[0][1]) <= 1_600 and got[0][1].endswith("Prove it with: python minigit.py init\nExpect: prints an id")
 
 
 # --- verdicts, on what programs really print -------------------------------------------------------------------------------------

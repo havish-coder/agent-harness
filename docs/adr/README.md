@@ -81,3 +81,4 @@ Copy [the template](template.md) to `NNNN-short-title.md` with the next number.
 | [0072](0072-nothing-of-a-project-runs-before-you-trust-it.md) | Nothing of a project runs before you trust it, and a path is judged before it is touched | Accepted |
 | [0073](0073-the-harness-runs-the-proofs-itself.md) | The harness runs each step's proof itself, and undoes a step that breaks what worked | Accepted |
 | [0074](0074-specialists-build-the-plan-steps.md) | A Builder and a Fixer, each in a clean chat, build the plan steps that have a harness proof | Accepted |
+| [0075](0075-the-split-carries-the-whole-request-and-a-tester-fills-missing-proofs.md) | The split must carry what the request names, and a Tester writes the proofs the split couldn't | Accepted |
