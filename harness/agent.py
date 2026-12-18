@@ -56,6 +56,8 @@ MAX_NUDGES = 2    # a model that finishes with work open is sent back at most th
 MAX_CONTINUES = 2  # a reply cut off by the output limit is continued at most this many times per request (upgrade U3)
 CUT_NOTE = ("[Note from the harness: your reply was cut off by the output limit. "
             "Continue exactly where it stopped: no recap, no repeated text.]")
+CALL_NOW = ("[Note from the harness: your reply was cut off and called no tool. Don't explain: "
+            "call one tool now, e.g. write_function or edit_file with the fix.]")   # a plan step's retry (no_continue): not the story again
 MAX_SAME_CALL = 4  # the same call with the same result this many times in one request ends it: telling the model has not helped (ADR 0068)
 MAX_SAME_ERROR = 4  # the same failure this many times in a row ends the request, whatever the arguments (the model rewrites, the error stays)
 SAME_ERROR_NOTE = ("[note: this is the same error as your last attempt. Your approach is not working, so do not make the same fix again: "
@@ -96,6 +98,26 @@ NO_APPROVER = ("Error: this tool call can change things and needs the user's app
                "but approval isn't possible in this session. Use read-only tools only.")
 NOT_TRUSTED = (" It was blocked because this folder isn't trusted, so what the agent read counts as untrusted content: "
                "tell the user to run /trust in this folder (or harness --trust) if it's their own project.")
+
+
+# (tools, text in the result, what to do next): only for errors that give no advice themselves
+HINTS = (
+    (("read_file", "list_dir", "grep", "glob"), "no file named", "list_dir the parent folder or glob for the name, then use the exact path"),
+    (("read_file", "list_dir", "grep", "glob"), "no folder named", "list_dir the parent folder or glob for the name, then use the exact path"),
+    (("write_function",), "your code has a syntax error", "fix that line and send the whole function again"),
+    (("run_shell",), "is not recognized", "check the command name, or run it as `python -m <name>`, or use another tool"),
+    (("run_shell",), "command not found", "check the command name, or run it as `python -m <name>`, or use another tool"),
+    ((), "Error: unknown tool", "call one of the available tools above, by its exact name"),
+    ((), "Error: invalid arguments", "call it again with every required argument, shaped as Expected shows"),
+)
+
+
+def next_hint(name: str, result: str) -> str:
+    """The result, with ' Next: ...' added when it is a known error that doesn't say what to do (deterministic: same result, same hint)."""
+    for tools, text, hint in HINTS:
+        if (not tools or name in tools) and text in result:
+            return f"{result}\nNext: {hint}."
+    return result
 
 
 class Agent:
@@ -156,6 +178,7 @@ class Agent:
         self.changes_started = False # see run()
         self.denied = False          # the user said no to a call in this request: nobody pushes the model to carry on after that
         self.searches = 0            # web_search calls in this request (upgrade U17)
+        self.no_continue = False     # the session sets it during a plan step's retry: a cut-off reply with no tool call gets CALL_NOW once, then ends the request
 
     def run(self, user_input: str) -> str:
         """Handle one user message. May call the model and tools many times."""
@@ -258,10 +281,10 @@ class Agent:
                             continue
                         self.stop_reason = "loop"
                         return "(stopped: the model kept repeating itself. Ask for a smaller step, or /reset to start a new chat)"
-                    if reply.stop_reason == "max_tokens" and self.continues < MAX_CONTINUES:
+                    if reply.stop_reason == "max_tokens" and self.continues < (1 if self.no_continue else MAX_CONTINUES):
                         parts.append(reply.message.content)       # carry on exactly where it stopped (upgrade U3)
                         self.continues += 1
-                        self.add(Message.user(CUT_NOTE))
+                        self.add(Message.user(CALL_NOW if self.no_continue else CUT_NOTE))
                         self.on_event("continue", self.continues)
                         continue
                     if reply.stop_reason == "max_tokens":
@@ -294,7 +317,7 @@ class Agent:
                         self.on_event("tool_call", call)
                     outcomes = self.execute_outcomes(batch)
                     for call, (result, ran) in zip(batch, outcomes, strict=True):  # in the order the model asked
-                        result = self.hide_secrets(call, result)
+                        result = next_hint(call.name, self.hide_secrets(call, result))
                         sig = failure_signature(call.name, result, lines=False) if ran else None   # a rewrite moves the error a line or two; a refusal isn't the code failing
                         if sig:
                             failing, in_a_row = sig, in_a_row + 1 if sig == failing else 1
@@ -580,6 +603,9 @@ class Agent:
         previous, times = seen.get(key, (None, 0))
         if previous == result:
             seen[key] = (result, times + 1)
+            if times + 1 >= 3:                   # one more and the request ends: say so (ADR 0068)
+                return (f"{result}\n\n[note: you have made exactly this call {times + 1} times with the same result: the next identical call ends this request. "
+                        "Do something different: other arguments, read the file again, a different tool, or a different approach.]")
             return (f"{result}\n\n[note: you have made exactly this call {times + 1} times in this task "
                     "and got the same result each time. Repeating it will not help: change the "
                     "arguments, check paths and folders, or try a different approach.]")

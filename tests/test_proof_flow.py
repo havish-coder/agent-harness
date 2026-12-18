@@ -355,3 +355,21 @@ def test_the_eval_flow_goes_through_with_a_scripted_model(tmp_path, monkeypatch,
     assert found.read_text(encoding="utf-8") == program(9) and facts["stop"] == "completed"
     assert "proof proved" in shown                                                                                    # the eval's UI prints proofs
     assert [n for n, why in ev.judge(found) if why] == []                                                              # the reference passes all ten, judged by real git
+
+
+def test_a_retry_runs_with_no_continue_and_a_first_try_without(tmp_path, monkeypatch):
+    bad = "import sys\nraise SystemExit(3)\n"
+    s = drive(tmp_path, monkeypatch, [*step(bad, 1), *step(program(1), 1), *step(program(2), 2), *step(program(3), 3), text("Checked.")])
+    seen, real = [], s.agent.run
+    s.agent.run = lambda msg: seen.append((msg[:7], s.agent.no_continue)) or real(msg)
+    cli.run_turn(s, WATCH, "build a mini git")
+    assert [flag for msg, flag in seen if msg == "Step 1 "] == [False, True]          # first try, then its retry
+    assert all(not flag for msg, flag in seen if msg == "Step 2 ") and s.agent.no_continue is False
+
+
+def test_a_plan_that_ends_leaves_no_no_continue_flag_behind(tmp_path, monkeypatch):
+    """A retry the user cut short ends the plan without next_step: the next ordinary request must be continued as usual."""
+    s = drive(tmp_path, monkeypatch, [])
+    s.agent.no_continue = True
+    s.end_plan()
+    assert s.agent.no_continue is False

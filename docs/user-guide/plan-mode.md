@@ -64,6 +64,7 @@ Each check first runs the earlier steps' commands that worked, so `commit` finds
 - **proved**: the next step comes;
 - **failed**, or **broke step N** (a step that was proved fails now): the step goes back to the model up to twice, with the command, what was expected and the real output
   (1,500 characters, secrets hidden);
+- in a retry, a reply that is **cut off by the output limit and calls no tool** is not continued: it gets one note ("call one tool now, don't explain"), and a second cut-off ends the request;
 - when a try fails **the same way as the try before** (the same message, line numbers ignored), the next try is **fresh**: the step's earlier tries are cut out of the
   conversation, its files are put back as they were before the step (a file the step itself made stays, and the model is told to write it
   again from scratch), and the request is the step again with what was tried, the failure and "use a different approach".
@@ -111,7 +112,7 @@ redacted like any read, and their text never enters the conversation: the main a
 no harness proof, or in another language, still go to the main agent, and so does the last check. `/undo` undoes one specialist step at a time.
 
 **Stuck.** The harness also watches for the same error coming back, even when the model rewrites its code each time (a failed tool, a syntax error in a write, a failed command). The second time in a row it adds a note telling the model to change its approach; the fourth time it ends the request as stuck. Reading a file between tries doesn't
-start the count again; only a write or a command that works does. When a step's proof fails the same way as the step's last try, the audit log marks that proof `stuck`.
+start the count again; only a write or a command that works does. The note escalates: the third time with the same result it says the next identical call ends the request. Some errors that give no advice (a missing file, an unknown tool, bad arguments, a command not found) get a deterministic "Next: ..." line from the harness. When a step's proof fails the same way as the step's last try, the audit log marks that proof `stuck`.
 
 Because a helper sees only its step, the split is told to copy into each step the commands, file formats and names of your request that it needs. The harness
 checks: a command line or a quoted text of your request that is in no step makes it ask for the split once more, naming them (ADR 0075). What is still missing

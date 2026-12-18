@@ -33,6 +33,7 @@ is below 1.0, minor releases may contain breaking changes.
   calls arrive whole: Ollama drops one the model got slightly wrong without an error. Nothing to download; Ollama takes over when it can't be used.
 
 ### Changed
+- A plan step's retry doesn't ramble: a cut-off reply with no tool call gets one "call a tool now" note instead of being continued, and a second cut-off ends the request. The repeat note escalates on the third identical call (the next one ends the request), and errors that give no advice (missing file, unknown tool, bad arguments, command not found, syntax error in write_function) get a "Next: ..." line.
 - A plan step gets two retries, not one; when a try fails the same way as the one before, the retry is fresh: the step's earlier tries are cut out of the chat, its files are put back, and the model is told what was tried and to use a different approach.
 - A model is "stuck" when the same error comes back, not only when the same call does: the second same error in a request (a failed tool, a syntax error in a write, a failed command) adds a note telling it to change approach, the fourth ends the request as `stuck`; a plan step's proof that fails the same way twice is marked `stuck` in the audit log.
 - When every step's proof passes, the plan ends without the model's last check for every model, even if part of the request is in no step; that part is named under the table instead.

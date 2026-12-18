@@ -1018,6 +1018,7 @@ class Session:
         """After a request: the harness's own proofs of the step it was (stage D), then the next step of the approved plan, then a check of the whole, then
         None. A step that was stopped, refused or ran into a limit ends the plan: what comes after would be built on nothing."""
         pr = self.proving
+        self.agent.no_continue = False                         # only a retry sets it again, below (a cut-off retry reply gets one "call a tool" note)
         if pr.final:                                           # the check of the whole was the request that just ended: its table, and nothing more
             pr.final = False
             if self.agent.stop_reason in ("completed", "stuck", "loop", "max_steps") and not self.agent.denied:      # the runs that went wrong are the ones that need the table
@@ -1035,11 +1036,13 @@ class Session:
         if step and tries < MAX_RETRIES:
             if check and check.fix:                            # the harness ran it, and it is wrong (or broke an earlier step)
                 self.plan_now = (step, tries + 1)
+                self.agent.no_continue = True
                 if pr.stuck:                                   # the same failure as the try before: not the same chat again
                     return self.fresh_retry(done, n, step, check)
                 return RETRY_PROOF.format(k=done, n=n, step=step, **self.failure_text(check))
             if not (check and check.verdict == "proved") and not self.proved():
                 self.plan_now = (step, tries + 1)
+                self.agent.no_continue = True
                 return RETRY_STEP.format(k=done, n=n, step=step)
         if step:
             self.conclude(done, check)
@@ -1348,7 +1351,7 @@ class Session:
             self.set_mode("default")
             self.ui.info("the plan is over: file edits ask again (back to the default mode)")
         self.plan_granted = False
-        self.step_label, self.plan_missing = "", []
+        self.step_label, self.plan_missing, self.agent.no_continue = "", [], False      # (a retry cut short by the user leaves no flag behind)
         self.proving, self.plan_split = Proving(), ("", [])           # what the yes covered ends with the plan
 
     def stop_steps(self, how: str) -> None:

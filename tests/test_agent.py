@@ -290,3 +290,42 @@ def test_interrupt_in_a_later_batch_answers_every_call_once():
     assert [by_id[i] for i in ("r1", "r2", "r3")] == ["saw a", "saw b", "saw c"]          # finished reads are kept
     assert all("may or may not have run" in by_id[i] for i in ("w1", "w2"))
     assert agent.messages[-1].role == "user" and agent.changes_started
+
+
+def test_no_continue_sends_one_call_now_note_then_stops():
+    from harness.agent import CALL_NOW
+    agent, events = make([cut("You're absolutely right "), cut("I see "), cut("never reached")])
+    agent.no_continue = True
+    out = agent.run("hi")
+    assert agent.stop_reason == "max_tokens" and len(agent.provider.requests) == 2 and "cut off" in out
+    assert [m.content for m in agent.messages if m.role == "user"].count(CALL_NOW) == 1
+    assert not any("cut off by the output limit" in m.content for m in agent.messages if m.role == "user")
+
+
+def test_no_continue_leaves_a_cut_reply_with_a_tool_call_alone():
+    agent, _ = make([calls(call("look", path="a")), final("done")])
+    agent.no_continue = True
+    assert agent.run("hi") == "done" and agent.stop_reason == "completed"
+
+
+def test_the_third_repeat_says_the_next_one_ends_the_request():
+    @tool(read_only=True)
+    def fail() -> str:
+        """Always the same error."""
+        raise RuntimeError("nope")
+
+    agent = Agent(ScriptedProvider([calls(call("fail", id=str(i))) for i in range(3)] + [final("done")]), [fail], "s")
+    agent.run("go")
+    results = [m.content for m in agent.messages if m.role == "tool"]
+    assert "ends this request" not in results[1] and "ends this request" in results[2] and "exactly this call 3 times with the same result" in results[2]
+
+
+def test_a_known_error_gets_a_next_step_and_one_that_has_advice_does_not():
+    from harness.agent import next_hint
+    assert next_hint("read_file", "Error: no file named 'a.py'.").endswith("\nNext: list_dir the parent folder or glob for the name, then use the exact path.")
+    assert next_hint("run_shell", "exit code 1 (failure)\nfoo: command not found").endswith("or use another tool.")
+    assert next_hint("edit_file", "Error: no file named 'a'. To create a new file, use write_file") == "Error: no file named 'a'. To create a new file, use write_file"
+    assert next_hint("read_file", "fine") == "fine"
+    agent, _ = make([calls(call("nothing")), final("x")])
+    agent.run("go")
+    assert "Next: call one of the available tools" in tool_results(agent)[0]
