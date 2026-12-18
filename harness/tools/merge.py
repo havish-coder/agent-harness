@@ -11,8 +11,20 @@ import ast
 import copy
 import io
 import re
+import sys
 import tokenize
 from collections import Counter
+
+PY = f"{sys.version_info[0]}.{sys.version_info[1]}"
+
+
+def why(e: Exception) -> str:
+    """A syntax error's message, with its line, and the cause a small model can't guess: before 3.12 an f-string
+    can't reuse its own quote inside {} (seen live: 7 identical retries of f"{c["file"]}")."""
+    msg, line = getattr(e, "msg", str(e)), (getattr(e, "text", None) or "").strip()
+    if msg.startswith("f-string") and sys.version_info < (3, 12):
+        msg += f" (Python {PY} doesn't allow the f-string's own quote inside {{}}: write c['file'], not c[\"file\"])"
+    return msg + (f": {line[:120]}" if line else "")
 
 DEFS = (ast.FunctionDef, ast.AsyncFunctionDef)
 FENCE = re.compile(r"\A\s*```[\w+.-]*[ \t]*\n(.*?)\n?[ \t]*```\s*\Z", re.DOTALL)
@@ -230,7 +242,7 @@ class Sent:
         try:
             tree = ast.parse(src)
         except (SyntaxError, ValueError) as e:
-            raise MergeError(f"your code has a syntax error at line {max((getattr(e, 'lineno', None) or 1) - self.off, 1)}: {getattr(e, 'msg', e)}; nothing was changed") from None
+            raise MergeError(f"your code has a syntax error at line {max((getattr(e, 'lineno', None) or 1) - self.off, 1)}: {why(e)}; nothing was changed") from None
         if self.off and len(tree.body) > 1:       # the wrapper's body ended at a lower indentation: what follows would be silently dropped
             raise MergeError("your code starts indented but continues at a lower indentation. Send it all at one indentation level; nothing was changed")
         self.body = tree.body[0].body if self.off else tree.body

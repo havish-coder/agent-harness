@@ -56,6 +56,7 @@ is below 1.0, minor releases may contain breaking changes.
 - `./echo hi` no longer counts as `echo`: a program given by its path is a file in the project, and it ran without a question, in plan mode too. `echo ../*`, which lists names outside the workspace, asks.
 
 ### Fixed
+- A syntax error now shows the line it is on, and for an f-string that reuses its own quote inside `{}` (allowed only from Python 3.12) it says so and shows the fix. Before, a small model resent the same broken code 7 times.
 - `write_file` no longer replaces a working Python file with one that has a syntax error, and says which functions and classes a new version lacks. `edit_file`, given part of a class, keeps the methods that weren't sent.
 - `edit_file` accepts a change whose old text isn't copied exactly when it is clear what is meant (the same lines with other indentation, or the whole new version of a Python function), and no longer
   applies one that would leave a working Python file with a syntax error. It and `write_file` say whether a Python file parses.

@@ -240,6 +240,13 @@ def test_a_syntax_error_in_the_code_or_the_file_changes_nothing():
     assert "line 1" in message
 
 
+@pytest.mark.skipif(merge_module.sys.version_info >= (3, 12), reason="3.12 allows the same quote inside an f-string")
+def test_an_f_string_reusing_its_quote_is_explained():
+    """Seen live: qwen3 sent f"{c["file"]}" 7 times; the bare "f-string: unmatched '['" never told it why."""
+    message = refused('def show(c):\n    print(f"- {c["file"]}")\n', BASE, "line 2", "c['file']", 'print(f"- {c["file"]}")')
+    assert "nothing was changed" in message
+
+
 def test_a_function_that_says_nothing_new_is_refused():
     refused("def add(files):\n    for f in files:\n        print(f)\n", BASE, "add already says exactly that")
 

@@ -15,7 +15,7 @@ import warnings
 
 from harness.tools.base import Tool, tool
 from harness.tools.fs import read_lines
-from harness.tools.merge import MergeError, merge
+from harness.tools.merge import MergeError, merge, why
 from harness.workspace import SEEN_MAX, FileStamp, Workspace
 
 MAX_EDIT_BYTES = 1_000_000
@@ -302,8 +302,7 @@ def valid(p, data: bytes) -> str:
             warnings.simplefilter("ignore")
             ast.parse(data)
     except SyntaxError as e:
-        line = (e.text or "").strip()
-        return f" SYNTAX ERROR in {p.name}, line {e.lineno}: {e.msg}" + (f": {line[:120]}" if line else "") + ". Fix this first."
+        return f" SYNTAX ERROR in {p.name}, line {e.lineno}: {why(e)}. Fix this first."
     except ValueError:
         return ""
     return f" {p.name} has no syntax errors."
