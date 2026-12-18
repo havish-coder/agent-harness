@@ -77,6 +77,8 @@ class Proving:
     backup: dict = field(default_factory=dict)          # the plan's .py files as they were before the step
     now: Proof | None = None                            # the proof of the step in hand
     final: bool = False                                 # the last check was sent: the table comes after it
+    failed: dict = field(default_factory=dict)          # this step's failed proofs: command -> what failed, without line numbers (stuck.py); emptied when the step ends
+    stuck: bool = False                                 # the last check failed with the same failure as the step's try before: the model's approach isn't working
 
 
 @dataclass

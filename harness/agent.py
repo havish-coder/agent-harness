@@ -34,6 +34,7 @@ from harness.providers.base import Provider, ProviderError, StreamingProvider, T
 from harness.security.permissions import CHANGES, AskForChanges, Decision, Permissions
 from harness.security.redact import redact
 from harness.security.taint import fence
+from harness.stuck import failure_signature
 from harness.tools.base import EDIT_TOOLS, Tool
 from harness.tools.registry import ToolRegistry, validate_arguments
 
@@ -56,6 +57,9 @@ MAX_CONTINUES = 2  # a reply cut off by the output limit is continued at most th
 CUT_NOTE = ("[Note from the harness: your reply was cut off by the output limit. "
             "Continue exactly where it stopped: no recap, no repeated text.]")
 MAX_SAME_CALL = 4  # the same call with the same result this many times in one request ends it: telling the model has not helped (ADR 0068)
+MAX_SAME_ERROR = 4  # the same failure this many times in a row ends the request, whatever the arguments (the model rewrites, the error stays)
+SAME_ERROR_NOTE = ("[note: this is the same error as your last attempt. Your approach is not working, so do not make the same fix again: "
+                   "read the file and the error again, change the approach, or make a smaller change.]")
 MAX_LOOPS = 2      # a model that repeats itself is stopped and told at most this many times per request (ADR 0068)
 LOOP_NOTE = ("[Note from the harness: you were writing the same thing over and over, so you were stopped. Take one small step now: read the file again, or run it, "
              "or change one function only.]")
@@ -196,6 +200,7 @@ class Agent:
         self.add(Message.user(user_input, checkpoint=secrets.token_hex(4)))
         self.stop_reason = None
         seen: dict[str, tuple[str, int]] = {}   # call → (result, times seen), for note_repeats
+        failing, in_a_row = None, 0             # the last failure's signature and how many times in a row it came (stuck.py)
 
         try:
             for _ in range(self.max_steps):  # stop condition #2: never loop forever
@@ -290,7 +295,14 @@ class Agent:
                     outcomes = self.execute_outcomes(batch)
                     for call, (result, ran) in zip(batch, outcomes, strict=True):  # in the order the model asked
                         result = self.hide_secrets(call, result)
-                        result = self.note_repeats(seen, call, result)
+                        sig = failure_signature(call.name, result, lines=False) if ran else None   # a rewrite moves the error a line or two; a refusal isn't the code failing
+                        if sig:
+                            failing, in_a_row = sig, in_a_row + 1 if sig == failing else 1
+                        elif ran and call.name in (*EDIT_TOOLS, "run_shell"):        # only a write or a command that worked ends the run; a read between tries doesn't
+                            failing, in_a_row = None, 0
+                        noted = self.note_repeats(seen, call, result)
+                        # note_repeats says much the same: when it spoke, ours stays quiet
+                        result = f"{result}\n\n{SAME_ERROR_NOTE}" if sig and in_a_row >= 2 and noted == result else noted
                         from_hooks = self.post_hooks(call, result) if ran else ""     # the user's own words: not fenced
                         self.on_event("tool_result", (call, result + from_hooks))
                         note = self.call_notes(call) if self.call_notes and ran and not result.startswith("Error") else ""
@@ -304,6 +316,9 @@ class Agent:
                 if any(times >= MAX_SAME_CALL for _, times in seen.values()):
                     self.stop_reason = "stuck"
                     return f"(stopped: the model made the same call {MAX_SAME_CALL} times and got the same result each time)"
+                if in_a_row >= MAX_SAME_ERROR:
+                    self.stop_reason = "stuck"
+                    return f"(stopped: the model got the same error {MAX_SAME_ERROR} times in a row, whatever it changed)"
                 if saving:                            # the harness wrote the files: nothing is left for the model to say, unless it was to run them
                     note = self.open_work()
                     if note:

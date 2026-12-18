@@ -114,6 +114,7 @@ from harness.security.sandbox import hint as sandbox_hint
 from harness.security.taint import SYSTEM_RULE, fence, unfenced
 from harness.security.trust import is_trusted
 from harness.skills import listing_text, load_skills, make_skill_tools
+from harness.stuck import normalise
 from harness.styles import BUILTIN, Style
 from harness.tasks import TaskManager
 from harness.todo import TodoItem, TodoList, from_messages, make_todo_tools, nudge_text, numbered_items
@@ -1183,14 +1184,24 @@ class Session:
     def run_proof(self, bench: Bench, proof):
         """One proof, asked about first, shown as one line and put in the audit log. Declined if it may not run."""
         result = bench.check(proof, self.allow_proof)
+        pr, stuck = self.proving, False
+        if result.verdict == "failed":                 # the same failure as this proof's last try, once the code's line numbers are dropped
+            tail = [x for x in result.output.splitlines() if x.strip()][-1:]
+            sig = normalise(f"{result.why} {' '.join(tail)}", lines=False)
+            stuck = pr.failed.get(proof.command) == sig
+            pr.failed[proof.command] = sig
+            pr.stuck = pr.stuck or stuck
+        else:
+            pr.failed.pop(proof.command, None)
         self.on_event("proof", (proof.command, result.verdict, " ".join(f"{result.why} {result.output}".split())[:160]))
-        self.audit("proof", command=proof.command, verdict=result.verdict, exit=result.code, why=result.why or None)
+        self.audit("proof", command=proof.command, verdict=result.verdict, exit=result.code, why=result.why or None, stuck=stuck or None)
         return result
 
     def check_step(self) -> Check | None:
         """Run the proofs after the step in hand: every earlier one that exited 0 first (a page is left out), so the commands find the state they need, and one
         that was proved and fails now is a step this one broke; then this step's own. None: nothing to run and nothing hurt."""
         pr = self.proving
+        pr.stuck = False
         broken = [f for f, before in pr.backup.items() if parses(before) and not parses(snapshot(self.ws, [f])[f])]
         hurt = f"{', '.join(broken)} doesn't parse" if broken else ""
         if pr.now is None and not pr.earlier:
@@ -1209,6 +1220,7 @@ class Session:
     def conclude(self, k: int, check: Check | None) -> None:
         """Step `k` is over, after its last try: undo it if it broke the file or a step that was proved (D3), and keep what happened for the table."""
         pr = self.proving
+        pr.failed.clear()                                  # the next step starts afresh
         verdict = (check.verdict if check else None) or "no harness proof of its own"
         if check and check.hurt:
             self.put_back(k, check.hurt)

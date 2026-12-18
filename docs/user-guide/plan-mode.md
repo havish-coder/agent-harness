@@ -102,6 +102,9 @@ code that doesn't parse, a merge the harness refuses, a reply that repeats itsel
 redacted like any read, and their text never enters the conversation: the main agent gets a note per step and re-reads the file before it edits it. Steps with
 no harness proof, or in another language, still go to the main agent, and so does the last check. `/undo` undoes one specialist step at a time.
 
+**Stuck.** The harness also watches for the same error coming back, even when the model rewrites its code each time (a failed tool, a syntax error in a write, a failed command). The second time in a row it adds a note telling the model to change its approach; the fourth time it ends the request as stuck. Reading a file between tries doesn't
+start the count again; only a write or a command that works does. When a step's proof fails the same way as the step's last try, the audit log marks that proof `stuck`.
+
 Because a helper sees only its step, the split is told to copy into each step the commands, file formats and names of your request that it needs. The harness
 checks: a command line or a quoted text of your request that is in no step makes it ask for the split once more, naming them (ADR 0075). What is still missing
 is shown with the plan as "From your request, in no step: ...". With `specialists` on, a Python step whose proof the harness can't run or judge gets one from
