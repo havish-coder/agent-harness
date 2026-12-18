@@ -745,7 +745,7 @@ async function settingsDrawer(box) {
   box.appendChild(el("h3", "", "Connect your LLM"));
   const provider = el("select"), model = el("input"), url = el("input"), key = el("div");
   for (const p of s.providers) provider.appendChild(new Option(p.name, p.name, false, p.name === s.provider));
-  model.value = s.model;
+  model.placeholder = s.model;               // ponytail: a filled-in value filters the list down to itself, hiding every other model
   model.setAttribute("list", "models");
   const list = box.appendChild(el("datalist"));
   list.id = "models";
@@ -768,7 +768,8 @@ async function settingsDrawer(box) {
   const actions = box.appendChild(el("div", "row-buttons"));
   button(actions, "Connect", "yes", async () => {
     closeDrawer();
-    const r = await api("/api/connect", { provider: provider.value, model: model.value, base_url: url.value });
+    const r = await api("/api/connect", { provider: provider.value,
+      model: model.value.trim() || (provider.value === s.provider ? s.model : ""), base_url: url.value });
     if (r.error) system("warn", r.error);
   });
   box.appendChild(el("div", "hint", "The chat carries on with the new model. Background commands and MCP servers are restarted."));
