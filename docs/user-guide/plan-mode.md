@@ -67,6 +67,10 @@ Each check first runs the earlier steps' commands that worked, so `commit` finds
 - when a try fails **the same way as the try before** (the same message, line numbers ignored), the next try is **fresh**: the step's earlier tries are cut out of the
   conversation, its files are put back as they were before the step (a file the step itself made stays, and the model is told to write it
   again from scratch), and the request is the step again with what was tried, the failure and "use a different approach".
+  When the failure names an error (a Python traceback, say), the **harness searches the web for it** (not the model; setting `web_search`, and not if a rule denies the tool):
+  only a cleaned query goes out to DuckDuckGo: the error's class and the plain words of its message, never a path, quoted value, number, address, or your user,
+  folder or file names, and nothing is searched if fewer than two such words are left. The results arrive as a `web_search` result in the chat, **untrusted** like any web
+  page (fenced; the plan's proofs ask you again afterwards). A search that fails (offline, refused) is one info line and the fresh start goes on without it.
   A small model copies what it sees; a fresh start leaves nothing to copy. `/rewind` to a request that was cut out says it can't go back that far;
 - after its last try, a step that broke a proved step, or left a `.py` file that no longer parses, is **undone**: its files are put back as they were (`/undo` still
   works), and the model is told;

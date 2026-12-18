@@ -9,6 +9,7 @@ is below 1.0, minor releases may contain breaking changes.
 ## [Unreleased]
 
 ### Added
+- A step that failed the same way twice is searched on the web by the harness (only a cleaned error query leaves the machine); the results come back untrusted, as a `web_search` result in the fresh retry.
 - A thinking model for planning only (ADR 0076, setting `plan_model`): plan mode switches to it, your yes to the plan switches back to `model`. When every step of
   a plan is proved and still passes, and the plan covers the whole request, the plan ends without the model's last check. While a plan is built the status line
   says *step 3 of 10 · writing · 412 tokens*.

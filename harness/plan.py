@@ -99,8 +99,8 @@ RETRY_STEP = """Step {k} of {n} isn't proved yet: no command that uses it has su
 {step}
 
 Look at the file as it is now, find what is wrong, fix only that, and run the command that proves it."""
-# The same failure came back (stuck.py): the tries are cut out of the chat and the file is put back, so the model has nothing to copy. `search` is the place
-# for what the harness looked up about the error (empty until then).
+# The same failure came back (stuck.py): the tries are cut out of the chat and the file is put back, so the model has nothing to copy. `search` is one line about what the harness
+# looked up on the web about the error (empty when it didn't).
 FRESH_RETRY = """{request}
 
 The harness started this step again: its last tries failed the same way, so they were removed from the chat. {files}
