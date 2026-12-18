@@ -105,15 +105,18 @@ def test_progress_is_sent_at_most_once_a_second_and_counts_thinking_and_text(tmp
     s.on_event("model_call", None)
     for i in range(5):
         s.on_event("thinking_delta" if i % 2 else "text_delta", "x")
-    assert [d for k, d in s.ui.events if k == "progress"] == ["thinking · 1 tokens"]               # one in the first second
+    assert [d for k, d in s.ui.events if k == "progress"] == ["writing · 1 tokens"]               # one in the first second
     now[0] += 1.0
     s.step_label = "step 3 of 10"
     s.on_event("text_delta", "x")
-    assert [d for k, d in s.ui.events if k == "progress"][-1] == "step 3 of 10 · 6 tokens"
+    assert [d for k, d in s.ui.events if k == "progress"][-1] == "step 3 of 10 · writing · 6 tokens"
     s.on_event("model_call", None)
     now[0] += 1.0
     s.on_event("text_delta", "x")
-    assert [d for k, d in s.ui.events if k == "progress"][-1] == "step 3 of 10 · 1 tokens"
+    assert [d for k, d in s.ui.events if k == "progress"][-1] == "step 3 of 10 · writing · 1 tokens"
+    now[0] += 1.0
+    s.on_event("thinking_delta", "x")
+    assert [d for k, d in s.ui.events if k == "progress"][-1] == "step 3 of 10 · thinking · 2 tokens"
 
 
 def test_the_step_label_follows_the_plan(tmp_path, monkeypatch):

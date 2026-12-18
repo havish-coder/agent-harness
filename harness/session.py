@@ -449,7 +449,8 @@ class Session:
             self.gen_tokens += 1                           # ponytail: a delta is about one token; the real count comes with model_reply
             if time.monotonic() - self.gen_at >= 1:        # once a second at most: the web server keeps only the last 5000 events
                 self.gen_at = time.monotonic()
-                self.ui("progress", f"{self.step_label or 'thinking'} · {self.gen_tokens:,} tokens")
+                doing = "thinking" if kind == "thinking_delta" else "writing"
+                self.ui("progress", f"{self.step_label + ' · ' if self.step_label else ''}{doing} · {self.gen_tokens:,} tokens")
 
     # --- limits and the audit log (Lesson 34) ---------------------------------------------------
     def limit_reason(self) -> str | None:

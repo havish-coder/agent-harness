@@ -364,8 +364,7 @@ function show(e, live = true) {
           if (follow) chat.scrollTop = chat.scrollHeight;
         });
       }
-      setState("Writing…");
-      break;
+      break;                               // the status line is the server's progress text ("writing · 412 tokens"), sent once a second
     }
     case "rendered":                       // the reply ended or was cut off: its final rendering, even if no answer follows
       if (stream) { stream.rendered = e.markdown; stream.body.innerHTML = md(e.markdown); }
