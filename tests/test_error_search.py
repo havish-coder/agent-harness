@@ -6,8 +6,15 @@ import pytest
 from harness import cli
 from harness.chats import replay
 from harness.stuck import search_query
+from harness.tools import base
 from tests.test_fresh_retry import FRESH, go, spy, text_done
 from tests.test_proof_flow import WATCH, drive, program, step
+
+
+@pytest.fixture(autouse=True)
+def keep_scale(monkeypatch):
+    """A session sets the tool limits from its window: put them back after each test, or a later test file sees this one's."""
+    monkeypatch.setattr(base, "SCALE", base.SCALE)
 
 TRACE = 'Traceback (most recent call last):\n  File "C:\\Users\\someone\\proj\\minigit.py", line 3, in <module>\n    x\n'
 

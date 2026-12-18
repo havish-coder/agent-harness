@@ -1,9 +1,18 @@
 """A step that fails the same way twice is retried in a fresh chat: its broken tries are cut out and its file is put back (C3), and a step gets two retries (C5)."""
+import pytest
+
 from harness import cli
 from harness.chats import replay
 from harness.plan import MAX_RETRIES
+from harness.tools import base
 from tests.test_proof_flow import WATCH, drive, program, requests, step
 from tests.test_stuck import audited, bad
+
+
+@pytest.fixture(autouse=True)
+def keep_scale(monkeypatch):
+    """A session sets the tool limits from its window: put them back after each test, or a later test file sees this one's."""
+    monkeypatch.setattr(base, "SCALE", base.SCALE)
 
 FRESH = "started this step again"
 
