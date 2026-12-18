@@ -70,7 +70,7 @@ Each check first runs the earlier steps' commands that worked, so `commit` finds
   ends there with the table: the model isn't asked to check again. Otherwise the model gets the last check, told which steps fail now or have no proof, and the
   table comes after it.
 
-While a plan is built, the status line says where it is and how much the model has written in this reply: *step 3 of 10 · 412 tokens* (in the terminal under the
+While a plan is built, the status line says where it is and how much the model has written in this reply: *step 3 of 10 · writing · 412 tokens* (in the terminal under the
 streaming answer, on the web page in the status line; at most once a second).
 
 **What the yes covers.** Only commands of one plain form are run: `python FILE.py ARG ...`, several joined with `&&`, where `FILE.py` is a file of the plan and the

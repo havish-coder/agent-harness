@@ -17,7 +17,7 @@ tool calls, at 27.8 tokens a second warm, but it can think for 1,500 tokens on a
 - **The last check without the model when nothing is wrong:** when the steps are done the harness re-runs every proof that exited 0 (as the table always did).
   If every step was proved, every one still passes, and the coverage check found nothing of the request left out, the plan ends with the table. Otherwise the
   model gets `LAST_CHECK` with one more sentence naming the steps that fail now or have no proof.
-- **Progress:** while the model writes, a `progress` event says "step k of n · N tokens" (or "thinking · N tokens"), at most once a second (the web server keeps
+- **Progress:** while the model writes, a `progress` event says "step k of n · writing · N tokens" ("thinking" while it thinks; no step outside a plan), at most once a second (the web server keeps
   only its last 5,000 events). A streamed piece counts as one token.
 
 ## Consequences
