@@ -204,11 +204,77 @@ CHECKS = [("init makes the repository", check_init), ("a blob's name is Git's", 
           ("git itself can read it", check_git_agrees), ("branches and checkout", check_branches), ("push", check_push), ("the web page", check_page)]
 
 
-def judge(program: Path) -> list[tuple[str, str]]:
+TODO_REQUEST = """Build a to-do list program in one Python file, todo.py, standard library only. The tasks are kept in todo.json in the current folder.
+
+Commands:
+  python todo.py add TEXT        add a task and print its number: 1, 2, 3 ..., a number is never used twice
+  python todo.py list            one line per task, in order: "<number> [ ] <text>", or "<number> [x] <text>" once it is done; "no tasks" when there are none
+  python todo.py done NUMBER     mark the task done
+  python todo.py remove NUMBER   delete the task
+A NUMBER that isn't a task prints an error and exits with status 1.
+
+Make a plan, build it, and test every command."""
+
+
+def todo_line(out, n, mark, text):
+    assert re.search(rf"^\s*{n}\s+\[{mark}\]\s+{text}\s*$", out, re.M), f"no line '{n} [{mark}] {text}' in: {' | '.join(out.splitlines())[:100]}"
+
+
+def todo_two(p):
+    b = Bench(p)
+    assert "1" in b.run("add", "buy milk") and "2" in b.run("add", "walk dog"), "add doesn't print 1, then 2"
+    return b
+
+
+def check_todo_empty(p):
+    assert "no tasks" in Bench(p).run("list").lower()
+
+
+def check_todo_add(p):
+    out = todo_two(p).run("list")
+    todo_line(out, 1, " ", "buy milk")
+    todo_line(out, 2, " ", "walk dog")
+    assert out.index("buy milk") < out.index("walk dog"), "not in order"
+
+
+def check_todo_done(p):
+    b = todo_two(p)
+    b.run("done", "1")
+    out = b.run("list")
+    todo_line(out, 1, "x", "buy milk")
+    todo_line(out, 2, " ", "walk dog")
+
+
+def check_todo_remove(p):
+    b = todo_two(p)
+    b.run("remove", "2")
+    assert "walk dog" not in b.run("list"), "the task is still listed"
+    assert "3" in b.run("add", "read"), "a number was used twice"
+    todo_line(b.run("list"), 3, " ", "read")
+
+
+def check_todo_saved(p):
+    b = todo_two(p)
+    assert "buy milk" in json.dumps(json.loads((b.root / "todo.json").read_text(encoding="utf-8"))), "todo.json doesn't hold the tasks"
+
+
+def check_todo_bad(p):
+    b = todo_two(p)
+    done = subprocess.run([sys.executable, "minigit.py", "done", "99"], cwd=b.root, capture_output=True, text=True, timeout=20)
+    assert done.returncode == 1 and "Traceback" not in done.stderr, f"status {done.returncode}" + (", with a traceback" if "Traceback" in done.stderr else "")
+
+
+TODO_CHECKS = [("list with no tasks", check_todo_empty), ("add and list", check_todo_add), ("done", check_todo_done), ("remove, numbers not reused", check_todo_remove),
+               ("saved in todo.json", check_todo_saved), ("a bad number: error and status 1", check_todo_bad)]
+# --task: the request, its checks, and the file it must make
+TASKS = {"minigit": (REQUEST, CHECKS, "minigit.py"), "todo": (TODO_REQUEST, TODO_CHECKS, "todo.py")}
+
+
+def judge(program: Path, checks=CHECKS) -> list[tuple[str, str]]:
     if not program.is_file():
-        return [(name, "there is no minigit.py") for name, _ in CHECKS]
+        return [(name, f"there is no {program.name}") for name, _ in checks]
     out = []
-    for name, check in CHECKS:
+    for name, check in checks:
         try:
             check(program)
             out.append((name, ""))
@@ -219,8 +285,8 @@ def judge(program: Path) -> list[tuple[str, str]]:
     return out
 
 
-def find(root: Path) -> Path:
-    return next(iter(sorted(root.rglob("minigit.py"), key=lambda p: len(p.parts))), root / "minigit.py")
+def find(root: Path, name: str = "minigit.py") -> Path:
+    return next(iter(sorted(root.rglob(name), key=lambda p: len(p.parts))), root / name)
 
 
 def build(args, tag: str = "") -> tuple[Path, dict]:
@@ -231,6 +297,7 @@ def build(args, tag: str = "") -> tuple[Path, dict]:
     from harness.tui.plain import PlainUI
     from harness.workspace import Workspace
     config.USER_DIR = Path(tempfile.mkdtemp())
+    request, _, name = TASKS[getattr(args, "task", "minigit")]
     root = Path(tempfile.mkdtemp(prefix="build-")) / "mini-github"
     root.mkdir()
     set_trusted(root, config.USER_DIR, True)
@@ -238,7 +305,7 @@ def build(args, tag: str = "") -> tuple[Path, dict]:
     specialist_calls = []
     out_dir = Path(args.out).parent if getattr(args, "out", None) else Path(tempfile.mkdtemp(prefix="minigit-out-"))
     out_dir.mkdir(parents=True, exist_ok=True)
-    before_last = out_dir / f"minigit.before_last_check{tag}.py"
+    before_last = out_dir / f"{Path(name).stem}.before_last_check{tag}.py"
     before_last.unlink(missing_ok=True)
 
     class UI(PlainUI):
@@ -271,7 +338,7 @@ def build(args, tag: str = "") -> tuple[Path, dict]:
         def request(self, text):
             """What the harness sends the model by itself: at the last check, keep the program as the steps left it."""
             self.info(text)
-            if text.startswith("All ") and "steps are done" in text and (program := find(root)).is_file():
+            if text.startswith("All ") and "steps are done" in text and (program := find(root, name)).is_file():
                 shutil.copy(program, before_last)
 
         def ask_choice(self, question, options):
@@ -284,10 +351,12 @@ def build(args, tag: str = "") -> tuple[Path, dict]:
     def approve(call, tool, decision=None):
         command = str(call.arguments.get("command", ""))
         return call.name in (*EDIT_TOOLS, "web_search") or (
-            call.name == "run_shell" and not UNSAFE.search(command) and all(SAFE.match(part.strip()) for part in re.split(r"&&|\|\||[;|\n]", command) if part.strip()))
+            call.name == "run_shell" and not UNSAFE.search(command) and all(SAFE.match(part.strip()) for part in re.split(r"&&|\|\||[;|\n]", re.sub(r"\"[^\"]*\"|'[^']*'", '""', command)) if part.strip()))   # a ; inside quotes isn't a new command
 
     start, ui = time.time(), UI()
     extra = {} if getattr(args, "specialists", None) is None else {"specialists": args.specialists}
+    if getattr(args, "plan_model", None):
+        extra["plan_model"] = args.plan_model      # (a tree from before stage G-a has no such setting: then leave it out)
     s = Session(Settings(model=args.model, engine=args.engine, context_window=args.window, save_chats=False, auto_memory="off", journal="off",
                          permission_mode="plan", **extra), Workspace(root), ui, approve)
 
@@ -296,10 +365,10 @@ def build(args, tag: str = "") -> tuple[Path, dict]:
             from contextlib import nullcontext
             return nullcontext()
     try:
-        cli.run_turn(s, Watcher(), REQUEST)
+        cli.run_turn(s, Watcher(), request)
     finally:
         s.close()
-    return find(root), {"seconds": round(time.time() - start), "calls": len(log), "specialists": s.settings.specialists, "specialist_calls": len(specialist_calls),
+    return find(root, name), {"model": s.provider.model, "seconds": round(time.time() - start), "calls": len(log), "specialists": s.settings.specialists, "specialist_calls": len(specialist_calls),
                         "stop": s.agent.stop_reason, "before_last_check": str(before_last) if before_last.is_file() else None}
 
 
@@ -312,20 +381,23 @@ def main() -> None:
     ap.add_argument("--check", type=Path)
     ap.add_argument("--out", type=Path)
     ap.add_argument("--specialists", action=argparse.BooleanOptionalAction, default=None)
+    ap.add_argument("--plan-model", help="the model plan mode plans with (stage G-a); left out: none")
+    ap.add_argument("--task", choices=TASKS, default="minigit", help="todo: a small program with six checks, a run takes minutes")
     args = ap.parse_args()
+    _, checks, name = TASKS[args.task]
     rows = []
     for run in range(1 if args.check else args.runs):
-        program, facts = (args.check / "minigit.py", {}) if args.check else build(args, f".run{run + 1}" if args.runs > 1 else "")
-        results = judge(program)
+        program, facts = (args.check / name, {}) if args.check else build(args, f".run{run + 1}" if args.runs > 1 else "")
+        results = judge(program, checks)
         passed = sum(not why for _, why in results)
         row = facts | {"passed": passed, "results": results, "program": str(program)}
-        print(f"\nrun {run + 1}: {passed}/{len(CHECKS)} {facts}\n  {program}")
+        print(f"\nrun {run + 1}: {passed}/{len(checks)} {facts}\n  {program}")
         for name, why in results:
             print(f"  {'ok  ' if not why else 'FAIL'} {name}" + (f": {why}" if why else ""))
         if facts.get("before_last_check"):                  # the program as the steps left it, before the last check
-            earlier = judge(Path(facts["before_last_check"]))
+            earlier = judge(Path(facts["before_last_check"]), checks)
             row |= {"before_passed": sum(not why for _, why in earlier), "before_results": earlier}
-            print(f"  before the last check: {row['before_passed']}/{len(CHECKS)}  {facts['before_last_check']}")
+            print(f"  before the last check: {row['before_passed']}/{len(checks)}  {facts['before_last_check']}")
             for name, why in earlier:
                 if bool(why) != bool(dict(results)[name]):
                     print(f"  {'ok  ' if not why else 'FAIL'} {name} (before the last check)" + (f": {why}" if why else ""))

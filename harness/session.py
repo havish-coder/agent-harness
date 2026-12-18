@@ -302,6 +302,8 @@ class Session:
                                          fallback=self.make_provider(settings.fallback_model)
                                          if settings.fallback_model else None,
                                          on_retry=ui.retry)
+        if settings.permission_mode == "plan" and settings.plan_model and settings.plan_model != settings.model and self.use_model(settings.plan_model):
+            self.model_before_plan = settings.model      # started in plan mode (--mode plan): plan with plan_model too, as /plan would
         self.costs = CostTracker(settings.provider, self.provider.model, settings.prices)
         self.permissions = Permissions.from_settings(ws, settings.permission_mode, settings.permissions)
         self.permissions.taint.trusted = is_trusted(ws.root, config.USER_DIR)

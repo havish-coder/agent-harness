@@ -34,6 +34,13 @@ def test_plan_mode_uses_the_plan_model_and_leaving_it_goes_back_without_touching
     assert s.ui.infos == ["planning with think:1", "building with build:1"]
 
 
+def test_a_session_that_starts_in_plan_mode_plans_with_the_plan_model_and_builds_with_its_own(tmp_path, monkeypatch):
+    s = planning(tmp_path, monkeypatch, permission_mode="plan")
+    assert s.provider.model == "think:1" and s.model_before_plan == "build:1"
+    s.set_mode("default")
+    assert s.provider.model == "build:1" and s.settings.model == "build:1"
+
+
 def test_no_plan_model_or_the_same_model_changes_nothing(tmp_path, monkeypatch):
     s = make_session(tmp_path, monkeypatch, ui=Rec(), model="build:1")
     s.set_mode("plan")
