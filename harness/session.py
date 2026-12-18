@@ -1047,8 +1047,10 @@ class Session:
                 self.plan_size = 0
                 broken = self.rerun_proofs()
                 unproved = sorted((broken or set()) | {k for k, _, what in pr.table if what != "proved"})
-                if broken == set() and not unproved and len(pr.table) == n and not self.plan_missing:      # every step proved, still, and none of the request left out: no model check
+                if broken == set() and not unproved and len(pr.table) == n:      # every step proved, still: no model check (owner: for every model)
                     self.show_table(broken, "the proofs, run again (all proved, so no last check):")
+                    if self.plan_missing:                # ... but what no step built is said, not dropped
+                        self.ui.info("not built by any step: " + "; ".join(self.plan_missing) + ". Ask for it next.")
                     self.end_plan()
                     return None
                 pr.final = True

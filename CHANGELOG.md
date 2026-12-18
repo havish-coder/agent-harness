@@ -32,6 +32,7 @@ is below 1.0, minor releases may contain breaking changes.
   calls arrive whole: Ollama drops one the model got slightly wrong without an error. Nothing to download; Ollama takes over when it can't be used.
 
 ### Changed
+- When every step's proof passes, the plan ends without the model's last check for every model, even if part of the request is in no step; that part is named under the table instead.
 - The split of a plan into steps runs on `model`, not on `plan_model` (a thinking model took about 8 minutes on that formatting job, an instruct one 1-2); a revision or keep-planning answer puts the plan model back.
 - Plan mode refuses what changes the project and nothing else (ADR 0070). `ls`, `cat`, `head`, `tail`, `wc` and `grep` on files in the workspace run, in plan mode and without a question in the others (bash only);
   saving or deleting a note and stopping a background task ask instead of being refused.

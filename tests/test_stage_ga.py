@@ -122,9 +122,9 @@ def test_a_proof_that_fails_now_gets_the_last_check_with_its_step_named(tmp_path
     assert any("run again after the last check" in i and "(it fails now)" in i for i in s.ui.infos)
 
 
-def test_all_proved_but_part_of_the_request_in_no_step_still_gets_the_last_check(tmp_path, monkeypatch):
-    """Seen live: a plan left out push and the web page, and every step "passed"."""
-    s = drive(tmp_path, monkeypatch, [*step(program(1), 1), *step(program(2), 2), *step(program(3), 3), text("Checked.")])
+def test_all_proved_but_part_of_the_request_in_no_step_skips_the_last_check_and_says_what_is_missing(tmp_path, monkeypatch):
+    """Owner (G-c): every model skips its last check when every proof passes; what no step built is shown instead of dropped."""
+    s = drive(tmp_path, monkeypatch, [*step(program(1), 1), *step(program(2), 2), *step(program(3), 3)])
     monkeypatch.setattr(s, "rerun_proofs", lambda: set())
     real = s.next_step
 
@@ -133,7 +133,8 @@ def test_all_proved_but_part_of_the_request_in_no_step_still_gets_the_last_check
         return real()
     monkeypatch.setattr(s, "next_step", keep_missing)
     cli.run_turn(s, WATCH, "build a mini git")
-    assert len(requests(s)) == 5 and requests(s)[-1].startswith("All 3 steps are done")
+    assert len(requests(s)) == 4 and s.plan_size == 0
+    assert "not built by any step: push. Ask for it next." in s.ui.infos
 
 
 # --- progress -----------------------------------------------------------------------------------------------------------------

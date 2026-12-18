@@ -66,8 +66,9 @@ Each check first runs the earlier steps' commands that worked, so `commit` finds
   (1,500 characters, secrets hidden);
 - after its second try, a step that broke a proved step, or left a `.py` file that no longer parses, is **undone**: its files are put back as they were (`/undo` still
   works), and the model is told;
-- when every step is done, every command that worked runs once more (ADR 0076). If each step was proved, still is, and the plan covers all of your request, the plan
-  ends there with the table: the model isn't asked to check again. Otherwise the model gets the last check, told which steps fail now or have no proof, and the
+- when every step is done, every command that worked runs once more (ADR 0076). If each step was proved and still is, the plan
+  ends there with the table: the model isn't asked to check again, whatever the model. A part of your request that no step built is named under the table
+  ("not built by any step: ... Ask for it next."). Otherwise the model gets the last check, told which steps fail now or have no proof, and the
   table comes after it.
 
 While a plan is built, the status line says where it is and how much the model has written in this reply: *step 3 of 10 · writing · 412 tokens* (in the terminal under the
