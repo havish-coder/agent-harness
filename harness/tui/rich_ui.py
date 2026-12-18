@@ -212,6 +212,11 @@ class RichUI:
             self.stop_spinner()
             self.stop_live()
             self.pending_warn = "  " + data         # printed by answer(), after the answer: a reprinted answer must not bury it
+        elif kind == "proof":
+            self.stop_spinner()
+            self.stop_live()
+            self.console.print(Text(f"  ↺ proof {data[1]}: {data[0]}" + (f" ({data[2]})" if data[2] else ""), style=self.dim))
+            self.start_spinner()
         elif kind == "interrupted":
             self.stop_spinner()
             self.stop_live()

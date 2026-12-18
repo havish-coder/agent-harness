@@ -239,6 +239,9 @@ def build(args) -> tuple[Path, dict]:
                 what = str(data.arguments.get("path") or data.arguments.get("command") or data.arguments.get("query") or "")[:70]
                 log.append(f"{data.name} {what}")
                 print(f"  {time.time() - start:5.0f} s  {data.name} {what}")
+            elif kind == "proof":                                   # the harness's own check of a step: its command, what it found, and why
+                log.append(f"PROOF {data[1]}")
+                print(f"  {time.time() - start:5.0f} s  proof {data[1]}: {data[0][:90]} {data[2][:80]}")
             elif kind in ("nudge", "not_run", "compact", "recovered_call", "saving_code"):
                 log.append(kind.upper())
                 print(f"  {time.time() - start:5.0f} s  [{kind}] {str(data)[:90] if isinstance(data, str) else ''}")

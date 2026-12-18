@@ -131,6 +131,7 @@ NOTES = {                  # events the page shows as one line
     "nudge": lambda note: f"{note_line(note)} — asking the agent to carry on",
     "not_run": lambda line: line,
     "notice": lambda text: text,
+    "proof": lambda d: f"proof {d[1]}: {d[0]}" + (f" ({d[2]})" if d[2] else ""),
     "saving_code": lambda call: SAVING.format(name=call.arguments["path"]),
     "recovered_call": lambda call: RECOVERED.format(name=call.name),
     "subagent_approval": lambda d: ("✓ " if d[0] else "✗ ") + d[1],
@@ -537,6 +538,7 @@ class WebApp:
                     self.ui.info("/bye ends a terminal session; here, close the tab (Ctrl+C in the server's terminal stops the server)")
         except KeyboardInterrupt:
             self.ui.error("stopped")
+            self.session.stop_steps("was stopped at")           # the plan ends with the request, and "accept file edits" with it (run_turn does this too: this is the backstop)
         except (ConfigError, ProviderError) as e:
             self.ui.error(str(e))
         except Exception as e:                     # a bug in one request mustn't take the server down

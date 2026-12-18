@@ -471,9 +471,10 @@ def test_a_plan_is_shown_and_approved_in_the_page(web):
     q, shown = upto[-1], next(e for e in upto if e["type"] == "plan")
     assert shown["text"] == plan and q["question"] == "What should happen with this plan?" and set(q["options"]) == {"y", "a", "e", "r", "k"}
     reply(w, q, "y")
-    w.events(after=q["_id"])
+    got = w.events(after=q["_id"])
     assert w.session.permissions.mode == "default"
-    assert [t.content for t in w.session.todos.items] == ["Edit shop/cart.py: multiply by quantity", "Run the tests"]
+    first = next(e for e in got if e["type"] == "todos")           # the list the approval started (the script runs out at the first step, which ends the plan, stage D)
+    assert [t["content"] for t in first["items"]] == ["Edit shop/cart.py: multiply by quantity", "Run the tests"]
 
 
 def test_a_reloaded_page_shows_results_without_the_fence_the_model_read(web, tmp_path):
@@ -491,8 +492,8 @@ def test_a_plan_written_as_the_answer_is_offered_edited_and_carried_out_in_the_p
     """Lesson 58: the model writes its plan as its answer; the page offers the choices, the plan can be edited in a box that starts with it,
     and accepting carries it out at once."""
     plan = "Goal: a greeting file.\n1. Write hello.txt\n2. Say what was done"
-    w = web([answer(plan), answer("no better steps"), wants(ToolCall("c1", "write_file", {"path": "hello.txt", "content": "hi"})), answer("Done: hello.txt written.")],
-            todo=False)
+    w = web([answer(plan), answer("no better steps"), answer("no better steps"), wants(ToolCall("c1", "write_file", {"path": "hello.txt", "content": "hi"})), answer("Done: hello.txt written.")],
+            todo=False)           # the plan is split before each question, and the edited one again (stage D): two replies that give no better steps
     w.session.set_mode("plan")
     w.send("plan a greeting file")
     q = asked(w)
@@ -506,7 +507,8 @@ def test_a_plan_written_as_the_answer_is_offered_edited_and_carried_out_in_the_p
     got = w.events(after=again["_id"])
     sent = [e["text"] for e in got if e["type"] == "user"]
     assert sent and sent[0].startswith("I edited your plan") and "file's size" in sent[0]
-    assert (tmp_path / "proj" / "hello.txt").read_text() == "hi" and w.session.permissions.mode == "accept-edits"
+    assert (tmp_path / "proj" / "hello.txt").read_text() == "hi"           # written without a question: "accept file edits" was on while the plan ran ...
+    assert w.session.permissions.mode == "default"                         # ... and the script ran out at the next step, which ended the plan and took it back (stage D)
 
 
 def test_what_an_answer_must_be():

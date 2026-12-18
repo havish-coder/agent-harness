@@ -137,6 +137,9 @@ class PlainUI:
             print(f"{DIM}  ({RECOVERED.format(name=data.name) if kind == 'recovered_call' else SAVING.format(name=data.arguments['path'])}){RESET}")
         elif kind == "not_run":
             self.pending_warn = "  " + data         # printed by answer(), after the answer: a reprinted answer must not bury it
+        elif kind == "proof":
+            self.end_line()
+            print(f"{DIM}  proof {data[1]}: {data[0]}" + (f" ({data[2]})" if data[2] else "") + RESET)
         elif kind == "interrupted":
             self.end_line()
             print(f"{DIM}  (stopped part-way: kept the calls that ran, files may be changed){RESET}")

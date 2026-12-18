@@ -642,7 +642,7 @@ def test_topics_are_split_into_steps_that_are_proved(tmp_path, monkeypatch):
     s = make_session(tmp_path, monkeypatch, mode="plan")
     s.ui.answers = ["a"]
     s.agent.approve = lambda call, tool, decision=None: True
-    s.agent.provider = ScriptedProvider([text(BUILD), text(SPLIT), *ran("a.py"), *ran("b.py"), *ran("c.py"), text("All checked.")])
+    s.agent.provider = ScriptedProvider([text(BUILD), text(SPLIT), *ran("minigit.py"), *ran("minigit.py"), *ran("store.py"), text("All checked.")])
     from contextlib import nullcontext
     from types import SimpleNamespace
 

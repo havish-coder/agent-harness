@@ -9,6 +9,10 @@ is below 1.0, minor releases may contain breaking changes.
 ## [Unreleased]
 
 ### Added
+- The harness runs each plan step's proof itself (ADR 0073). The split asks for `file | what to add | command | expected` before the plan question, which shows each step's command and
+  expectation, so one yes covers both. A `python FILE.py ARG...` proof runs in a fresh temporary folder with no shell and is judged by the harness: `prints TEXT`, `prints an id`, `creates PATH`, `page shows TEXT`;
+  a non-zero exit, a timeout, a Traceback or words such as *not found* fail it. Earlier proofs run first. A step that fails, or breaks a proved one, goes back once with the real output, and is undone if it
+  still breaks a proved step or leaves a file that doesn't parse. A table follows the last check. The yes covers only those commands, never a rule, hook or protected path, and ends after a web read.
 - `write_function` (ADR 0071): the model sends a whole function, method or class and the harness puts it into the Python file, keeping everything that wasn't sent. While an approved plan works on a Python
   file it replaces `edit_file`, where a small model sent the same old and new text in 49 of 75 edits. Deny and ask rules and hooks for `edit_file` cover it too.
 - An approved plan is carried out in small steps (ADR 0068): the harness has the model split it into `file | what to add | command that proves it` lines, sends them one at a time, and counts a step
@@ -33,6 +37,7 @@ is below 1.0, minor releases may contain breaking changes.
 - The "asking the agent to carry on" line says the real reason. Before, it always said the todo list had open items.
 
 ### Security
+- Esc, Ctrl+C or the page's Stop while a plan is split or proved now ends the plan and its "accept file edits" (it stayed on, and Ctrl+C ended the terminal session). An unexpected error does too.
 - Opening a project can no longer run its programs before you trust it (ADR 0072). `git status`, which runs what `.git/config` names, and `--worktree` wait for trust; `git`, `bash`, `ollama` and the others are
   found by full path, never in the folder you started in; MCP servers start outside an untrusted project.
 - A path such as `//server/share/x` is refused before it is looked up: looking contacted that computer, without a question.

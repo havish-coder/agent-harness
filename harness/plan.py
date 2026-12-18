@@ -61,11 +61,29 @@ Here is the plan they approved:
 Turn it into build steps for a programmer who does one at a time. Each step adds ONE small thing to one file and can be proved at once with one shell command. The first step \
 makes the smallest program that runs. When the user lists commands or features, give each its own step, in an order where each builds on the ones before. Leave nothing out.
 
-Write only the steps, one per line, 3 to 14 lines. Put a real file name first. Each line exactly like this:
-app.py | add the login command, which checks the password against users.json | python app.py login ann secret"""
+Write only the steps, one per line, 3 to 14 lines. Put a real file name first. Each line has four parts, exactly like this:
+app.py | add the login command, which checks the password against users.json | python app.py login ann secret | prints logged in
+
+The third part is ONE command that proves the step: python, then a .py file of the plan, then plain arguments (no argument starting with / or \\, none with .. ~ $ : | < >, no loops). \
+To prove a step that needs an earlier one, join the commands with &&. The files a.txt, b.txt and file.txt and an empty folder remote exist when it runs.
+The fourth part says what it must show, in one of these forms: prints TEXT (a few words the program prints; they are not in the command), prints an id (a 40-character hex id), \
+creates PATH (a file the command makes), page shows TEXT (the command starts a web page: write {{port}} where its port number goes)."""
 PROVEN_STEP = """File: {file}
 Add: {add}
 Prove it with: {proof}"""
+EXPECTED_FORM = re.compile(r"(?:prints|creates|page shows)\b", re.I)        # a fourth part that says what to expect (anything else is a pipe in the command)
+# The harness ran the step's own command in a clean folder (stage D): what it did, and what to fix. `head`: "isn't proved yet" or "broke step 1".
+RETRY_PROOF = """Step {k} of {n} {head}. The harness ran its own check in a clean folder:
+
+Command: {command}
+Result: {why}
+Expected: {expected}
+Output:
+{output}
+
+{step}
+
+Look at the file as it is now, find what is wrong, fix only that. The harness runs the check again after your answer."""
 IDLE_STEP = ("[Note from the harness: nothing happened in this step: no file was written and nothing was run. Do it now: make the change with write_file, write_function (Python) or edit_file, "
              "then run it with run_shell.]")
 RETRY_STEP = """Step {k} of {n} isn't proved yet: no command that uses it has succeeded since the last change.
@@ -114,11 +132,21 @@ def proven_steps(text: str) -> list[tuple[str, str]]:
         parts = [p.strip(" `*") for p in re.sub(r"^\s*(?:[-*]|\d{1,2}[.)])\s+", "", line).split("|")]
         if parts and parts[0].upper() == "FILE":               # it copied the word instead of naming the file
             parts = parts[1:]
-        if len(parts) > 3:
+        expected = ""
+        if len(parts) == 4 and EXPECTED_FORM.match(parts[3]):
+            parts, expected = parts[:3], parts[3]
+        elif len(parts) > 3:
             parts = [parts[0], parts[1], " | ".join(parts[2:])]                # a pipe in the command
         if len(parts) == 3 and all(parts) and re.fullmatch(r"[\w./\\ -]+\.\w{1,5}", parts[0]):
-            out.append((clean(f"{parts[0]}: {parts[1]}"), PROVEN_STEP.format(file=parts[0], add=parts[1], proof=parts[2])[:MAX_STEP_CHARS]))
+            out.append((clean(f"{parts[0]}: {parts[1]}"), proof_text(parts[0], parts[1], parts[2], expected)))
     return out[:MAX_ITEMS]
+
+
+def proof_text(file: str, add: str, proof: str, expected: str) -> str:
+    """The step as the model reads it. Cut from the description when it is too long: the proof and what to expect must stay whole."""
+    proof, expect = proof[:300], f"\nExpect: {expected[:150]}" if expected else ""
+    room = MAX_STEP_CHARS - len(PROVEN_STEP.format(file=file, add="", proof=proof)) - len(expect)
+    return PROVEN_STEP.format(file=file, add=add[:max(room, 40)], proof=proof) + expect
 
 
 def looks_like_plan(answer: str) -> bool:

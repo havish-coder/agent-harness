@@ -39,10 +39,41 @@ again by hand.)
 | `r` **Revise** | stay in plan mode and type what to change: the agent gets your words and proposes again |
 | `k` **Keep planning** (or Enter) | stay in plan mode: nothing changed |
 
-After a yes the harness carries the plan out **one step at a time** (ADR 0068). It first has the model split the plan into small steps, each with a command that
-proves it, and shows them; then it sends them one by one, as your messages. A step counts when a command has succeeded after the last change: one where nothing was
-written or run is sent back, one that isn't proved gets a second try, and at the end the whole is checked against your first request. Refuse a call or press Esc to stop;
-`/plan show` still has the plan.
+Before it asks, the harness has the model split the plan into small steps, and shows them **with the plan**, each with the command that proves it and what that command
+must show. Your one answer covers the plan and those commands. After a yes it sends the steps **one at a time** (ADR 0068), as your messages. Refuse a call or press Esc,
+Ctrl+C or the page's Stop to end the plan (accept-edits ends with it); `/plan show` still has the plan.
+
+### The harness runs the proofs itself (ADR 0073)
+In a Python project each step is a line `file | what to add | command | expected`. After the model's turn the harness runs the step's command itself, in a fresh
+temporary folder that holds the plan's `.py` files and the files `a.txt`, `b.txt`, `file.txt` and an empty folder `remote` (your `.env` and other protected files are
+never copied; `HOME` and the temp folders point inside it). The model's word that it worked isn't asked.
+
+| The step expects | It is proved when |
+|---|---|
+| `prints TEXT` | the output has TEXT (any case), and TEXT is not already in the command |
+| `prints an id` | the output has a 40-character hex id |
+| `creates PATH` | the command made that file (a folder doesn't count: name a file in it) |
+| `page shows TEXT` | the server the command starts answers on `http://127.0.0.1:<port>/` with TEXT. The harness picks a free port and puts it where the model wrote `{port}` |
+| anything else | it is "not checkable" |
+
+Whatever it expects, a run **fails** on a non-zero exit, after 15 seconds, on a Traceback, or when the output says *not found*, *usage:*, *unknown command*,
+*invalid* or *error* (unless the expected text says so itself). A program that prints "File file.txt not found" and exits 0 has failed.
+
+Each check first runs the earlier steps' commands that worked, so `commit` finds the repository that `init` made. Then:
+
+- **proved**: the next step comes;
+- **failed**, or **broke step N** (a step that was proved fails now): the step goes back to the model once, with the command, what was expected and the real output
+  (1,500 characters, secrets hidden);
+- after its second try, a step that broke a proved step, or left a `.py` file that no longer parses, is **undone**: its files are put back as they were (`/undo` still
+  works), and the model is told;
+- after the last check every command runs once more and you get a table of what became of each step.
+
+**What the yes covers.** Only commands of one plain form are run: `python FILE.py ARG ...`, several joined with `&&`, where `FILE.py` is a file of the plan and the
+arguments are plain words (no `/` or `\` at the start, no `..`, `~`, `$`, `:`, pipes, redirections or comments). No shell is started. Your yes covers exactly the
+commands it showed, and only where the permission check would have asked the plain "it can change things" question: an ask or deny rule, a hook or a protected path
+still asks or refuses, and after the chat reads a web page or other outside content the next proof asks again. A no stops the plan.
+
+A step whose command has another form, and every step of a project that isn't Python, keeps the model's own check: a command that succeeded after the last change.
 
 A small model can still fail at this: with `qwen3:4b-instruct`, building a mini Git from a detailed request passed at most 1 of 10 checks (`scripts/minigit_eval.py`).
 Look at the output of the proofs, not at "done".
@@ -89,4 +120,8 @@ isn't a plan.
 
 ## Limits
 - A plan is only as good as what the agent read before writing it, and nothing checks that the agent then follows it (the todo list and your approvals for each change are the checks).
+- The proofs are only as good as the expected parts the model wrote: `prints done` proves little. Read them in the question before you say yes.
+- A proof run is tidy, not a sandbox: the plan's program can still reach the rest of your disk and the network. Only the `.py` files the steps name are copied, so a helper module the model added
+  on its own fails with an ImportError. The words that mean failure match anywhere in the output, so a commit message "fix error" fails its step. Esc and Stop take effect when the running command
+  ends (up to 15 seconds). An undo leaves a new file the step made.
 - Plan mode doesn't make a read-only command safe to run from a page's instruction: the usual rules still apply to everything the agent reads. See [untrusted content](untrusted-content.md).

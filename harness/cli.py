@@ -134,27 +134,46 @@ def choose_chat(session: Session, ref: str | None, latest: bool, ui):
 
 
 def run_turn(session: Session, watcher: KeyWatcher, message: str, mentions: bool | str = True) -> None:
-    """Send one message to the agent and show the result and its cost. `mentions`: False attaches no @files (text the harness wrote),
-    a string attaches only those typed in it (a project's command, whose template is not yours)."""
+    """Send one message to the agent and show the result and its cost, then whatever the approved plan sends next: its steps, the harness's proofs of them,
+    the last check. `mentions`: False attaches no @files (text the harness wrote), a string attaches only those typed in it (a project's command,
+    whose template is not yours).
+    One key-watching block for each request, covering the agent, the plan question, the split and the proofs: Esc or Ctrl+C anywhere in it stops the plan,
+    and the watcher can't be nested, so this is a loop and not a call to itself."""
     ui, agent, costs = session.ui, session.agent, session.costs
-    if mentions is not False:
-        message, attached = expand_mentions(message, session.ws, None if mentions is True else mentions, session.settings.redact_secrets)
-    else:
-        attached = []
-    if attached:
-        ui.info("attached: " + ", ".join(attached))
-    before, cost_before = agent.usage.copy(), costs.cost()
-    try:
-        with watcher.watching():
-            answer = agent.run(message)
-    except KeyboardInterrupt:
-        ui.error("cancelled")
-        session.stop_steps("was cancelled at")
-        return
-    except ProviderError as e:
-        ui.error(str(e))
-        session.stop_steps("stopped at")
-        return
+    while True:
+        if mentions is not False:
+            message, attached = expand_mentions(message, session.ws, None if mentions is True else mentions, session.settings.redact_secrets)
+        else:
+            attached = []
+        if attached:
+            ui.info("attached: " + ", ".join(attached))
+        before, cost_before = agent.usage.copy(), costs.cost()
+        try:
+            with watcher.watching():
+                answer = agent.run(message)
+                report_turn(session, answer, before, cost_before)
+                message = session.after_plan(answer) or session.next_step()  # a plan written as an answer: accept and implement, or revise (Lesson 58)
+        except KeyboardInterrupt:
+            ui.error("cancelled")
+            session.stop_steps("was cancelled at")
+            return
+        except ProviderError as e:
+            ui.error(str(e))
+            session.stop_steps("stopped at")
+            return
+        except Exception:                                      # a bug in a proof must not leave the plan running with "accept file edits" on
+            session.stop_steps("stopped at")
+            raise
+        if not message:
+            session.end_plan()                                 # nothing more is coming: an approved plan's "accept file edits" ends here
+            return
+        (getattr(ui, "request", None) or ui.info)(message)      # the page shows it as your next message; the terminal as a line
+        mentions = False                                       # a step we wrote ourselves: whatever @ it holds came from a plan or a file
+
+
+def report_turn(session: Session, answer: str, before, cost_before) -> None:
+    """The answer, what the request cost, and the journal."""
+    ui, agent, costs = session.ui, session.agent, session.costs
     ui.answer(answer)
     turn = agent.usage - before
     cached = f" ({turn.cache_read_tokens:,} cached)" if turn.cache_read_tokens else ""
@@ -170,13 +189,8 @@ def run_turn(session: Session, watcher: KeyWatcher, message: str, mentions: bool
         ui.turn = (turn.input_tokens, turn.output_tokens)
     else:
         ui.usage_line(f"{turn.input_tokens:,} input{cached} + {turn.output_tokens:,} output tokens{turn.speed()} · {money}{context}")
-    session.after_turn(getattr(ui, "ask_choice", None))        # keep the progress journal up to date, or offer one (Lesson 42b)
-    follow = session.after_plan(answer) or session.next_step()  # a plan written as an answer: accept and implement, or revise (Lesson 58)
-    if follow:
-        (getattr(ui, "request", None) or ui.info)(follow)       # the page shows it as your next message; the terminal as a line
-        run_turn(session, watcher, follow, mentions=False)     # a step we wrote ourselves: whatever @ it holds came from a plan or a file
-    else:
-        session.end_plan()                                     # nothing more is coming: an approved plan's "accept file edits" ends here
+    # the journal question goes through session.ask_user: it steps the key watcher aside, which a bare ui.ask_choice would not
+    session.after_turn(session.ask_user if getattr(ui, "ask_choice", None) else None)      # keep the progress journal up to date, or offer one (Lesson 42b)
 
 
 def prompt_status(session: Session, reader) -> str:
@@ -393,6 +407,9 @@ def main(argv=None):
         try:
             if line and not handle_line(session, watcher, commands, line):
                 break
+        except KeyboardInterrupt:                # Ctrl+C while a plan runs must not end the session; run_turn stops the plan itself, this is the backstop
+            ui.error("cancelled")
+            session.stop_steps("was cancelled at")
         except Exception as e:                   # a bug in one command mustn't end the session (the web server does the same)
             ui.error(f"{type(e).__name__}: {e}")
 
