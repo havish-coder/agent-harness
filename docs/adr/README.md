@@ -82,3 +82,4 @@ Copy [the template](template.md) to `NNNN-short-title.md` with the next number.
 | [0073](0073-the-harness-runs-the-proofs-itself.md) | The harness runs each step's proof itself, and undoes a step that breaks what worked | Accepted |
 | [0074](0074-specialists-build-the-plan-steps.md) | A Builder and a Fixer, each in a clean chat, build the plan steps that have a harness proof | Accepted |
 | [0075](0075-the-split-carries-the-whole-request-and-a-tester-fills-missing-proofs.md) | The split must carry what the request names, and a Tester writes the proofs the split couldn't | Accepted |
+| [0076](0076-think-to-plan-build-without-and-no-last-check-when-every-step-is-proved.md) | Think to plan, build without it, and no last check when every step is proved | Accepted |

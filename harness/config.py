@@ -44,6 +44,7 @@ DEFAULT_LIMITS = {"tool_calls": 500, "cost": 5.0, "tokens": None, "minutes": Non
 class Settings:
     provider: str = "ollama"
     model: str | None = None
+    plan_model: str | None = None       # the model for plan mode (e.g. a thinking one); the plan's steps are built with `model`
     base_url: str | None = None
     fallback_model: str | None = None
     temperature: float | None = None
@@ -120,7 +121,7 @@ def layer_files(workspace: Path) -> list[tuple[str, Path]]:
 # What each setting accepts. (Spelled out rather than read from the annotations: clearer, and
 # the same on every Python version.)
 TYPES: dict[str, tuple] = {
-    "provider": (str,), "model": (str, type(None)), "base_url": (str, type(None)),
+    "provider": (str,), "model": (str, type(None)), "plan_model": (str, type(None)), "base_url": (str, type(None)),
     "fallback_model": (str, type(None)), "temperature": (int, float, type(None)),
     "context_window": (int, str), "min_speed": (int, float), "max_output_tokens": (int,), "max_steps": (int,), "stream": (bool,), "think": (bool,), "keep_alive": (str,), "engine": (str,),
     "shell": (str, type(None)), "max_retries": (int,), "prices": (dict,),

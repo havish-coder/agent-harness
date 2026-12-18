@@ -342,6 +342,9 @@ function show(e, live = true) {
       setState("Thinking…");
       thinking = null;
       break;
+    case "progress":
+      setState(e.text);
+      break;
     case "thinking_delta":
       thinking = thinking || chatItem(el("div", "msg thinking", ""));
       thinking.textContent += e.text;

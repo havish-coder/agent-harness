@@ -115,16 +115,16 @@ def test_with_no_one_to_ask_there_is_no_split(tmp_path, monkeypatch):
 # --- the whole flow ---------------------------------------------------------------------------------------------------------------------
 
 def test_every_step_is_proved_by_the_harness_and_nothing_is_asked(tmp_path, monkeypatch):
-    s = drive(tmp_path, monkeypatch, [*step(program(1), 1), *step(program(2), 2), *step(program(3), 3), text("All checked.")])
+    s = drive(tmp_path, monkeypatch, [*step(program(1), 1), *step(program(2), 2), *step(program(3), 3)])
     asked = []
     s.agent.approve = lambda call, tool, decision=None: asked.append((call.name, call.arguments.get("command"))) or True
     cli.run_turn(s, WATCH, "build a mini git")
     proofs = s.ui.proofs()
-    assert [v for _, v in proofs[-3:]] == ["proved"] * 3 and all(v == "proved" for _, v in proofs) and len(requests(s)) == 5          # 1 + 3 steps + the last check
+    assert [v for _, v in proofs[-3:]] == ["proved"] * 3 and all(v == "proved" for _, v in proofs) and len(requests(s)) == 4          # 1 + 3 steps, no last check
     assert ("run_shell", "python minigit.py init") not in asked and all(c in (None, "true") for _, c in asked)                      # the yes covered the commands
     assert s.permissions.mode == "default" and s.proving.approved == set() and s.plan_size == 0                                       # the plan is over
     table = next(i for i in s.ui.infos if "last check" in i)
-    assert table.count("proved") == 3 and "add the init command" in table and "undone" not in table
+    assert table.count(": proved") == 3 and "add the init command" in table and "undone" not in table
     assert not any(m.content and "The harness put" in m.content for m in s.agent.messages)
 
 

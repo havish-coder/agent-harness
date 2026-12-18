@@ -90,18 +90,18 @@ def test_the_flag_is_off_by_default_and_a_setting():
 
 
 def test_a_new_file_is_written_whole_then_a_function_is_merged_and_both_proofs_pass(tmp_path, monkeypatch):
-    s = specialists(tmp_path, monkeypatch, [block(V1), block(HELLO), text("All checked.")])
+    s = specialists(tmp_path, monkeypatch, [block(V1), block(HELLO)])
     run(s)
     assert [v for _, v in s.ui.proofs()] == ["proved"] * 5                                  # init; init and hello; and the two again after the last check
     assert "def hello" in code(s) and "def init" in code(s) and code(s).count("def main") == 1 and s.plan_size == 0
-    assert len(calls(s)) == 2 and len(requests(s)) == 2                                     # the main agent only saw the plan and the last check
+    assert len(calls(s)) == 2 and len(requests(s)) == 1                                     # the main agent only saw the plan (all proved: no last check)
     table = next(i for i in s.ui.infos if "last check" in i)
-    assert table.count("proved") == 2
+    assert table.count(": proved") == 2
     assert [e for e in s.ui.events if e[0] == "specialist"][0][1][:2] == ("builder", 1)
 
 
 def test_the_builder_sees_only_the_step_and_the_file_and_nothing_enters_the_main_chat(tmp_path, monkeypatch):
-    s = specialists(tmp_path, monkeypatch, [block(V1, prose="SPECIALIST-MARK"), block(HELLO), text("All checked.")])
+    s = specialists(tmp_path, monkeypatch, [block(V1, prose="SPECIALIST-MARK"), block(HELLO)])
     run(s)
     first, second = calls(s)
     assert [m.role for m in first] == ["system", "user"] and "The file doesn't exist yet" in first[1].content and "python minigit.py init" in first[1].content
@@ -113,7 +113,7 @@ def test_the_builder_sees_only_the_step_and_the_file_and_nothing_enters_the_main
 
 def test_a_reply_with_prose_and_two_blocks_takes_the_last_one_that_parses(tmp_path, monkeypatch):
     two = f"First try:\n```python\n{V1}```\nBetter:\n```python\ndef oops(:\n```\nand this:\n```python\n{V1}```\n```python\ndef broken(\n```"
-    s = specialists(tmp_path, monkeypatch, [text(two), block(HELLO), text("ok")])
+    s = specialists(tmp_path, monkeypatch, [text(two), block(HELLO)])
     run(s)
     assert code(s).count("def init") == 1 and "hello" in code(s)
 
@@ -133,7 +133,7 @@ def test_a_reply_without_a_block_goes_back_with_the_format_and_after_four_calls_
 @pytest.mark.parametrize("stop", ["loop", "max_tokens"])
 def test_a_reply_that_looped_or_was_cut_off_is_one_failed_call(tmp_path, monkeypatch, stop):
     bad = Reply(Message("assistant", "x" * 50), stop, Usage())
-    s = specialists(tmp_path, monkeypatch, [bad, block(V1), block(HELLO), text("ok")])
+    s = specialists(tmp_path, monkeypatch, [bad, block(V1), block(HELLO)])
     run(s)
     assert "def init" in code(s) and len(calls(s)) == 3
     assert [e[1][3].split(":")[0] for e in s.ui.events if e[0] == "specialist"][:2] == ["again", "ok"]
@@ -147,7 +147,7 @@ def test_a_provider_error_is_one_failed_call(tmp_path, monkeypatch):
                 raise ProviderError("the model is gone")
             return super().chat(messages, tools)
     s = specialists(tmp_path, monkeypatch, [])
-    s.agent.provider = Flaky([text("Goal: a mini git.\n\n1. minigit.py: init\n2. minigit.py: hello"), text(SPLIT2), block(V1), block(HELLO), text("ok")])
+    s.agent.provider = Flaky([text("Goal: a mini git.\n\n1. minigit.py: init\n2. minigit.py: hello"), text(SPLIT2), block(V1), block(HELLO)])
     run(s)
     assert "def hello" in code(s) and len(calls(s)) == 2                                    # (the failed call never reached the scripted model)
     assert [e[1][3].split(":")[0] for e in s.ui.events if e[0] == "specialist"][:2] == ["again", "ok"]
@@ -155,7 +155,7 @@ def test_a_provider_error_is_one_failed_call(tmp_path, monkeypatch):
 
 def test_a_merge_that_drops_what_the_old_function_did_is_sent_back(tmp_path, monkeypatch):
     """The merger's "also handled ..." warning is a refusal for a specialist, and the reason never tells it to call a tool."""
-    s = specialists(tmp_path, monkeypatch, [block(V1), block(DROPS_INIT), block(HELLO), text("ok")])
+    s = specialists(tmp_path, monkeypatch, [block(V1), block(DROPS_INIT), block(HELLO)])
     run(s)
     sent = calls(s)
     reason = sent[2][-1].content
@@ -164,14 +164,14 @@ def test_a_merge_that_drops_what_the_old_function_did_is_sent_back(tmp_path, mon
 
 
 def test_a_merge_that_changes_nothing_is_not_a_failure(tmp_path, monkeypatch):
-    s = specialists(tmp_path, monkeypatch, [block(V1), block(V1), block(HELLO), text("ok")], files={})
+    s = specialists(tmp_path, monkeypatch, [block(V1), block(V1), block(HELLO)], files={})
     run(s)
     assert len(calls(s)) == 3 and "def hello" in code(s) and s.plan_size == 0                # the no-op was an answer; the proof still failed, so the Fixer was asked
 
 
 def test_the_fixer_sees_the_report_and_the_code_and_fixes_a_failing_proof(tmp_path, monkeypatch):
     fixed = HELLO
-    s = specialists(tmp_path, monkeypatch, [block(V1), block(BAD_HELLO), block(fixed), text("All checked.")])
+    s = specialists(tmp_path, monkeypatch, [block(V1), block(BAD_HELLO), block(fixed)])
     run(s)
     assert "helo world" not in code(s) and "failed" in [v for _, v in s.ui.proofs()]
     third = calls(s)[2]
@@ -180,7 +180,7 @@ def test_the_fixer_sees_the_report_and_the_code_and_fixes_a_failing_proof(tmp_pa
     assert "Command: python minigit.py hello" in body and "it didn't print 'hello world'" in body and "Expected: prints hello world" in body
     assert "helo world" in body and "def main" in body and "def hello" in body             # the functions as they are now
     table = next(i for i in s.ui.infos if "last check" in i)
-    assert table.count("proved") == 2
+    assert table.count(": proved") == 2
 
 
 def test_the_fixer_has_two_tries_and_a_step_that_broke_a_proved_one_is_then_undone(tmp_path, monkeypatch):
@@ -208,7 +208,7 @@ def test_a_no_to_the_write_ends_the_plan_and_accept_edits_and_after_plan_gives_n
 
 
 def test_a_yes_to_the_write_asks_for_it_and_nobody_to_ask_ends_the_plan(tmp_path, monkeypatch):
-    s = specialists(tmp_path, monkeypatch, [block(V1), block(HELLO), text("ok")], answers=("y",))
+    s = specialists(tmp_path, monkeypatch, [block(V1), block(HELLO)], answers=("y",))
     asked = []
     s.agent.approve = lambda call, tool, decision=None: asked.append(call.name) or True
     run(s)
@@ -294,20 +294,20 @@ def test_a_streamed_reply_that_loops_is_a_failed_call(tmp_path, monkeypatch):
             yield self.chat(messages, tools)
     bad = Reply(Message("assistant", "x" * 50), "loop", Usage())
     s = specialists(tmp_path, monkeypatch, [])
-    s.agent.provider = Streams([text("Goal: x.\n\n1. minigit.py: init\n2. minigit.py: hello"), text(SPLIT2), bad, block(V1), block(HELLO), text("ok")])
+    s.agent.provider = Streams([text("Goal: x.\n\n1. minigit.py: init\n2. minigit.py: hello"), text(SPLIT2), bad, block(V1), block(HELLO)])
     s.agent.stream = True
     run(s)
     assert "def init" in code(s) and len(calls(s)) == 3
 
 
 def test_the_main_agents_read_of_the_file_is_forgotten_after_a_specialist_wrote_it(tmp_path, monkeypatch):
-    s = specialists(tmp_path, monkeypatch, [block(HELLO), block(HELLO), text("All checked.")], files={"minigit.py": V1})
+    s = specialists(tmp_path, monkeypatch, [block(HELLO), block(HELLO)], files={"minigit.py": V1})
     p = s.ws.path("minigit.py")
     st = p.stat()
     s.ws.reads[p] = FileStamp(st.st_mtime_ns, st.st_size, digest="x")
     run(s)
     assert p not in s.ws.reads
-    last = requests(s)[-1]
+    last = s.agent.pending_notes[-1]                           # all proved: no last check, so the note is still waiting for the next request
     assert "built by the specialists" in last and "minigit.py" in last and "again" in last
 
 
@@ -335,7 +335,7 @@ def test_a_model_that_never_answers_ends_the_plan_instead_of_failing_every_step(
 
 
 def test_the_cost_of_a_specialist_call_is_counted(tmp_path, monkeypatch):
-    s = specialists(tmp_path, monkeypatch, [block(V1), block(HELLO), text("ok")])
+    s = specialists(tmp_path, monkeypatch, [block(V1), block(HELLO)])
     before = s.costs.total_usage().output_tokens
     s.agent.provider.replies[2] = Reply(Message("assistant", f"```python\n{V1}```"), "end", Usage(input_tokens=50, output_tokens=7))
     run(s)
@@ -343,9 +343,9 @@ def test_the_cost_of_a_specialist_call_is_counted(tmp_path, monkeypatch):
 
 
 def test_with_the_flag_off_the_main_agent_does_the_steps_as_before(tmp_path, monkeypatch):
-    s = drive(tmp_path, monkeypatch, [*step(program(1), 1), *step(program(2), 2), text("All checked.")], split="\n".join(TWO), answer=ANSWER2)
+    s = drive(tmp_path, monkeypatch, [*step(program(1), 1), *step(program(2), 2)], split="\n".join(TWO), answer=ANSWER2)
     run(s)
-    assert len(requests(s)) == 4 and calls(s) == [] and [v for _, v in s.ui.proofs()] == ["proved"] * 5
+    assert len(requests(s)) == 3 and calls(s) == [] and [v for _, v in s.ui.proofs()] == ["proved"] * 5
 
 
 def test_a_plan_with_a_step_that_is_not_python_gives_that_step_to_the_main_agent(tmp_path, monkeypatch):
@@ -355,27 +355,27 @@ def test_a_plan_with_a_step_that_is_not_python_gives_that_step_to_the_main_agent
              "minigit.py | add hello | python minigit.py hello | prints hello world")
     split = split.replace("minigit.py | write the notes", "notes.txt | write the notes")
     main_agent = [tool_calls(ToolCall("n1", "write_file", {"path": "notes.txt", "content": "notes"})), tool_calls(ToolCall("n2", "run_shell", {"command": "true"})), text("Done.")]
-    s = specialists(tmp_path, monkeypatch, [block(V1), *main_agent, block(V2), text("All checked.")], split=split,
+    s = specialists(tmp_path, monkeypatch, [block(V1), *main_agent, block(V2)], split=split,
                     answer="Goal: x.\n\n1. minigit.py: a\n2. notes.txt: b\n3. minigit.py: c")
     run(s)
-    assert len(calls(s)) == 2 and len(requests(s)) == 3 and (s.ws.root / "notes.txt").read_text() == "notes"          # the plan, the notes step (with step 1's note), the last check
+    assert len(calls(s)) == 2 and len(requests(s)) == 2 and (s.ws.root / "notes.txt").read_text() == "notes"          # the plan, the notes step (with step 1's note)
     assert "def hello" in code(s) and s.plan_size == 0
 
 
 # --- taint (T31) -----------------------------------------------------------------------------------------------------------------------------
 
 def test_a_file_shown_to_a_specialist_counts_as_read_only_if_it_was_there_when_the_plan_was_approved(tmp_path, monkeypatch):
-    s = specialists(tmp_path, monkeypatch, [block(V1), block(HELLO), text("ok")])
+    s = specialists(tmp_path, monkeypatch, [block(V1), block(HELLO)])
     s.permissions.taint.trusted = False
     run(s)
     assert s.permissions.taint.reads == 0 and s.permissions.taint.sources == []             # minigit.py was made by the plan: not a read of someone else's file
 
-    s = specialists(tmp_path / "again", monkeypatch, [block(HELLO), block(HELLO), text("ok")], files={"minigit.py": V1})
+    s = specialists(tmp_path / "again", monkeypatch, [block(HELLO), block(HELLO)], files={"minigit.py": V1})
     s.permissions.taint.trusted = False
     run(s)
     assert s.permissions.taint.reads >= 1 and any("minigit.py" in x for x in s.permissions.taint.sources)
 
-    s = specialists(tmp_path / "trusted", monkeypatch, [block(HELLO), block(HELLO), text("ok")], files={"minigit.py": V1})
+    s = specialists(tmp_path / "trusted", monkeypatch, [block(HELLO), block(HELLO)], files={"minigit.py": V1})
     run(s)
     assert s.permissions.taint.reads == 0                                                   # a trusted folder: files don't count
 
@@ -418,7 +418,7 @@ def test_the_eval_flow_goes_through_with_a_scripted_model_and_specialists_on(tmp
 def test_a_key_in_the_file_is_hidden_from_the_builder_and_a_post_tool_hook_sees_the_write(tmp_path, monkeypatch):
     """What the specialists read is redacted as the main agent's reads are, and after-write hooks (a formatter, a linter) run on their writes too."""
     key = "sk-ant-" + "a1B2c3D4" * 4
-    s = specialists(tmp_path, monkeypatch, [block(HELLO), block(HELLO), text("All checked.")], files={"minigit.py": V1 + f"\nKEY = '{key}'\n"})
+    s = specialists(tmp_path, monkeypatch, [block(HELLO), block(HELLO)], files={"minigit.py": V1 + f"\nKEY = '{key}'\n"})
     seen = []
     s.agent.hooks = SimpleNamespace(user_prompt=lambda text_: SimpleNamespace(decision=None, failed=False, context=""), post_tool=lambda call, tool, result: seen.append(call.name) or SimpleNamespace(context="", failed=False))
     s.agent.apply_hooks = lambda call, tool, decision: decision

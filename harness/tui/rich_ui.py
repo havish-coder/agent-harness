@@ -78,6 +78,7 @@ class RichUI:
         self.last_render = 0.0
         self.clock = clock                   # a fake in tests
         self.last_text = 0.0                 # when the last text arrived
+        self.progress = ""                   # "step 3 of 10 · 412 tokens", under the streaming answer
 
     @property
     def dim(self) -> str:
@@ -96,7 +97,7 @@ class RichUI:
         """Ollama sends a tool call's arguments only when complete: minutes of silence that look like a crash."""
         s = int(self.clock() - self.last_text)
         if s < QUIET_AFTER:
-            return ""
+            return self.progress
         return f"writing… {f'{s // 60}m ' if s >= 60 else ''}{s % 60}s (a tool call's arguments aren't shown until it's complete)"
 
     @staticmethod
@@ -151,7 +152,10 @@ class RichUI:
             elif self.last_text - self.last_render >= RENDER_EVERY:
                 self.live.update(Tail(self.markdown(self.current), self.quiet))    # per-token re-rendering is quadratic; model_reply renders the rest
                 self.last_render = self.last_text
+        elif kind == "progress":
+            self.progress = data
         elif kind == "model_reply":
+            self.progress = ""
             self.stop_spinner()
             self.end_thinking()
             streamed = self.current

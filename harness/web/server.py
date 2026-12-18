@@ -160,6 +160,8 @@ def event_json(kind: str, data) -> dict | None:
         return {"type": kind, "id": call.id, "reason": reason}
     if kind == "model_call":
         return {"type": kind}
+    if kind == "progress":                       # "step 3 of 10 · 412 tokens": at most once a second (session.on_event)
+        return {"type": kind, "text": data}
     if kind == "model_reply":
         u = data.usage
         return {"type": kind, "input_tokens": u.input_tokens, "output_tokens": u.output_tokens, "speed": u.speed(),

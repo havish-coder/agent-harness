@@ -66,7 +66,12 @@ Each check first runs the earlier steps' commands that worked, so `commit` finds
   (1,500 characters, secrets hidden);
 - after its second try, a step that broke a proved step, or left a `.py` file that no longer parses, is **undone**: its files are put back as they were (`/undo` still
   works), and the model is told;
-- after the last check every command runs once more and you get a table of what became of each step.
+- when every step is done, every command that worked runs once more (ADR 0076). If each step was proved, still is, and the plan covers all of your request, the plan
+  ends there with the table: the model isn't asked to check again. Otherwise the model gets the last check, told which steps fail now or have no proof, and the
+  table comes after it.
+
+While a plan is built, the status line says where it is and how much the model has written in this reply: *step 3 of 10 · 412 tokens* (in the terminal under the
+streaming answer, on the web page in the status line; at most once a second).
 
 **What the yes covers.** Only commands of one plain form are run: `python FILE.py ARG ...`, several joined with `&&`, where `FILE.py` is a file of the plan and the
 arguments are plain words (no `/` or `\` at the start, no `..`, `~`, `$`, `:`, pipes, redirections or comments). No shell is started. Your yes covers exactly the
@@ -74,6 +79,11 @@ commands it showed, and only where the permission check would have asked the pla
 still asks or refuses, and after the chat reads a web page or other outside content (or any file, in a folder you haven't trusted) the next proof asks again. A no stops the plan.
 
 A step whose command has another form, and every step of a project that isn't Python, keeps the model's own check: a command that succeeded after the last change.
+
+### A thinking model for the plan (ADR 0076, setting `plan_model`)
+A thinking model writes a better plan, but on a small GPU it spends hundreds of tokens thinking before every answer: on "create hello.py that prints hi",
+`qwen3:4b-thinking` used all 1,500 tokens it was allowed. Set `"plan_model": "qwen3:4b-thinking"` and keep `model` an instruct one: plan mode (the plan and its
+split) uses the thinking model, and your yes switches back, so the steps are built without the thinking.
 
 ### Specialists build the steps (ADR 0074, setting `specialists`, off by default)
 With `"specialists": true`, a step that names a Python file and has a harness proof isn't sent to the main agent. Two small helpers, each in a **clean chat**,

@@ -9,6 +9,9 @@ is below 1.0, minor releases may contain breaking changes.
 ## [Unreleased]
 
 ### Added
+- A thinking model for planning only (ADR 0076, setting `plan_model`): plan mode switches to it, your yes to the plan switches back to `model`. When every step of
+  a plan is proved and still passes, and the plan covers the whole request, the plan ends without the model's last check. While a plan is built the status line
+  says *step 3 of 10 · 412 tokens*.
 - The split must carry what the request names (ADR 0075): a command line or quoted text of your request that is in no step makes the harness ask for the split once more, and what is still
   missing is shown with the plan. With `specialists` on, a Python step with no proof the harness can judge gets one from a Tester that sees only the step; it is approved with the plan.
 - Specialists build a plan's steps (ADR 0074, setting `specialists`, off by default): a step that names a Python file and has a harness proof goes to a Builder, a clean chat that sees

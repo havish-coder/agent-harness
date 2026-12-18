@@ -104,6 +104,7 @@ FIRST_STEP = "Write only what this step needs."
 LATER_STEP = "Read the files from the earlier steps first and add to them with write_function (Python) or edit_file; don't write them again."
 LAST_CHECK = """All {n} steps are done. Now check the whole thing against my first request, as I would use it: run each command or feature it asks for, one after the other, in order.
 Fix what fails and run it again. Then tell me in a short list which ones you ran and saw working, and which don't work."""
+UNPROVED = "\nThe harness's own proofs say steps {steps} don't work yet or have no proof: look at those first."
 STEPS_COME = "The harness now gives you its {n} steps one at a time. Don't start yet: answer only \"Ready.\""
 MAX_STEP_CHARS = 900
 MAX_PROVEN_STEP_CHARS = 1_600     # a split step: it carries the request's own words, because its programmer sees nothing else

@@ -128,7 +128,7 @@ def prover_session(tmp_path, monkeypatch, replies, split=NO_PROOF, **settings):
 
 def test_a_step_with_no_proof_gets_the_testers_proof_and_it_is_shown_approved_and_run_without_asking(tmp_path, monkeypatch):
     s = specialists(tmp_path, monkeypatch, [], split=NO_PROOF)
-    s.agent.provider.replies += [text(GOOD_PROOF), block(V1), block(HELLO), text("All checked.")]
+    s.agent.provider.replies += [text(GOOD_PROOF), block(V1), block(HELLO)]
     # the order the model is asked in: plan answer, split, Tester, Builder, Builder, last check
     run(s)
     assert "python minigit.py hello" in s.ui.plans[0] and "expect: prints hello world" in s.ui.plans[0]

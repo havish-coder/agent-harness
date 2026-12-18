@@ -80,6 +80,7 @@ from harness.plan import (
     SPLIT_REQUEST,
     STEP_REQUEST,
     STEPS_COME,
+    UNPROVED,
     age,
     latest_plan,
     looks_like_plan,
@@ -270,6 +271,9 @@ class Session:
         self.asked = 0                                   # questions the agent has put to the user in this request (Lesson 46)
         self.plan_granted = False                        # "accept file edits" was given by an approved plan, and is taken back when the plan ends (S8)
         self.mode_before_plan: str | None = None         # where /plan came from, so leaving plan mode goes back there (Lesson 45)
+        self.model_before_plan: str | None = None        # the model plan_model replaced, to go back to when plan mode ends
+        self.step_label = ""                             # "step 3 of 10" while an approved plan is built, for the progress line
+        self.gen_tokens, self.gen_at = 0, 0.0            # deltas in this reply, and when the progress line was last sent
         self.plan_text = ""                               # the last plan the agent proposed in this session
         self.plan_steps: list[str] = []                  # the approved plan's steps still to be sent, one request each (ADR 0068)
         self.plan_now: tuple[str, int] = ("", 0)         # the step being done, and how often it was sent back
@@ -439,6 +443,13 @@ class Session:
                 self.history_turn(data)
         self.record(kind, data)
         self.ui(kind, data)
+        if kind == "model_call":
+            self.gen_tokens = 0
+        elif kind in ("text_delta", "thinking_delta") and not self.actor:
+            self.gen_tokens += 1                           # ponytail: a delta is about one token; the real count comes with model_reply
+            if time.monotonic() - self.gen_at >= 1:        # once a second at most: the web server keeps only the last 5000 events
+                self.gen_at = time.monotonic()
+                self.ui("progress", f"{self.step_label or 'thinking'} · {self.gen_tokens:,} tokens")
 
     # --- limits and the audit log (Lesson 34) ---------------------------------------------------
     def limit_reason(self) -> str | None:
@@ -998,7 +1009,7 @@ class Session:
         if pr.final:                                           # the check of the whole was the request that just ended: its table, and nothing more
             pr.final = False
             if self.agent.stop_reason in ("completed", "stuck", "loop", "max_steps") and not self.agent.denied:      # the runs that went wrong are the ones that need the table
-                self.show_table()
+                self.show_table(self.rerun_proofs())
             return None
         if not self.plan_size:
             return None
@@ -1027,9 +1038,17 @@ class Session:
             self.plan_now = ("", 0)
             if not self.plan_steps:
                 self.plan_size = 0
+                broken = self.rerun_proofs()
+                unproved = sorted((broken or set()) | {k for k, _, what in pr.table if what != "proved"})
+                if broken == set() and not unproved and len(pr.table) == n and not self.plan_missing:      # every step proved, still, and none of the request left out: no model check
+                    self.show_table(broken, "the proofs, run again (all proved, so no last check):")
+                    self.end_plan()
+                    return None
                 pr.final = True
-                return LAST_CHECK.format(n=n)
+                self.step_label = "last check"
+                return LAST_CHECK.format(n=n) + (UNPROVED.format(steps=", ".join(map(str, unproved))) if unproved else "")
             self.plan_now = (self.plan_steps.pop(0), 0)
+            self.step_label = f"step {done + 1} of {n}"
             pr.now = pr.proofs.pop(0) if pr.proofs else None
             pr.backup = snapshot(self.ws, pr.files)                # to put back, if this step breaks what worked
             rel = self.specialist_file(self.plan_now[0], pr.now)
@@ -1212,8 +1231,8 @@ class Session:
             self.ui.info(f"step {k} was undone: {why}; {files} is back as it was before it")
             self.agent.pending_notes.append(f"The harness put {files} back as it was before step {k}, because {why}. What step {k} changed is gone. Read the file again before you edit it.")
 
-    def show_table(self) -> None:
-        """After the last check: every proof that exited 0 runs once more, in order (no undo), and each step says what became of it."""
+    def rerun_proofs(self) -> set[int] | None:
+        """Every proof that exited 0 runs once more, in order (no undo): the steps that were proved and fail now, or None when one was not approved."""
         pr, broken = self.proving, set()
         try:
             with Bench(self.ws, pr.files) as bench:
@@ -1222,8 +1241,14 @@ class Session:
                         broken.add(j)
         except Declined:
             self.ui.info("the proofs were not run again: one of them was not approved")
+            return None
+        return broken
+
+    def show_table(self, broken: set[int] | None, head: str = "the proofs, run again after the last check:") -> None:
+        """Each step says what became of it (`broken`: what rerun_proofs found)."""
+        pr, broken = self.proving, broken or set()
         rows = [f"  {k}. {name}: {what}" + (" (it fails now)" if k in broken else "") for k, name, what in pr.table]
-        self.ui.info("the proofs, run again after the last check:\n" + "\n".join(rows))
+        self.ui.info(head + "\n" + "\n".join(rows))
         self.audit("proof_table", steps=[{"step": k, "result": what, "fails_now": k in broken or None} for k, _, what in pr.table])
 
     def proved(self) -> bool:
@@ -1244,6 +1269,7 @@ class Session:
             self.set_mode("default")
             self.ui.info("the plan is over: file edits ask again (back to the default mode)")
         self.plan_granted = False
+        self.step_label = ""
         self.proving, self.plan_split = Proving(), ("", [])           # what the yes covered ends with the plan
 
     def stop_steps(self, how: str) -> None:
@@ -1819,6 +1845,16 @@ class Session:
             self.mode_before_plan = before
         if (before == "plan") != (mode == "plan"):         # the prompt tells the model whether it is planning (Lesson 45)
             self.rebuild_prompt()
+        plan_model = self.settings.plan_model
+        if mode == "plan" and before != "plan" and plan_model and plan_model != self.provider.model:
+            back = self.provider.model
+            if self.use_model(plan_model):
+                self.model_before_plan = back
+                self.ui.info(f"planning with {plan_model}")
+        elif before == "plan" and mode != "plan" and self.model_before_plan:
+            back, self.model_before_plan = self.model_before_plan, None      # (a /model in between cleared it: the user's choice stays)
+            if self.use_model(back):
+                self.ui.info(f"building with {back}")
 
     def estimate_context(self) -> int:
         """Tokens in the conversation as it stands now (an estimate, Lesson 36)."""
@@ -1907,6 +1943,16 @@ class Session:
         self.provider.inner = self.make_provider(model, main=True)
         self.settings.model = model
         self.settings.sources["model"] = "command"
+        self.model_before_plan = None                  # the user chose: leaving plan mode must not switch back over it
+
+    def use_model(self, model: str) -> bool:
+        """Swap the model of the chat for plan mode and back: like switch_model, but the settings keep the user's choice. False (and a warning) if it can't be built."""
+        try:
+            self.provider.inner = self.make_provider(model, main=True)
+        except Exception as e:                         # ponytail: any failure means "stay where you are"; the provider is replaced only after it was built
+            self.ui.warn(f"couldn't switch to {model} ({e}): staying on {self.provider.model}")
+            return False
+        return True
 
     def reset(self) -> None:
         self.agent.reset()
