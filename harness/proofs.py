@@ -111,8 +111,8 @@ def split_command(command: str, files: list[str]) -> tuple | None:
         return None
     if not analysis.understood or analysis.nested or inner:
         return None
-    if "#" in command and not any(isinstance(t, Word) and "#" in t.text for t in tokens):
-        return None                            # a comment: the question would show words that never run
+    if re.search(r"(^|\s)#", command):
+        return None                            # a comment, or what could be one: the question would show words that never run
     parts: list[list[str]] = [[]]
     for token in tokens:
         if isinstance(token, Word):

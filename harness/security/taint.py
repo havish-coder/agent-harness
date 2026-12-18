@@ -53,14 +53,14 @@ class Taint:
     """Which untrusted content this conversation has read. `trusted` is the folder's trust."""
     trusted: bool = False
     sources: list[str] = field(default_factory=list)
-    reads: int = 0          # web and external reads so far, repeats included: a plan's one yes covers its proofs only until this grows (stage D)
+    reads: int = 0          # untrusted reads so far, repeats included (web and external; files and command output too in a folder you haven't trusted): a plan's one yes covers its proofs only until this grows (stage D)
 
     def counts(self, kind: str | None) -> bool:
         """Does content of this kind make the conversation tainted?"""
         return kind in ALWAYS_UNTRUSTED or (kind in FOLDER_UNTRUSTED and not self.trusted)
 
     def add(self, kind: str | None, source: str) -> None:
-        self.reads += kind in ALWAYS_UNTRUSTED
+        self.reads += self.counts(kind)
         if self.counts(kind) and source not in self.sources:
             self.sources.append(source)
 

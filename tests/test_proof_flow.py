@@ -221,6 +221,17 @@ def test_a_web_read_after_the_yes_asks_again(tmp_path, monkeypatch):
     assert s.allow_proof(INIT, INIT.command) is True and len(asked) == 1
 
 
+def test_a_file_read_after_the_yes_asks_again_only_in_a_folder_you_have_not_trusted(tmp_path, monkeypatch):
+    """A hostile README in a downloaded project could steer the code the next proof runs: the yes covers no more after it."""
+    s, asked = approved_session(tmp_path, monkeypatch)
+    s.permissions.taint.trusted = True
+    s.permissions.taint.add("file", "read_file README.md")
+    assert s.allow_proof(INIT, INIT.command) is True and asked == []
+    s.permissions.taint.trusted = False
+    s.permissions.taint.add("file", "read_file README.md")
+    assert s.allow_proof(INIT, INIT.command) is True and len(asked) == 1
+
+
 def test_a_hook_that_asks_still_asks(tmp_path, monkeypatch):
     s, asked = approved_session(tmp_path, monkeypatch)
     s.agent.hooks = object()

@@ -24,7 +24,7 @@ proved step that fails now (D3). A review of the first design found that Esc, Ct
 - **Verdicts drive the loop.** `failed` or `broke step N` sends the step back once with the real, redacted output. After the last try, a step that broke a proved step or left a file that no longer parses
   is put back from an in-memory copy, recorded in the file history as `proof-undo`. A table follows the last check.
 - **The yes is narrow.** A proof goes through `Permissions.decide` and the hooks like any command. Only a plain `CHANGES` ask for a command the yes showed is answered by it, and only while
-  `Taint.reads` (web and external reads) hasn't grown. A deny stops the plan, and so does a no. Each run is a `proof` event and an audit line.
+  `Taint.reads` hasn't grown: web and external reads, and in a folder you haven't trusted file and command reads too (the rule that pauses broad approvals). There, nearly every proof asks. A deny stops the plan, and so does a no. Each run is a `proof` event and an audit line.
 - **One cancel path.** `run_turn` is a loop with one key-watching block per request, covering the agent, the plan question, the split and the proofs. Esc, Ctrl+C, the page's Stop or an unexpected error
   calls `stop_steps`, which ends accept-edits. The terminal loop and the web server catch Ctrl+C as a backstop.
 

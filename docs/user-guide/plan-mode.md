@@ -71,7 +71,7 @@ Each check first runs the earlier steps' commands that worked, so `commit` finds
 **What the yes covers.** Only commands of one plain form are run: `python FILE.py ARG ...`, several joined with `&&`, where `FILE.py` is a file of the plan and the
 arguments are plain words (no `/` or `\` at the start, no `..`, `~`, `$`, `:`, pipes, redirections or comments). No shell is started. Your yes covers exactly the
 commands it showed, and only where the permission check would have asked the plain "it can change things" question: an ask or deny rule, a hook or a protected path
-still asks or refuses, and after the chat reads a web page or other outside content the next proof asks again. A no stops the plan.
+still asks or refuses, and after the chat reads a web page or other outside content (or any file, in a folder you haven't trusted) the next proof asks again. A no stops the plan.
 
 A step whose command has another form, and every step of a project that isn't Python, keeps the model's own check: a command that succeeded after the last change.
 

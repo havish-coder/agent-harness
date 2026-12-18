@@ -922,7 +922,7 @@ class Session:
         pr = self.proving = Proving(files=plan_files(split))
         pr.proofs = [read_step(text, pr.files) for text in self.plan_steps]
         pr.lines = [line for line, _ in split] or [block.splitlines()[0] for block in self.plan_steps]
-        pr.approved, pr.reads = {p.command for p in pr.proofs if p}, self.permissions.taint.reads          # the yes covers these commands, until something is read from the web
+        pr.approved, pr.reads = {p.command for p in pr.proofs if p}, self.permissions.taint.reads          # the yes covers these commands, until something untrusted is read
         if not self.plan_size:
             return IMPLEMENT
         items = ([TodoItem(line, "pending") for line, _ in split] or plan_items(plan)) if self.settings.todo else []

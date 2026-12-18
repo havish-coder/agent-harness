@@ -44,7 +44,7 @@ def run_steps(ws, steps=STEPS):
 @pytest.mark.parametrize("command", [
     "python minigit.py init", "python3 minigit.py commit -m 'first commit'", 'python minigit.py commit -m "a b"',
     "python minigit.py init && python minigit.py add a.txt b.txt", "python minigit.py push remote/x", "python minigit.py add ./a.txt",
-    "python minigit.py commit -m 'fix #3'", "python minigit.py add --path=dir/a.txt",
+    "python minigit.py add --path=dir/a.txt", "python minigit.py commit -m 'a#3'",
 ])
 def test_the_allowed_forms(command):
     assert parse_proof("minigit.py", command, "prints x", FILES) is not None
@@ -56,7 +56,7 @@ def test_the_allowed_forms(command):
     "python minigit.py /etc/passwd", "python minigit.py ../a.txt", "python minigit.py ~", "python minigit.py c:x", "python minigit.py a:b",
     "env A=1 python minigit.py a", "./python minigit.py a", "python minigit.py 'a | b'", "python minigit.py a &&", "&& python minigit.py a", "python minigit.py a\npython minigit.py b",
     "for f in a; do python minigit.py $f; done", "python minigit.py \"unbalanced", "", "python ../minigit.py a", "python /minigit.py a",
-    "python minigit.py init #c && rm x", "python minigit.py -o/etc/x", "python minigit.py --out=/etc/x", "python minigit.py --out=\\\\host\\x",
+    "python minigit.py init #c && rm x", "python minigit.py commit -m 'fix #3' #c && rm x", "python minigit.py -o/etc/x", "python minigit.py --out=/etc/x", "python minigit.py --out=\\\\host\\x",
 ])
 def test_everything_else_has_no_harness_proof(command):
     assert parse_proof("minigit.py", command, "prints x", FILES) is None
