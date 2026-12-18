@@ -78,6 +78,7 @@ class Proving:
     now: Proof | None = None                            # the proof of the step in hand
     final: bool = False                                 # the last check was sent: the table comes after it
     failed: dict = field(default_factory=dict)          # this step's failed proofs: command -> what failed, without line numbers (stuck.py); emptied when the step ends
+    start: str | None = None                            # checkpoint of the step's first request: a fresh retry cuts the chat from there
     stuck: bool = False                                 # the last check failed with the same failure as the step's try before: the model's approach isn't working
 
 

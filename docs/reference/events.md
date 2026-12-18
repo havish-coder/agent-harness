@@ -40,6 +40,7 @@ agent = Agent(provider, tools, system_prompt, on_event=on_event)
 | `specialist` | `(role, step, call, outcome)` | with `specialists` on, one call of a plan step's Builder or Fixer ended: its role, the step number, the call number (at most 4) and what became of it (`ok`, `again: why`, `failed: why`) |
 | `specialist_tick` | `(role, step, call)` | a specialist's reply is being written (every few pieces); nothing to show, it lets Esc and the page's Stop land in the middle of a call. Its text is never sent as `text_delta` |
 | `rolled_back` | `int` | a turn that failed was undone; the conversation now has this many messages after the system prompt |
+| `fresh_retry` | `int` | a plan step failed the same way twice and starts again: the conversation was cut back to the step's first request (this many messages after the system prompt). The saved chat records it like `rolled_back`; the page shows nothing but the info line |
 | `interrupted` | `int` | a turn that failed or was stopped (Ctrl+C) had already run a call that changes things, so it was kept instead of rolled back; the number is how many open calls were answered with "may or may not have run", and a note to the model follows. Replaces `rolled_back` for that turn |
 | `tool_refused` | `(ToolCall, str)` | the permissions denied a call (a deny rule, plan mode, a path outside the workspace); the string is the reason |
 | `tool_denied` | `ToolCall` | the user answered no; the model receives a denial message instead of a result |

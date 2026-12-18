@@ -99,7 +99,22 @@ RETRY_STEP = """Step {k} of {n} isn't proved yet: no command that uses it has su
 {step}
 
 Look at the file as it is now, find what is wrong, fix only that, and run the command that proves it."""
-MAX_RETRIES = 1                # of a step, as a request of its own with a fresh start; then the plan goes on and the last check says what is broken
+# The same failure came back (stuck.py): the tries are cut out of the chat and the file is put back, so the model has nothing to copy. `search` is the place
+# for what the harness looked up about the error (empty until then).
+FRESH_RETRY = """{request}
+
+The harness started this step again: its last tries failed the same way, so they were removed from the chat. {files}
+What was tried: {tried}
+The harness ran its own check on the last try:
+
+Command: {command}
+Result: {why}
+Expected: {expected}
+Output:
+{output}
+
+{search}That approach failed twice. Use a DIFFERENT approach, not the same fix."""
+MAX_RETRIES = 2                # of a step, as a request of its own (a plain one, or a fresh start when the same failure came back); then the plan goes on and the last check says what is broken
 FIRST_STEP = "Write only what this step needs."
 LATER_STEP = "Read the files from the earlier steps first and add to them with write_function (Python) or edit_file; don't write them again."
 LAST_CHECK = """All {n} steps are done. Now check the whole thing against my first request, as I would use it: run each command or feature it asks for, one after the other, in order.

@@ -141,14 +141,15 @@ def test_a_proof_that_fails_comes_back_once_with_the_real_output_and_what_was_ex
 
 # --- undo ---------------------------------------------------------------------------------------------------------------------------------
 
-def test_a_step_that_breaks_a_proved_step_is_undone_after_its_second_try(tmp_path, monkeypatch):
+def test_a_step_that_breaks_a_proved_step_is_undone_after_its_third_try(tmp_path, monkeypatch):
     broken = program(2).replace('".minigit"', '".minigitx"')
-    s = drive(tmp_path, monkeypatch, [*step(program(1), 1), *step(broken, 2), *step(broken + "# again\n", 2), text("Checked.")], split="\n".join(TWO), answer=ANSWER2, file_history=True)
+    s = drive(tmp_path, monkeypatch, [*step(program(1), 1), *step(broken, 2), *step(broken + "# again\n", 2), tool_calls(ToolCall("rd", "read_file", {"path": "minigit.py"})), *step(broken + "# again 2\n", 2), text("Checked.")], split="\n".join(TWO), answer=ANSWER2, file_history=True)
     cli.run_turn(s, WATCH, "build a mini git")
     asked = requests(s)
-    assert asked[3].startswith("Step 2 of 2 broke step 1") and "python minigit.py init" in asked[3] and "Expected: creates .minigit/HEAD" in asked[3]
+    fresh = asked[2]                                                                                                          # the plain retry and the first try were cut out
+    assert fresh.startswith("Step 2 of 2 of the approved plan") and "started this step again" in fresh and "python minigit.py init" in fresh and "Expected: creates .minigit/HEAD" in fresh
     assert (s.ws.root / "minigit.py").read_text(encoding="utf-8") == program(1)                                                       # put back
-    assert "All 2 steps" in asked[4] and "put minigit.py back" in asked[4] and "step 2" in asked[4] and "Read the file again" in asked[4]
+    assert "All 2 steps" in asked[3] and "put minigit.py back" in asked[3] and "step 2" in asked[3] and "Read the file again" in asked[3]
     assert any("proof-undo" in e.tools for t in s.history.all for e in t.edits.values())                                           # /undo stays consistent
     assert "undone" in next(i for i in s.ui.infos if "last check" in i)
     assert s.history.pending_turns()

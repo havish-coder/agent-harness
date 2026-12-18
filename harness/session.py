@@ -65,6 +65,7 @@ from harness.messages import Message, ToolCall
 from harness.plan import (
     CHOICES,
     FIRST_STEP,
+    FRESH_RETRY,
     IDLE_STEP,
     IMPLEMENT,
     LAST_CHECK,
@@ -102,6 +103,7 @@ from harness.proofs import (
     read_step,
     snapshot,
     steps_text,
+    usable,
 )
 from harness.providers.base import ProviderError
 from harness.providers.engine import ENGINE, EngineProvider
@@ -435,11 +437,13 @@ class Session:
             self.checkpoint("before the conversation is summarised")
         elif kind in ("microcompact", "compact"):
             self.ws.forget_reads()             # those results left the conversation: reading them again must return the text, not "unchanged"
-        if kind in ("message", "rolled_back", "microcompact", "compact"):
+        if kind in ("message", "rolled_back", "fresh_retry", "microcompact", "compact"):
             self.save_event(kind, data)
         if kind == "message" and data.role == "user" and data.checkpoint:
             self.asked = 0
             self.plan_reviewed = False
+            if self.plan_now[0] and not self.actor and self.proving.start is None:      # the first request of a plan step: where a fresh retry cuts
+                self.proving.start = data.checkpoint
             if self.todos.done:                     # a finished list belongs to the request before this one
                 self.todos.clear()
             if self.history is not None:
@@ -523,7 +527,7 @@ class Session:
                     self.chat.rename(title_from(data.content))
                 self.chat.message(data)
             elif self.chat is not None:
-                if kind == "rolled_back":
+                if kind in ("rolled_back", "fresh_retry"):
                     self.chat.rollback(data)
                 elif kind == "microcompact":
                     self.chat.clear([c.call_id for c in data.cleared])
@@ -1031,6 +1035,8 @@ class Session:
         if step and tries < MAX_RETRIES:
             if check and check.fix:                            # the harness ran it, and it is wrong (or broke an earlier step)
                 self.plan_now = (step, tries + 1)
+                if pr.stuck:                                   # the same failure as the try before: not the same chat again
+                    return self.fresh_retry(done, n, step, check)
                 return RETRY_PROOF.format(k=done, n=n, step=step, **self.failure_text(check))
             if not (check and check.verdict == "proved") and not self.proved():
                 self.plan_now = (step, tries + 1)
@@ -1061,6 +1067,7 @@ class Session:
             self.step_label = f"step {done + 1} of {n}"
             pr.now = pr.proofs.pop(0) if pr.proofs else None
             pr.backup = snapshot(self.ws, pr.files)                # to put back, if this step breaks what worked
+            pr.start = None                                    # set by the step's first request (on_event)
             rel = self.specialist_file(self.plan_now[0], pr.now)
             if rel is None:
                 return STEP_REQUEST.format(k=done + 1, n=n, step=self.plan_now[0], how=LATER_STEP if done else FIRST_STEP)
@@ -1152,6 +1159,32 @@ class Session:
                 self.permissions.remember(decision.remember)
         return True
 
+    def fresh_retry(self, k: int, n: int, step: str, check) -> str:
+        """Step `k` failed the same way twice: cut the chat back to the step's first request and put its files back, so the broken attempts aren't there to be
+        copied, and ask again with what was tried. /rewind to a request that was cut says it can't go back that far."""
+        pr, messages = self.proving, self.agent.messages
+        with self.exclusive():
+            i = next((i for i, m in enumerate(messages) if pr.start and m.role == "user" and m.checkpoint == pr.start), None)      # by id: compaction moves indices
+            gone = messages[i:] if i is not None else []        # (None: compacted away; nothing to cut)
+            if gone:
+                del messages[i:]
+                self.agent.turn_start = min(self.agent.turn_start, len(messages))
+                self.on_event("fresh_retry", len(messages) - 1)       # the saved chat drops the same messages; the page doesn't call it a stopped request
+            pr.start = None                                    # the fresh request is the step's new start
+            self.put_back(k, "", quiet=True)                   # (forgets the reads, as the cut needs)
+        tried = list(dict.fromkeys(f"{c.name} {c.arguments.get('path', '')}".strip() for m in gone for c in m.tool_calls))
+        self.ui.info(f"step {k}: the same failure twice, so it starts again in a fresh context")
+        self.audit("fresh_retry", step=k, cut=len(gone))
+        return self.fresh_note(k, n, step, tried, check)
+
+    def fresh_note(self, k: int, n: int, step: str, tried: list[str], check) -> str:
+        """The request of a fresh retry: the step again, what was tried, the failure. ponytail: `search` is where the harness's look-up of the error goes."""
+        request = STEP_REQUEST.format(k=k, n=n, step=step, how=LATER_STEP if k > 1 else FIRST_STEP)
+        made = [rel for rel, before in self.proving.backup.items() if before is None and usable(self.ws, rel)]     # put_back can't take a new file away
+        files = (f"{', '.join(made)} didn't exist before this step: it still holds the broken version, so write it again from scratch (write_file), don't patch it."
+                 if made else "The files are back as they were before this step.")
+        return FRESH_RETRY.format(request=request, tried=", ".join(tried[:8]) or "(not in the chat any more)", files=files, search="", **self.failure_text(check))
+
     def failure_text(self, check) -> dict:
         """What the harness's check found, in the words of the retry request and of the Fixer's report."""
         r, p = check.result, check.proof
@@ -1229,7 +1262,7 @@ class Session:
             pr.earlier.append((k, pr.now, check.verdict == "proved"))
         pr.table.append((k, pr.lines[k - 1] if k <= len(pr.lines) else f"step {k}", {"unchecked": "not checkable", "broke": "broke an earlier step"}.get(verdict, verdict)))
 
-    def put_back(self, k: int, why: str) -> None:
+    def put_back(self, k: int, why: str, quiet: bool = False) -> None:
         """Put the plan's files back as they were before step `k`, through the file history (so /undo stays right), and tell the model with its next request.
         ponytail: a file the step made that was not there before is left, and so is a file the plan doesn't name."""
         back = []
@@ -1248,6 +1281,7 @@ class Session:
         self.ws.forget_reads()
         if back:
             self.unjournaled = True
+        if back and not quiet:
             files = ", ".join(clean_name(f, 80) for f in back)
             self.ui.info(f"step {k} was undone: {why}; {files} is back as it was before it")
             self.agent.pending_notes.append(f"The harness put {files} back as it was before step {k}, because {why}. What step {k} changed is gone. Read the file again before you edit it.")

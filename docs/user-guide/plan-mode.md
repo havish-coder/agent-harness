@@ -62,9 +62,13 @@ Whatever it expects, a run **fails** on a non-zero exit, after 15 seconds, on a 
 Each check first runs the earlier steps' commands that worked, so `commit` finds the repository that `init` made. Then:
 
 - **proved**: the next step comes;
-- **failed**, or **broke step N** (a step that was proved fails now): the step goes back to the model once, with the command, what was expected and the real output
+- **failed**, or **broke step N** (a step that was proved fails now): the step goes back to the model up to twice, with the command, what was expected and the real output
   (1,500 characters, secrets hidden);
-- after its second try, a step that broke a proved step, or left a `.py` file that no longer parses, is **undone**: its files are put back as they were (`/undo` still
+- when a try fails **the same way as the try before** (the same message, line numbers ignored), the next try is **fresh**: the step's earlier tries are cut out of the
+  conversation, its files are put back as they were before the step (a file the step itself made stays, and the model is told to write it
+  again from scratch), and the request is the step again with what was tried, the failure and "use a different approach".
+  A small model copies what it sees; a fresh start leaves nothing to copy. `/rewind` to a request that was cut out says it can't go back that far;
+- after its last try, a step that broke a proved step, or left a `.py` file that no longer parses, is **undone**: its files are put back as they were (`/undo` still
   works), and the model is told;
 - when every step is done, every command that worked runs once more (ADR 0076). If each step was proved and still is, the plan
   ends there with the table: the model isn't asked to check again, whatever the model. A part of your request that no step built is named under the table
