@@ -32,6 +32,7 @@ is below 1.0, minor releases may contain breaking changes.
   calls arrive whole: Ollama drops one the model got slightly wrong without an error. Nothing to download; Ollama takes over when it can't be used.
 
 ### Changed
+- The split of a plan into steps runs on `model`, not on `plan_model` (a thinking model took about 8 minutes on that formatting job, an instruct one 1-2); a revision or keep-planning answer puts the plan model back.
 - Plan mode refuses what changes the project and nothing else (ADR 0070). `ls`, `cat`, `head`, `tail`, `wc` and `grep` on files in the workspace run, in plan mode and without a question in the others (bash only);
   saving or deleting a note and stopping a background task ask instead of being refused.
 - The web page has a new layout: the conversation with its message box in the middle and the terminal under it; Control Center, Plan, Run Graph (with Expand) and Event Log in a right column; an explorer with project-wide search; a context bar split into instructions, tools, you, agent and tool results; tool calls as cards; GPU memory, speed and git branch (new `GET /api/find` and `GET /api/machine`; `parts` on the `context` event and `status`, `tok_s` on `model_reply`).

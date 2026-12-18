@@ -3,11 +3,11 @@ import pytest
 
 from harness import cli
 from harness.config import TYPES, Settings
-from harness.providers.fake import text
+from harness.providers.fake import ScriptedProvider, text
 from harness.tools import base
 from harness.web.server import event_json
 from tests.test_plan import make_session
-from tests.test_proof_flow import WATCH, Rec, drive, program, requests, step
+from tests.test_proof_flow import ANSWER, SPLIT, WATCH, Rec, drive, program, requests, step
 
 
 @pytest.fixture(autouse=True)
@@ -67,6 +67,39 @@ def test_a_plan_model_that_cannot_be_built_warns_and_stays(tmp_path, monkeypatch
     assert s.provider.model == "build:1" and s.model_before_plan is None and any("think:1" in w for w in s.ui.warnings)
     s.set_mode("default")
     assert s.provider.model == "build:1"
+
+
+def split_on_models(tmp_path, monkeypatch, answers):
+    """A plan-model session whose every model call is logged with the model that served it; the split and the question run from after_plan."""
+    s = planning(tmp_path, monkeypatch)
+    served = []
+
+    def fake(model, main=False):
+        p = ScriptedProvider([text(SPLIT)] * 4, model)
+        chat = p.chat
+        p.chat = lambda m, t: (served.append(model), chat(m, t))[1]
+        return p
+    s.make_provider = fake
+    s.set_mode("plan")
+    s.provider.chat([], [])                            # the plan request, on the plan model
+    s.ui.answers, s.agent.stop_reason, s.ui.texts = list(answers), "completed", ["shorter"]
+    return s, served
+
+
+def test_the_split_runs_on_the_build_model_and_a_yes_keeps_it(tmp_path, monkeypatch):
+    s, served = split_on_models(tmp_path, monkeypatch, ["y"])
+    s.after_plan(ANSWER)
+    assert served == ["think:1", "build:1"] and s.provider.model == "build:1" and s.permissions.mode == "default"
+    assert s.ui.infos[0] == "planning with think:1" and s.ui.infos.count("building with build:1") == 1 and not any("switch" in i for i in s.ui.infos)
+
+
+def test_revising_or_keeping_planning_sends_the_next_call_to_the_plan_model_again(tmp_path, monkeypatch):
+    for answer in ("r", "k"):
+        s, served = split_on_models(tmp_path, monkeypatch, [answer])
+        s.after_plan(ANSWER)
+        assert served == ["think:1", "build:1"] and s.provider.model == "think:1" and s.permissions.mode == "plan"
+        s.provider.chat([], [])
+        assert served[-1] == "think:1"
 
 
 # --- the last check -----------------------------------------------------------------------------------------------------------

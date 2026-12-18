@@ -82,8 +82,9 @@ A step whose command has another form, and every step of a project that isn't Py
 
 ### A thinking model for the plan (ADR 0076, setting `plan_model`)
 A thinking model writes a better plan, but on a small GPU it spends hundreds of tokens thinking before every answer: on "create hello.py that prints hi",
-`qwen3:4b-thinking` used all 1,500 tokens it was allowed. Set `"plan_model": "qwen3:4b-thinking"` and keep `model` an instruct one: plan mode (the plan and its
-split) uses the thinking model, and your yes switches back, so the steps are built without the thinking.
+`qwen3:4b-thinking` used all 1,500 tokens it was allowed. Set `"plan_model": "qwen3:4b-thinking"` and keep `model` an instruct one: plan mode writes the plan with the thinking model, and your yes switches back, so the steps are built without the thinking.
+The split of the plan into steps runs on `model`, not the thinking model: it is a formatting job, and a thinking model took about 8 minutes on it (1-2 on an instruct one).
+If you ask for a revision, the thinking model plans again.
 
 ### Specialists build the steps (ADR 0074, setting `specialists`, off by default)
 With `"specialists": true`, a step that names a Python file and has a harness proof isn't sent to the main agent. Two small helpers, each in a **clean chat**,

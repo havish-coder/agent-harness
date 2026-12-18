@@ -921,6 +921,8 @@ class Session:
             edited = (self.ask_text("Edit the plan, then send it:", default=plan) or "").strip()
             if edited:
                 plan = edited[:MAX_PLAN_CHARS]
+        if key not in ("y", "a") and self.model_before_plan and self.provider.model == self.model_before_plan:
+            self.use_model(self.settings.plan_model)      # still planning: the plan model works again (a yes goes back through set_mode)
         self.audit("plan", answer=key or "none", chars=len(plan), tainted=taint.active or None)
         words = (self.ask_text("What should change?") or "") if key == "r" else ""
         return key, plan, words
@@ -965,6 +967,8 @@ class Session:
         own = step_blocks(plan)
         request = next((m.content for m in self.agent.messages if m.role == "user" and m.checkpoint), "")[:MAX_PLAN_CHARS]
         prompt, self.plan_missing = SPLIT_REQUEST.format(request=request, plan=plan), []
+        if self.model_before_plan and self.agent.provider is self.provider:
+            self.use_model(self.model_before_plan)      # the split is a formatting job: a thinking model took ~8 minutes, the build model 1-2
         self.ui.info("splitting the plan into small steps that can each be proved ...")
         found = self.ask_split(prompt, own)
         if not found:
