@@ -1269,7 +1269,7 @@ class Session:
             self.set_mode("default")
             self.ui.info("the plan is over: file edits ask again (back to the default mode)")
         self.plan_granted = False
-        self.step_label = ""
+        self.step_label, self.plan_missing = "", []
         self.proving, self.plan_split = Proving(), ("", [])           # what the yes covered ends with the plan
 
     def stop_steps(self, how: str) -> None:
