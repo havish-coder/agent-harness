@@ -11,7 +11,15 @@ from collections.abc import Iterator
 import httpx
 
 from harness.messages import Message, Reply, ToolCall, Usage
-from harness.providers.base import ProviderError, StreamItem, TextDelta, ThinkingDelta, is_overflow, looping
+from harness.providers.base import (
+    ProviderError,
+    StreamItem,
+    TextDelta,
+    ThinkingDelta,
+    is_overflow,
+    loop_stop,
+    looping,
+)
 
 # Thinking-only models can leak their reasoning into `content`, ending with </think> (Lesson 01).
 LEAKED_THINKING = re.compile(r"^.*?</think>\s*", re.DOTALL)
@@ -149,6 +157,7 @@ def from_ollama(data: dict) -> Reply:
         stop = "max_tokens" if data["done_reason"] == "length" else "loop"
     else:
         stop = "tool_calls" if calls else "end"
+    stop = loop_stop(stop, content, calls)
     # prompt_eval_cached_count: prompt tokens Ollama reused from its cache of the previous request
     usage = Usage(data.get("prompt_eval_count", 0), data.get("eval_count", 0),
                   cache_read_tokens=data.get("prompt_eval_cached_count", 0),

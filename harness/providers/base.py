@@ -16,6 +16,7 @@ from harness.messages import Message, Reply
 
 # What servers say when the prompt doesn't fit the window (upgrade U2): the agent makes room and asks again.
 OVERFLOW = re.compile(r"prompt is too long|context length|context_length_exceeded|maximum context|too many tokens|context window|available context size", re.I)
+LOOP_MARK = "[repetitive output stopped by the harness]"      # what stays in the history in place of a loop
 
 
 def is_overflow(status: int, text: str) -> bool:
@@ -27,6 +28,17 @@ def looping(text: str) -> bool:
     """Has the end of this text been written over and over? A short piece five times, or a long one four times (a whole function, again and again).
     ponytail: exact repeats only; a loop that changes a number each time runs on to the output limit."""
     return any(len(text) >= window and text[-window:].count(text[-piece:]) >= times for piece, window, times in ((120, 2_400, 5), (200, 8_000, 4)))
+
+
+def loop_stop(stop: str, text: str, calls: list) -> str:
+    """The stop reason of a finished reply: "loop" when it ended (or hit the limit) with text that repeats, so a reply that wasn't streamed is caught too."""
+    return "loop" if not calls and stop in ("end", "max_tokens") and looping(text) else stop
+
+
+def unloop(text: str) -> str:
+    """The text up to where the repetition starts, then a marker: later turns copy what they find in the history, so the loop itself must not stay.
+    ponytail: the first place the last 120 characters occur; at worst one partial copy of the repeated piece stays."""
+    return text[:text.find(text[-120:])] + LOOP_MARK if looping(text) else text
 
 
 class ProviderError(Exception):

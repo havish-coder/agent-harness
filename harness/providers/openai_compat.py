@@ -18,7 +18,15 @@ from collections.abc import Iterator
 import httpx
 
 from harness.messages import Message, Reply, ToolCall, Usage
-from harness.providers.base import ProviderError, StreamItem, TextDelta, ThinkingDelta, is_overflow, looping
+from harness.providers.base import (
+    ProviderError,
+    StreamItem,
+    TextDelta,
+    ThinkingDelta,
+    is_overflow,
+    loop_stop,
+    looping,
+)
 
 FINISH = {"stop": "end", "tool_calls": "tool_calls", "function_call": "tool_calls", "length": "max_tokens", "loop": "loop"}
 
@@ -194,9 +202,12 @@ def from_openai(data: dict) -> Reply:
     """OpenAI JSON → harness Reply."""
     choice = (data.get("choices") or [{}])[0]
     msg = choice.get("message") or {}
-    calls = []
+    calls, looped = [], False
     for c in msg.get("tool_calls") or []:
         raw = c["function"].get("arguments") or "{}"
+        if isinstance(raw, str) and looping(raw.rstrip('"}] ')):      # never run a call that repeats itself, nor keep it in the history (minus the closing brackets)
+            looped = True
+            continue
         try:
             args = json.loads(raw) if isinstance(raw, str) else raw
         except json.JSONDecodeError:
@@ -205,7 +216,8 @@ def from_openai(data: dict) -> Reply:
     stop = FINISH.get(choice.get("finish_reason"), "tool_calls" if calls else "end")
     if calls and stop == "end":
         stop = "tool_calls"
-    u = data.get("usage") or {}
+    stop = "loop" if looped else loop_stop(stop, msg.get("content") or "", calls)
+    u =data.get("usage") or {}
     cached = (u.get("prompt_tokens_details") or {}).get("cached_tokens", 0)
     return Reply(Message("assistant", msg.get("content") or "", tool_calls=calls), stop,
                  Usage(u.get("prompt_tokens", 0), u.get("completion_tokens", 0), cache_read_tokens=cached or 0,

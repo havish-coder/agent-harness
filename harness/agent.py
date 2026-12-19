@@ -30,7 +30,14 @@ from harness.context.rolling import Roll
 from harness.context.tokens import ContextBudget, ContextStatus, message_tokens
 from harness.hooks import Hooks
 from harness.messages import Message, Reply, ToolCall, Usage
-from harness.providers.base import Provider, ProviderError, StreamingProvider, TextDelta, ThinkingDelta
+from harness.providers.base import (
+    Provider,
+    ProviderError,
+    StreamingProvider,
+    TextDelta,
+    ThinkingDelta,
+    unloop,
+)
 from harness.security.permissions import CHANGES, AskForChanges, Decision, Permissions
 from harness.security.redact import redact
 from harness.security.taint import fence
@@ -276,7 +283,7 @@ class Agent:
                     self.context.observe(status, reply.usage.input_tokens)
                 self.usage += reply.usage
                 if reply.stop_reason == "loop":
-                    reply.message.content = reply.message.content[:600]        # enough to see what it was at; the rest would only be copied
+                    reply.message.content = unloop(reply.message.content)      # a marker, not the loop: later turns copy what is in the history
                 self.recover_call(reply.message)
                 saving = self.save_shown(reply, "".join(parts))
                 self.add(reply.message)

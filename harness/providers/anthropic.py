@@ -15,11 +15,19 @@ from collections.abc import Iterator
 import httpx
 
 from harness.messages import Message, Reply, ToolCall, Usage
-from harness.providers.base import ProviderError, StreamItem, TextDelta, ThinkingDelta, is_overflow
+from harness.providers.base import (
+    ProviderError,
+    StreamItem,
+    TextDelta,
+    ThinkingDelta,
+    is_overflow,
+    loop_stop,
+    looping,
+)
 
 API_VERSION = "2023-06-01"
 STOP = {"end_turn": "end", "stop_sequence": "end", "tool_use": "tool_calls", "max_tokens": "max_tokens",
-        "pause_turn": "end", "refusal": "end"}
+        "pause_turn": "end", "refusal": "end", "loop": "loop"}
 CACHE = {"type": "ephemeral"}
 
 
@@ -79,6 +87,7 @@ class AnthropicProvider:
 
     def stream(self, messages: list[Message], tools: list[dict]) -> Iterator[StreamItem]:
         message: dict = {"content": [], "stop_reason": None, "usage": {}}
+        seen = 0                              # text pieces since the start, to look for a loop every 50
         json_parts: dict[int, str] = {}       # block index → partial JSON of a tool_use input
         try:
             with self.http.stream("POST", "/v1/messages", json=self.body(messages, tools, stream=True)) as r:
@@ -98,6 +107,10 @@ class AnthropicProvider:
                         if delta["type"] == "text_delta":
                             block["text"] = block.get("text", "") + delta["text"]
                             yield TextDelta(delta["text"])
+                            seen += 1
+                            if seen % 50 == 0 and looping(block["text"]):      # leaving the `with` stops the server writing
+                                message["stop_reason"] = "loop"
+                                break
                         elif delta["type"] == "thinking_delta":
                             block["thinking"] = block.get("thinking", "") + delta["thinking"]
                             yield ThinkingDelta(delta["thinking"])
@@ -219,5 +232,6 @@ def from_anthropic(data: dict) -> Reply:
     # input_tokens excludes cached tokens on this API; report everything the model read
     read = (u.get("input_tokens") or 0) + cache_read + cache_write
     stop = STOP.get(data.get("stop_reason"), "tool_calls" if calls else "end")
+    stop = loop_stop(stop, "".join(text), calls)
     return Reply(Message("assistant", "".join(text), tool_calls=calls), stop,
                  Usage(read, u.get("output_tokens") or 0, cache_read, cache_write), model=data.get("model"))
