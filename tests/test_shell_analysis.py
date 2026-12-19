@@ -269,6 +269,9 @@ def test_a_for_loop_keeps_its_parts_for_deny_rules():
     "perl -e 'x'", "perl -ne 'x'", "perl -E 'say 1'", "ruby -e 'x'", "php -r 'x';",
     "powershell -Command x", "pwsh -c x", "powershell -EncodedCommand AAA", "pwsh -enc AAA", "powershell Get-Date",
     "cmd /c dir", "cmd.exe /K dir", "awk '{print 1}' f", "gawk 'BEGIN{}'", "sudo python -c 'x'", "bash -c 'python -c x'",
+    "uv run python -c x", "uv run --with rich python -c x", "poetry run python -c x", "pipenv run python3 -c x",
+    "conda run -n env python -c x", "conda run --name env python -c x", "conda run -p /e python -c x", "npx node -e x",
+    "npx -y node -e x", "pnpm exec node -e x", "pnpm dlx node -p 1", "bunx node -e x", "bun -e x", "bun --eval x",
 ])
 def test_code_written_into_the_command_is_noted(command):
     assert CODE_NOTE in analyze(command).notes, analyze(command).notes
@@ -277,7 +280,8 @@ def test_code_written_into_the_command_is_noted(command):
 @pytest.mark.parametrize("command", [
     "python -m pytest -q", "python -m pytest -c setup.cfg", "python script.py -c x", "python -W error script.py", "node app.js",
     "node app.js -p 3000", "perl script.pl", "powershell -File x.ps1", "pwsh -NoProfile -File x.ps1", "cmd", "awk -f prog.awk data",
-    "sed -n 1p f", "ls",
+    "sed -n 1p f", "ls", "uv run script.py", "uv run", "poetry run pytest", "uv sync", "conda run -n env python script.py",
+    "npx eslint .", "pnpm exec eslint .", "pnpm install", "bun run dev", "uv run python -m pytest -c x",
 ])
 def test_running_a_file_or_module_is_not_noted(command):
     assert CODE_NOTE not in analyze(command).notes, analyze(command).notes

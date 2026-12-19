@@ -468,11 +468,24 @@ CODE_NOTE = "runs code written into the command"
 # Interpreters that take code on the command line: program -> (a flag that gives the code, options that take a value). Read up to the
 # first plain word, which is a script or module (`python -m pytest -c x` is pytest's -c).
 CODE_FLAGS = {"python": (r"-|-[^-WXm]*c", {"-W", "-X"}), "node": (r"-[ep]+|--eval(=.*)?|--print(=.*)?", {"-r", "--require", "--import"}),
-              "perl": (r"-[^-]*[eE]", {"-I", "-M"}), "ruby": (r"-[^-]*e", {"-I", "-r"}), "php": (r"-r.*", set())}
+              "perl": (r"-[^-]*[eE]", {"-I", "-M"}), "ruby": (r"-[^-]*e", {"-I", "-r"}), "php": (r"-r.*", set()),
+              "bun": (r"-e|--eval(=.*)?|-p|--print(=.*)?", set())}
+# Runners that start another program: runner -> (words after it that mean "run", options that take a value). The program after them is judged alone.
+RUNNERS = {"uv": ({"run"}, {"--with", "-w", "--python", "-p"}), "poetry": ({"run"}, set()), "pipenv": ({"run"}, set()),
+           "conda": ({"run"}, {"-n", "--name", "-p", "--prefix"}), "npx": (set(), {"-p", "--package"}), "bunx": (set(), set()),
+           "pnpm": ({"exec", "dlx"}, set())}
 
 
 def runs_code(program: str, args: list[str]) -> bool:
     """Does this command give an interpreter its program as text (`python -c`, `node -e`, `powershell -Command`, `awk '...'`)?"""
+    if program in RUNNERS:
+        words, valued = RUNNERS[program]
+        if words and args[:1] and args[0] not in words:
+            return False
+        i = 1 if words else 0
+        while i < len(args) and args[i].startswith("-"):
+            i += 2 if args[i] in valued else 1
+        return i < len(args) and runs_code(args[i], args[i + 1:])
     lower = [a.lower() for a in args]
     if program in ("powershell", "pwsh"):          # a bare script string is a command too; only -File runs a file
         return "-file" not in lower and "-f" not in lower and bool(args)
