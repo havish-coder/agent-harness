@@ -3,6 +3,7 @@
 Interfaces (the terminal now, the web server later) build a Session and talk to it; commands
 receive it so they can act on the running app (switch the model, show costs, reset).
 """
+import ast
 import datetime
 import hashlib
 import json
@@ -21,7 +22,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from harness import config, specialists
-from harness.agent import CUT_NOTE, Agent, _accepts
+from harness.agent import CUT_NOTE, USAGE, Agent, _accepts
 from harness.agents import (
     MAX_REPORT_CHARS,
     MAX_TASK_CHARS,
@@ -122,8 +123,9 @@ from harness.tasks import TaskManager
 from harness.todo import TodoItem, TodoList, from_messages, make_todo_tools, nudge_text, numbered_items
 from harness.tools import default_tools
 from harness.tools.base import EDIT_TOOLS, set_scale
-from harness.tools.edit import unified_diff
+from harness.tools.edit import digest, unified_diff
 from harness.tools.fs import workspace_snapshot
+from harness.tools.merge import MergeError, merge
 from harness.tools.registry import RESULTS_DIR, ToolRegistry, sweep_results
 from harness.tools.shell import DEFAULT_TIMEOUT, OUTPUT_BUDGET, clip, detect_shell, run_command
 from harness.toolsearch import TOOL_SHARE, catalog_text, make_search_tool, schema_tokens
@@ -170,6 +172,7 @@ CODE_EXT = {"python": "py", "py": "py", "javascript": "js", "js": "js", "jsx": "
             "cpp": "cpp", "c++": "cpp", "c": "c", "csharp": "cs", "java": "java", "kotlin": "kt", "rust": "rs", "go": "go", "php": "php", "ruby": "rb", "sql": "sql",
             "bash": "sh", "sh": "sh", "shell": "sh", "powershell": "ps1", "json": "json", "yaml": "yaml", "toml": "toml", "xml": "xml", "markdown": "md", "md": "md"}
 FILE_NAME = re.compile(r"(?<![\w./\\-])([\w-][\w./\\-]*\.(%s))\b" % "|".join(sorted(set(CODE_EXT.values()), key=len, reverse=True)), re.I)  # noqa: UP031
+EXAMPLE = re.compile(r"\b(examples?|usage|for instance)\b|\be\.g\.", re.I)      # text just above a block that says it only shows how something is used
 COMMANDS = {"sh", "ps1"}       # such a block is usually "how to run it", next to the file
 SHORT_FILE, LONG_CODE = 3, 25  # lines: a block this long is the file when the request names a file, or when it only says "make ..."
 
@@ -1215,7 +1218,10 @@ class Session:
     def failure_text(self, check) -> dict:
         """What the harness's check found, in the words of the retry request and of the Fixer's report."""
         r, p = check.result, check.proof
-        return {"head": f"broke step {check.broke}" if check.broke else "isn't proved yet", "command": p.command, "why": r.why, "expected": p.expected or "(not said)",
+        why = r.why
+        if r.verdict == "failed" and USAGE.search(r.output) and "usage" not in (p.expected or "").lower():
+            why += " The program printed its usage text for this command line: check how main reads the arguments (sys.argv) for each command in it."
+        return {"head": f"broke step {check.broke}" if check.broke else "isn't proved yet", "command": p.command, "why": why, "expected": p.expected or "(not said)",
                 "output": fence(redact(r.output[-1_500:]).text or "(no output)", "output of the harness's check")}
 
     # --- the harness's own proofs (stage D) ------------------------------------------------------------------------
@@ -1490,8 +1496,11 @@ class Session:
         msgs = self.agent.messages[self.agent.turn_start:]
         ask = msgs[0].content or ""
         tool = self.agent.tools.get("write_file")
-        if (self.permissions.mode == "plan" or tool is None or not self.agent.tools.shown(tool) or not FILE_ASK.search(ask) or NOT_ASK.search(ask) or self.to_change(ask)
-                or any(c.name in EDIT_TOOLS for m in msgs for c in m.tool_calls)):
+        if self.permissions.mode == "plan" or NOT_ASK.search(ask) or any(c.name in EDIT_TOOLS for m in msgs for c in m.tool_calls):
+            return []
+        if (name := self.to_change(ask)) is not None:
+            return self.code_as_edits(name, text)
+        if tool is None or not self.agent.tools.shown(tool) or not FILE_ASK.search(ask):
             return []
         named = re.search(r"\bfiles?\b", ask, re.I) or FILE_NAME.search(ask)
         blocks = self.file_blocks(text, SHORT_FILE if named else LONG_CODE)
@@ -1505,6 +1514,37 @@ class Session:
             if len(code) > len(files.get(name, "")):
                 files[name] = code
         return [ToolCall("call_" + secrets.token_hex(4), "write_file", {"path": self.free_name(n), "content": code}) for n, code in files.items()]
+
+    def code_as_edits(self, name: str, text: str) -> list[ToolCall]:
+        """A Python file that is there was asked to change, the reply shows definitions and nothing was written: the write_function calls for them (stage G-d).
+        Only for a file read and unchanged since (nothing is marked read here), and only blocks that merge, are for this file and aren't examples."""
+        tool = self.agent.tools.get("write_function")
+        p = self.ws.path(name)
+        stamp = self.ws.reads.get(p)
+        if p.suffix != ".py" or tool is None or not self.agent.tools.shown(tool) or stamp is None:
+            return []
+        data = p.read_bytes()
+        if p.stat().st_mtime_ns != stamp.mtime_ns and digest(data) != stamp.digest:
+            return []
+        try:
+            file = data.decode("utf-8").removeprefix("\ufeff").replace("\r\n", "\n")
+        except UnicodeDecodeError:
+            return []
+        kept: list[tuple[set, str]] = []
+        for lang, code, before in code_blocks(text):
+            near = before.splitlines()[-2:]
+            named = {m[1].replace("\\", "/").rsplit("/", 1)[-1].lower() for place in (code.split("\n", 1)[0], *near) for m in FILE_NAME.finditer(place)}
+            try:
+                top = ast.parse(code).body
+                merge(file, code)
+            except (SyntaxError, ValueError, MergeError):
+                continue
+            defs = {n.name for n in top if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
+            main = any(isinstance(n, ast.If) and "__name__" in ast.dump(n.test) for n in top)
+            if (lang not in ("python", "py", "") or not (defs or main) or named - {Path(name).name.lower()} or EXAMPLE.search("\n".join(near))):
+                continue
+            kept = [k for k in kept if not k[0] & defs] + [(defs, code)]       # two blocks for one function: the later is the one the model settled on
+        return [ToolCall("call_" + secrets.token_hex(4), "write_function", {"path": name, "code": code}) for _, code in kept]
 
     @staticmethod
     def file_blocks(text: str, least: int) -> list[tuple[str, str, str]]:

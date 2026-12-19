@@ -25,6 +25,29 @@ MAX_DIFF_LINES = 60
 LINE_PREFIX = re.compile(r"^ *\d+\t", re.MULTILINE)
 
 
+ESCAPED = "the code had \\n written as two characters; the harness turned them into line breaks."
+
+
+def parses(code: str) -> bool:
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            ast.parse(textwrap.dedent(code))
+    except (SyntaxError, ValueError):
+        return False
+    return True
+
+
+def unescaped(text: str, py: bool) -> str | None:
+    """Small models write line breaks as the two characters backslash and n. The text with those made real, when that is surely what was meant: Python only if it
+    doesn't parse as sent and does parse fixed; other files only a whole file on one line. ponytail: no scan for strings; code that already parses is left alone."""
+    if "\\n" not in text:
+        return None
+    fixed = text.replace("\\n", "\n").replace("\\t", "\t").replace('\\"', '"')
+    ok = (not parses(text) and parses(fixed)) if py else ("\n" not in text and text.count("\\n") >= 2)
+    return fixed if ok else None
+
+
 class EditError(Exception):
     """A planned edit can't be applied. The message is written for the model."""
 
@@ -164,10 +187,13 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
         if crlf and text.count("\r\n") != text.count("\n"):
             raise EditError(f"'{name}' has mixed line endings (some Windows, some not), so write_function can't keep them. Use edit_file")
         before = text.replace("\r\n", "\n")
+        fixed = unescaped(code, True)
         try:
-            after, notes = merge(before, code)
+            after, notes = merge(before, fixed or code)
         except MergeError as e:
             raise EditError(str(e)) from None
+        if fixed:
+            notes.append(ESCAPED)
         final = (codecs.BOM_UTF8 if data.startswith(codecs.BOM_UTF8) else b"") + (after.replace("\n", "\r\n") if crlf else after).encode("utf-8")
         return p, name, data, final, before, after, notes
 
@@ -235,6 +261,7 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
 
     def check_write(path: str, content: str) -> str | None:
         p = ws.path(path)
+        content = unescaped(content, p.suffix == ".py") or content
         if p.is_dir():
             return f"Error: '{ws.display(p)}' is a folder"
         if p.exists():
@@ -250,6 +277,7 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
 
     def preview_write(path: str, content: str) -> str:
         p = ws.path(path)
+        content = unescaped(content, p.suffix == ".py") or content
         name = ws.display(p)
         if not p.exists():
             lines = content.splitlines()
@@ -267,6 +295,8 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
             raise EditError(error.removeprefix("Error: "))
         p = ws.path(path)
         name = ws.display(p)
+        fixed = unescaped(content, p.suffix == ".py")
+        content, said = fixed or content, f"\nNote: {ESCAPED}" if fixed else ""
         existed = p.exists()
         before = p.read_text(encoding="utf-8", errors="replace") if existed else ""
         data = content.encode("utf-8")
@@ -282,9 +312,9 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
         remember(p, data)
         n = len(content.splitlines())
         if not existed:
-            return f"Created {name} ({lines_word(n)}).{valid(p, data)}"
+            return f"Created {name} ({lines_word(n)}).{valid(p, data)}{said}"
         gone = lost_names(p, before, content)
-        return (f"Overwrote {name} ({lines_word(n)}, was {len(before.splitlines())}).{valid(p, data)}{gone}\n"
+        return (f"Overwrote {name} ({lines_word(n)}, was {len(before.splitlines())}).{valid(p, data)}{gone}{said}\n"
                 f"{unified_diff(name, before, content)}")
 
     write_file.check = check_write

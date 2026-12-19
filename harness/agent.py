@@ -112,8 +112,13 @@ HINTS = (
 )
 
 
+USAGE = re.compile(r"^\s*usage:|invalid choice", re.I | re.M)      # a program that printed its usage text didn't understand the command line
+
+
 def next_hint(name: str, result: str) -> str:
     """The result, with ' Next: ...' added when it is a known error that doesn't say what to do (deterministic: same result, same hint)."""
+    if name == "run_shell" and result.startswith("exit code") and "(failure)" in result and USAGE.search(result):
+        return f"{result}\nNext: the program printed its usage text: check how main reads the arguments for the command you ran."
     for tools, text, hint in HINTS:
         if (not tools or name in tools) and text in result:
             return f"{result}\nNext: {hint}."

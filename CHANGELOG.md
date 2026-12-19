@@ -9,6 +9,11 @@ is below 1.0, minor releases may contain breaking changes.
 ## [Unreleased]
 
 ### Added
+- Code shown for a Python file the request asks to change is saved, not only nudged: when the reply has no tool call and its code blocks hold whole definitions, the harness makes
+  the `write_function` calls itself (asked like any write). Only for a file read and unchanged since, only blocks that merge cleanly, are for that file and aren't introduced as an example.
+- `write_file` and `write_function` turn `\n` written as two characters into line breaks when that is surely meant (Python: the code doesn't parse as sent and does fixed; other files: a
+  whole file on one line), and say so in the result.
+- A failed check or run that prints the program's own usage text gets a hint: check how main reads the arguments for that command line.
 - A step that failed the same way twice is searched on the web by the harness (only a cleaned error query leaves the machine); the results come back untrusted, as a `web_search` result in the fresh retry.
 - A thinking model for planning only (ADR 0076, setting `plan_model`): plan mode switches to it, your yes to the plan switches back to `model`. When every step of
   a plan is proved and still passes, and the plan covers the whole request, the plan ends without the model's last check. While a plan is built the status line
