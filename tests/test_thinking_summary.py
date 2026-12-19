@@ -179,6 +179,18 @@ def test_settings_model_summarises_while_a_plan_model_is_in_use(tmp_path, monkey
     assert s.summarise_thinking("R" * 600) == "fine" and s.built == [("instruct", True)] and s.used == []
 
 
+def test_utility_model_summarises_unless_summary_model_is_set_and_is_dropped_on_a_provider_switch(tmp_path, monkeypatch):
+    s = session(tmp_path, monkeypatch, Summariser(answer("fine"), answer("fine")), summary_model="", utility_model="util")
+    s.provider = SimpleNamespace(model="thinker")
+    assert s.summarise_thinking("R" * 600) == "fine" and s.built == [("util", True)]
+    s.settings.summary_model = "summ"                                                         # summary_model still wins
+    s.summarise_thinking("R")
+    assert s.built[-1] == ("summ", True)
+    s.make_provider = lambda model, main=False: SimpleNamespace(model=model or "m")
+    s.switch_provider("gemini", "gemini-x")
+    assert s.settings.utility_model == "" and s.settings.summary_model == ""
+
+
 def test_the_hook_is_wired_and_the_setting_loads(tmp_path, monkeypatch):
     s = make_session(tmp_path, monkeypatch)
     assert s.agent.summarise_thinking == s.summarise_thinking and s.settings.summary_model == ""

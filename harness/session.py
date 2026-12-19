@@ -1198,7 +1198,7 @@ class Session:
         """What a reply cut off while thinking had worked out, in a few lines, written by the instruct model (stage G-e). The reasoning is sent to that
         model. Any failure gives the last 2,000 characters of it instead; an Esc (KeyboardInterrupt) is not caught and ends the request as always."""
         s = self.settings
-        model = s.summary_model or (s.model if s.model and s.model != self.provider.model else "")
+        model = s.summary_model or s.utility_model or (s.model if s.model and s.model != self.provider.model else "")
         fallback = "(the end of your reasoning, not summarised)\n" + text[-2000:]
         if not model:
             return fallback
@@ -2262,19 +2262,19 @@ class Session:
         if provider not in PROVIDERS:
             raise ProviderError(f"unknown provider '{provider}'. Known: {', '.join(PROVIDERS)}")
         s, same = self.settings, provider == self.settings.provider
-        names = ("provider", "model", "base_url", "fallback_model", "plan_model", "summary_model")
+        names = ("provider", "model", "base_url", "fallback_model", "plan_model", "summary_model", "utility_model")
         before, window = {k: getattr(s, k) for k in names}, (self.window, self.window_reason)
         s.provider, s.model, s.base_url = provider, model or None, base_url or None
-        dropped = [] if same else [k for k in ("fallback_model", "plan_model", "summary_model") if getattr(s, k)]
+        dropped = [] if same else [k for k in ("fallback_model", "plan_model", "summary_model", "utility_model") if getattr(s, k)]
         if not same:                                   # what the old provider had is kept for a switch back to it (your 32K for the local model, its plan model ...)
             self.left_behind = getattr(self, "left_behind", {})
-            self.left_behind[before["provider"]] = {k: getattr(s, k) for k in ("fallback_model", "plan_model", "summary_model", "context_window")}
+            self.left_behind[before["provider"]] = {k: getattr(s, k) for k in ("fallback_model", "plan_model", "summary_model", "utility_model", "context_window")}
         if not same and s.context_window != "auto":      # a number was chosen for the old model (`harness setup` writes one): the new one gets its own, full window
             dropped.append(f"context_window ({s.context_window:,})")
             before["context_window"], s.context_window = s.context_window, "auto"
         for k in dropped:                              # model names of the old provider: they mean nothing to the new one
             if not k.startswith("context_window"):
-                setattr(s, k, "" if k == "summary_model" else None)
+                setattr(s, k, "" if k in ("summary_model", "utility_model") else None)
         if not same and provider in getattr(self, "left_behind", {}):      # back to a provider used before: its own choices come back
             before.setdefault("context_window", s.context_window)
             for k, v in self.left_behind[provider].items():
