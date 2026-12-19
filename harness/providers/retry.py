@@ -54,10 +54,11 @@ class RetryingProvider:
         return f"RetryingProvider({self.inner!r})"
 
     def delay(self, attempt: int, error: ProviderError) -> float:
-        """Exponential backoff with jitter: about 0.5, 1, 2, 4... seconds, capped."""
+        """Exponential backoff with jitter: about 0.5, 1, 2, 4... seconds, capped; for an overloaded server (503, 529) 5, 10, 20, 40."""
         if error.retry_after is not None:
             return error.retry_after          # the server knows best; longer than the budget (a daily quota): not waited for at all
-        base = min(self.max_delay, self.base_delay * 2 ** (attempt - 1))
+        start, cap = (5.0, 40.0) if error.status in (503, 529) else (self.base_delay, self.max_delay)   # "overloaded": a spike lasts more than seconds
+        base = min(cap, start * 2 ** (attempt - 1))
         return base * (0.75 + 0.5 * self.rng.random())     # ±25%, so clients don't retry in lockstep
 
     def _attempts(self, call: Callable[[Provider], object]):

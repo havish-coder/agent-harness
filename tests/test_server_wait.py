@@ -65,3 +65,26 @@ def test_a_wait_longer_than_the_budget_fails_at_once_without_waiting():
     with pytest.raises(ProviderError, match="rate limited"):
         provider.chat([Message.user("hi")], [])
     assert sleeps == [] and inner.calls == 1
+
+
+class Busy:
+    model = "m"
+
+    def __init__(self, status, fails):
+        self.status, self.fails, self.calls = status, fails, 0
+
+    def chat(self, messages, tools):
+        self.calls += 1
+        if self.calls <= self.fails:
+            raise ProviderError("HTTP busy", status=self.status, retryable=True)
+        return "ok"
+
+
+def test_an_overloaded_server_gets_longer_waits_than_a_dropped_connection():
+    sleeps = []
+    provider = RetryingProvider(Busy(503, 4), sleep=sleeps.append, rng=random.Random(0))
+    assert provider.chat([Message.user("hi")], []) == "ok"
+    assert len(sleeps) == 4 and 3.7 < sleeps[0] < 6.3 and 30 < sleeps[3] < 50 and sum(sleeps) <= 90      # about 5, 10, 20, 40 s
+    quick = []
+    RetryingProvider(Busy(500, 1), sleep=quick.append, rng=random.Random(0)).chat([Message.user("hi")], [])
+    assert quick[0] < 1                                                                                   # a 500 keeps the short backoff
