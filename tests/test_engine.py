@@ -88,7 +88,7 @@ def test_the_parts_are_read_from_ollama(tmp_path, monkeypatch):
 
 
 def test_sampling_is_what_ollama_would_use():
-    assert sampling("") == {"temperature": 0.8, "top_k": 40, "top_p": 0.9, "min_p": 0.0, "repeat_penalty": 1.0}
+    assert sampling("") == {"temperature": 0.8, "top_k": 40, "top_p": 0.9, "min_p": 0.0, "repeat_penalty": 1.0, "presence_penalty": 0.0}
     assert sampling("top_p  0.8\nrepeat_penalty 1.1\nnonsense")["top_p"] == 0.8
 
 

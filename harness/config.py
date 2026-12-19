@@ -59,6 +59,7 @@ class Settings:
     keep_alive: str = "30m"             # how long Ollama keeps the model loaded when idle; its own default is 5m (scale S1)
     shell: str | None = None            # bash, pwsh or powershell (see run_shell)
     max_retries: int = 4
+    model_options: dict = field(default_factory=dict)   # model name → sampling options ({"qwen3:4b-thinking": {"presence_penalty": 1.2}}), applied over the model file and `temperature`
     prices: dict = field(default_factory=dict)   # model prefix → {"input", "output", ...} $/M tokens
     output_style: str = "default"                # see harness/styles.py (Lesson 25)
     theme: str = "hud"                           # the terminal look: hud (cyan sci-fi dashboard) or classic
@@ -125,7 +126,7 @@ TYPES: dict[str, tuple] = {
     "provider": (str,), "model": (str, type(None)), "plan_model": (str, type(None)), "summary_model": (str,), "base_url": (str, type(None)),
     "fallback_model": (str, type(None)), "temperature": (int, float, type(None)),
     "context_window": (int, str), "min_speed": (int, float), "max_output_tokens": (int,), "max_steps": (int,), "stream": (bool,), "think": (bool,), "keep_alive": (str,), "engine": (str,),
-    "shell": (str, type(None)), "max_retries": (int,), "prices": (dict,),
+    "shell": (str, type(None)), "max_retries": (int,), "prices": (dict,), "model_options": (dict,),
     "output_style": (str,), "theme": (str,), "status_line": (str, type(None)), "additional_directories": (list,),
     "permission_mode": (str,), "permissions": (dict,), "shell_env_keep": (list,), "fence_untrusted": (bool,), "web_fetch": (bool,), "web_search": (bool,), "hooks": (dict,), "audit_log": (bool,), "sandbox": (str,), "sandbox_network": (bool,), "redact_secrets": (bool,),
     "limits": (dict,), "web_allow_local": (list,), "microcompact": (bool,), "microcompact_keep": (int,), "auto_compact": (bool,), "rolling_summary": (bool,), "rolling_threshold": (int, float), "rolling_share": (int, float), "save_chats": (bool,), "memory": (bool,), "auto_memory": (str,), "journal": (str,), "file_history": (bool,), "todo": (bool,), "graph": (bool,), "subagents": (bool,), "specialists": (bool,), "subagent_approval": (str,), "background_tasks": (bool,), "skills": (bool,), "tool_search": (str,), "chat_retention_days": (int,),
@@ -191,6 +192,8 @@ def check_layer(data: dict, where: str) -> list[str]:
             raise ConfigError(f"{where}: '{key}' has the wrong type ({type(value).__name__})")
         if key == "prices":
             check_prices(value, where)
+        if key == "model_options":
+            data[key] = check_model_options(value, where, warnings)
         if key == "permission_mode" and value not in MODES:
             raise ConfigError(f"{where}: 'permission_mode' must be one of {', '.join(MODES)}")
         if key == "permissions":
@@ -260,6 +263,27 @@ def check_prices(prices: dict, where: str) -> None:
         if not fields_ok or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in p.values()):
             raise ConfigError(f"{where}: prices['{model}'] must look like "
                               '{"input": 2.0, "output": 10.0, "cache_read": 0.2, "cache_write": 2.5} (dollars per million tokens)')
+
+
+SAMPLING_KEYS = ("temperature", "top_p", "top_k", "min_p", "presence_penalty", "repeat_penalty")
+
+
+def check_model_options(options: dict, where: str, warnings: list[str]) -> dict:
+    """Each model's options must be numbers from SAMPLING_KEYS; unknown keys are dropped with a warning. Returns the cleaned copy."""
+    out = {}
+    for model, opts in options.items():
+        if not isinstance(opts, dict):
+            raise ConfigError(f"{where}: model_options['{model}'] must be an object like " + '{"presence_penalty": 1.2}')
+        unknown = sorted(set(opts) - set(SAMPLING_KEYS))
+        if unknown:
+            warnings.append(f"{where}: model_options['{model}']: unknown option(s) {', '.join(unknown)} ignored; choose from {', '.join(SAMPLING_KEYS)}")
+        out[model] = {k: v for k, v in opts.items() if k in SAMPLING_KEYS}
+        for k, v in out[model].items():
+            if isinstance(v, bool) or not isinstance(v, (int, float)):
+                raise ConfigError(f"{where}: model_options['{model}']['{k}'] must be a number")
+        if out[model].get("temperature") == 0:
+            warnings.append(f"{where}: model_options['{model}']: temperature 0 -- Qwen warns that greedy decoding makes thinking models loop; use about 0.6")
+    return out
 
 
 def read_layer(path: Path) -> dict:
@@ -357,6 +381,8 @@ def load_settings(workspace: Path, flags: dict | None = None, environ=None) -> t
             if key in SETTING_NAMES:
                 if key == "prices":                      # price tables add up across layers
                     value = {**settings.prices, **value}
+                if key == "model_options":               # per model: a layer can change one option and leave the rest
+                    value = {m: {**settings.model_options.get(m, {}), **value.get(m, {})} for m in settings.model_options | value}
                 if key == "permissions":                 # so do rules, each keeping its source
                     value = settings.permissions + [{"action": action, "rule": rule, "source": label}
                                                     for action in RULE_ACTIONS for rule in value.get(action, [])]

@@ -48,6 +48,8 @@ STEP_REQUEST = """Step {k} of {n} of the approved plan:
 
 {step}
 
+Think only about this step: its file, its function, its command. Keep your reasoning short. Don't plan later steps and don't restate the task.
+
 Do this step only, not the next ones. {how} Then run it with run_shell to check that it really works. If it fails, read the error, fix it and run it again."""
 # A plan's own steps are often topics ("Data structures"): nothing to do, so nothing was done. Asked for exactly this, the model splits the job well.
 SPLIT_REQUEST = """Here is what the user asked for:

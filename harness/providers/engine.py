@@ -117,7 +117,7 @@ def read_model(model: str, base_url: str | None = None) -> ModelFile:
 
 def sampling(text: str) -> dict:
     """Ollama's `parameters` text → the request fields that make the engine sample as Ollama does."""
-    out: dict = {"temperature": 0.8, "top_k": 40, "top_p": 0.9, "min_p": 0.0, "repeat_penalty": 1.0}      # Ollama's defaults
+    out: dict = {"temperature": 0.8, "top_k": 40, "top_p": 0.9, "min_p": 0.0, "repeat_penalty": 1.0, "presence_penalty": 0.0}      # Ollama's defaults
     for line in text.splitlines():
         name, _, value = line.strip().partition(" ")
         if name in out:
@@ -365,8 +365,9 @@ class EngineProvider:
     """Answers with the direct engine; when it can't be used, says why once and answers with Ollama from then on."""
 
     def __init__(self, model: str, window: int, backup: Provider, *, cache: str, temperature: float | None = None, max_tokens: int | None = None,
-                 keep_alive: str | None = None, base_url: str | None = None, say: Callable[[str], None] = lambda text: None, user: object = None, engine: Engine = ENGINE):
+                 options: dict | None = None, keep_alive: str | None = None, base_url: str | None = None, say: Callable[[str], None] = lambda text: None, user: object = None, engine: Engine = ENGINE):
         self.model, self.window, self.backup, self.cache = model, window, backup, cache if cache in BYTES else "f16"
+        self.options = options or {}
         self.temperature, self.max_tokens, self.idle, self.base_url, self.say = temperature, max_tokens, idle_seconds(keep_alive), base_url, say
         self.engine, self.why_not = engine, None          # why_not: the reason Ollama is used instead
         self.target: OpenAICompatProvider | None = None
@@ -383,7 +384,7 @@ class EngineProvider:
         try:
             at = self.engine.ensure(self.model, self.window, self.cache, self.idle, self.base_url, self.say)
             if at != self.at:
-                options = read_model(self.model, self.base_url).options | ({"temperature": self.temperature} if self.temperature is not None else {})
+                options = read_model(self.model, self.base_url).options | ({"temperature": self.temperature} if self.temperature is not None else {}) | self.options
                 self.target = OpenAICompatProvider(self.model, f"http://127.0.0.1:{at.port}/v1", at.key, max_tokens=self.max_tokens,
                                                    extra=options | {"parallel_tool_calls": True})
                 self.at = at

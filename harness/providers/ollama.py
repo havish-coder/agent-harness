@@ -21,7 +21,7 @@ class OllamaProvider:
     def __init__(self, model="qwen3:4b-instruct", url="http://localhost:11434",
                  num_ctx=8192, temperature=None, timeout=300, think: bool | None = None,
                  num_predict: int | None = None, keep_alive: str | None = None,
-                 transport: httpx.BaseTransport | None = None):
+                 options: dict | None = None, transport: httpx.BaseTransport | None = None):
         self.model = model
         self.keep_alive = keep_alive   # Ollama unloads an idle model after 5 minutes unless told otherwise (scale S1)
         self.url = url
@@ -32,6 +32,7 @@ class OllamaProvider:
             self.options["num_predict"] = num_predict
         if temperature is not None:
             self.options["temperature"] = temperature
+        self.options |= options or {}      # per-model sampling (setting model_options): over temperature
         self.think = think   # True: thinking models put their reasoning in a separate field
         # transport: tests pass an httpx.MockTransport to fake the server (Lesson 16)
         self.http = httpx.Client(base_url=url, timeout=httpx.Timeout(timeout, connect=10), transport=transport)

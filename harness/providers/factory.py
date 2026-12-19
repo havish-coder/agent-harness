@@ -22,7 +22,7 @@ PROVIDERS = ["ollama", "anthropic", *OPENAI_COMPATIBLE]
 def make_provider(name: str = "ollama", model: str | None = None, base_url: str | None = None, *,
                   temperature: float | None = None, think: bool | None = None,
                   context_window: int | None = None, max_output_tokens: int | None = None,
-                  keep_alive: str | None = None) -> Provider:
+                  keep_alive: str | None = None, options: dict | None = None) -> Provider:
     """Create a provider. Options a backend doesn't support are ignored."""
     if name == "ollama":
         from harness.providers.ollama import OllamaProvider
@@ -30,7 +30,7 @@ def make_provider(name: str = "ollama", model: str | None = None, base_url: str 
         if context_window:
             kwargs["num_ctx"] = context_window
         return OllamaProvider(model=model or "qwen3:4b-instruct", temperature=temperature, think=think,
-                              num_predict=max_output_tokens, keep_alive=keep_alive, **kwargs)
+                              num_predict=max_output_tokens, keep_alive=keep_alive, options=options, **kwargs)
     if name == "anthropic":
         from harness.providers.anthropic import AnthropicProvider
         kwargs = {"base_url": base_url} if base_url else {}

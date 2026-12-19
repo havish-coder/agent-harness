@@ -9,6 +9,7 @@ is below 1.0, minor releases may contain breaking changes.
 ## [Unreleased]
 
 ### Added
+- Setting `model_options`: sampling per model (`temperature`, `top_p`, `top_k`, `min_p`, `presence_penalty`, `repeat_penalty`), e.g. `{"qwen3:4b-thinking": {"presence_penalty": 1.2}}`, for Ollama and the direct engine (which now also reads `presence_penalty` from a model file); a plan step's request tells the model to think only about that step (stage G-f).
 - A reply cut off by the output limit while it was still thinking is continued from a summary of its reasoning (setting `summary_model`, default `model` when it differs from the model in use; stage G-e), not from nothing; the reasoning is sent to that model, and a failed summary falls back to the last 2,000 characters of it.
 - Code shown for a Python file the request asks to change is saved, not only nudged: when the reply has no tool call and its code blocks hold whole definitions, the harness makes
   the `write_function` calls itself (asked like any write). Only for a file read and unchanged since, only blocks that merge cleanly, are for that file and aren't introduced as an example.

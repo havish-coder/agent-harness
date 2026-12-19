@@ -417,12 +417,13 @@ class Session:
         """`main`: the conversation's model. Only that one may run in the direct engine: there is room for one model on the GPU."""
         s = self.settings
         longest = min(s.max_output_tokens, self.window // 4)
+        options = s.model_options.get(model or s.model, {})
         provider = make_provider(s.provider, model, s.base_url, temperature=s.temperature,
                                  think=True if s.think else None, context_window=self.window,
-                                 max_output_tokens=longest, keep_alive=s.keep_alive)
+                                 max_output_tokens=longest, keep_alive=s.keep_alive, options=options)
         if not (main and self.direct()):
             return provider
-        return EngineProvider(provider.model, self.window, provider, cache=kv_cache_type(), temperature=s.temperature, max_tokens=longest,
+        return EngineProvider(provider.model, self.window, provider, cache=kv_cache_type(), temperature=s.temperature, max_tokens=longest, options=options,
                               keep_alive=s.keep_alive, base_url=s.base_url, say=self.ui.info, user=self)
 
     def account(self, kind, data) -> None:
