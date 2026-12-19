@@ -65,7 +65,7 @@ MIN_THOUGHT = 500  # a cut-off reply with at least this much reasoning gets it s
 MAX_SAME_CALL = 4  # the same call with the same result this many times in one request ends it: telling the model has not helped (ADR 0068)
 MAX_SAME_ERROR = 4  # the same failure this many times in a row ends the request, whatever the arguments (the model rewrites, the error stays)
 SAME_ERROR_NOTE = ("[note: this is the same error as your last attempt. Your approach is not working, so do not make the same fix again: "
-                   "read the file and the error again, change the approach, or make a smaller change.]")
+                   "read the file and the error again, change the approach, or make a smaller change. Stuck? Call harness_help.]")
 MAX_LOOPS = 2      # a model that repeats itself is stopped and told at most this many times per request (ADR 0068)
 LOOP_NOTE = ("[Note from the harness: you were writing the same thing over and over, so you were stopped. Take one small step now: read the file again, or run it, "
              "or change one function only.]")
@@ -158,6 +158,7 @@ class Agent:
         self.auto_compact = auto_compact   # summarise the older conversation when clearing isn't enough (Lesson 39)
         self.call_notes = call_notes       # text to show beside a result: a folder's own notes (Lesson 41)
         self.summarise_thinking: Callable[[str], str] | None = None       # the session's summary of a cut-off reply's reasoning (stage G-e)
+        self.help_hint: Callable[[], str] | None = None       # the playbook, added to a result when the same failure comes back (stage H)
         self.save_code: Callable[[str], list[ToolCall]] | None = None   # the write_file calls for code a reply shows but doesn't save (follow-up F4)
         self.finish_check = finish_check   # says what is still open when the model tries to finish; the agent asks it to carry on (Lesson 44)
         self.on_request = on_request       # looks at a new request and may add a note to it (the todo list from numbered items, Lesson 44)
@@ -236,7 +237,9 @@ class Agent:
         failing, in_a_row = None, 0             # the last failure's signature and how many times in a row it came (stuck.py)
 
         try:
-            for _ in range(self.max_steps):  # stop condition #2: never loop forever
+            steps = 0
+            while steps < self.max_steps:  # stop condition #2: never loop forever (read each time: a plan's build request raises it, stage H)
+                steps += 1
                 # built every step: a tool tool_search loaded, or one switched on (plan mode), is callable on the very next call (Lesson 50)
                 schemas = self.tools.schemas()
                 for note in (self.notices() if self.notices else []):
@@ -340,6 +343,8 @@ class Agent:
                         noted = self.note_repeats(seen, call, result)
                         # note_repeats says much the same: when it spoke, ours stays quiet
                         result = f"{result}\n\n{SAME_ERROR_NOTE}" if sig and in_a_row >= 2 and noted == result else noted
+                        if sig and in_a_row >= 2 and self.help_hint:
+                            result += self.help_hint()
                         from_hooks = self.post_hooks(call, result) if ran else ""     # the user's own words: not fenced
                         self.on_event("tool_result", (call, result + from_hooks))
                         note = self.call_notes(call) if self.call_notes and ran and not result.startswith("Error") else ""

@@ -147,7 +147,7 @@ def test_a_smaller_window_mid_chat_clears_old_results_instead_of_stopping(tmp_pa
     monkeypatch.setattr(config, "USER_DIR", tmp_path / "home")
     for n in range(6):
         (tmp_path / f"part{n}.txt").write_text("".join(f"row {i:03}: value {(i * 7919 + n) % 99991:05} ok\n" for i in range(75)), encoding="utf-8")
-    s = Session(Settings(save_chats=False, auto_memory="off", journal="off", todo=False, subagents=False, background_tasks=False,
+    s = Session(Settings(save_chats=False, auto_memory="off", journal="off", todo=False, subagents=False, background_tasks=False, tool_search="on",
                          context_window=24_576), Workspace(tmp_path), PlainUI(), None)
     s.agent.stream = False
     reads = [tool_calls(ToolCall(f"r{n}", "read_file", {"path": f"part{n}.txt"})) for n in range(6)]

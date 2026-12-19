@@ -350,8 +350,8 @@ def build(args, tag: str = "") -> tuple[Path, dict]:
 
     def approve(call, tool, decision=None):
         command = str(call.arguments.get("command", ""))
-        return call.name in (*EDIT_TOOLS, "web_search") or (
-            call.name == "run_shell" and not UNSAFE.search(command) and all(SAFE.match(part.strip()) for part in re.split(r"&&|\|\||[;|\n]", re.sub(r"\"[^\"]*\"|'[^']*'", '""', command)) if part.strip()))   # a ; inside quotes isn't a new command
+        return call.name in (*EDIT_TOOLS, "web_search", "search_error", "undo_file") or (       # stage H's recovery tools; check_command as run_shell
+            call.name in ("run_shell", "check_command") and not UNSAFE.search(command) and all(SAFE.match(part.strip()) for part in re.split(r"&&|\|\||[;|\n]", re.sub(r"\"[^\"]*\"|'[^']*'", '""', command)) if part.strip()))   # a ; inside quotes isn't a new command
 
     start, ui = time.time(), UI()
     extra = {} if getattr(args, "specialists", None) is None else {"specialists": args.specialists}

@@ -493,7 +493,7 @@ def test_a_plan_written_as_the_answer_is_offered_edited_and_carried_out_in_the_p
     and accepting carries it out at once."""
     plan = "Goal: a greeting file.\n1. Write hello.txt\n2. Say what was done"
     w = web([answer(plan), answer("no better steps"), answer("no better steps"), wants(ToolCall("c1", "write_file", {"path": "hello.txt", "content": "hi"})), answer("Done: hello.txt written.")],
-            todo=False)           # the plan is split before each question, and the edited one again (stage D): two replies that give no better steps
+            todo=False, plan_steps=True)           # the plan is split before each question, and the edited one again (stage D): two replies that give no better steps
     w.session.set_mode("plan")
     w.send("plan a greeting file")
     q = asked(w)

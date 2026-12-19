@@ -64,6 +64,8 @@ from harness.mcp import LazyServer, Server, cache_file, connect, load_cache, mak
 from harness.memory import MIN_FILE_TOKENS, MemoryFile, load_memory, nested_files, note_text, section_text
 from harness.messages import Message, ToolCall
 from harness.plan import (
+    BUILD_REQUEST,
+    BUILD_STEPS,
     CHOICES,
     FIRST_STEP,
     FRESH_RETRY,
@@ -117,7 +119,7 @@ from harness.security.sandbox import hint as sandbox_hint
 from harness.security.taint import SYSTEM_RULE, fence, unfenced
 from harness.security.trust import is_trusted
 from harness.skills import listing_text, load_skills, make_skill_tools
-from harness.stuck import normalise, search_query
+from harness.stuck import failure_signature, normalise, search_query
 from harness.styles import BUILTIN, Style
 from harness.tasks import TaskManager
 from harness.todo import TodoItem, TodoList, from_messages, make_todo_tools, nudge_text, numbered_items
@@ -126,6 +128,8 @@ from harness.tools.base import EDIT_TOOLS, set_scale
 from harness.tools.edit import digest, unified_diff
 from harness.tools.fs import workspace_snapshot
 from harness.tools.merge import MergeError, merge
+from harness.tools.recovery import HELP_MARK, Undo, make_recovery_tools, playbook
+from harness.tools.recovery import NAMES as RECOVERY_TOOLS
 from harness.tools.registry import RESULTS_DIR, ToolRegistry, sweep_results
 from harness.tools.shell import DEFAULT_TIMEOUT, OUTPUT_BUDGET, clip, detect_shell, run_command
 from harness.toolsearch import TOOL_SHARE, catalog_text, make_search_tool, schema_tokens
@@ -160,9 +164,9 @@ TYPED_NUDGE = ("[Note from the harness: you typed {names} as text. Text in your 
 CLAIM_NUDGE = ("[Note from the harness: no file was written: you said {names} was saved, but you made no tool call. "
                "Call write_file now with the full content, or tell the user it isn't saved.]")
 EDIT_NUDGE = ("[Note from the harness: you showed the code but {name} is unchanged. Read it with read_file, change it with write_function (Python) or edit_file, "
-              "and if you were asked to run it, run it with run_shell.]")
+              "and if you were asked to run it, run it with run_shell. Stuck? Call harness_help.]")
 FAIL_NUDGE = ("[Note from the harness: The last command failed ({status}). Read the error, fix it with write_function (Python) or edit_file, and run it again "
-              "- or say why it can't be fixed.]")
+              "- or say why it can't be fixed. Stuck? Call harness_help.]")
 VERIFY_NUDGE = ("[Note from the harness: You changed files but didn't run them. Run it with run_shell to check before you answer.]")
 VERIFY_ASK = re.compile(r"\b(run|fix|test|check)\b", re.I)
 # A request to make something: any create/build/make/implement/write/generate, whatever the noun; not a question about code that exists.
@@ -289,6 +293,9 @@ class Session:
         self.plan_missing: list[str] = []                # what the request names and no step of the last split carries (shown with the plan)
         self.plan_split: tuple[str, list] = ("", [])     # the plan last shown, and its steps with their proofs: split once, before the question (stage D)
         self.proving = Proving()                         # what the harness knows about the approved plan's proofs: gone when the plan ends
+        self.build_pending, self.build_ref = False, None   # stage H: the build request of an approved plan (the message), where start_over cuts the chat back to
+        self.over: str | None = None                     # start_over was called: what went wrong; the chat is cut at the next step
+        self.over_count, self.help_wait, self.max_before = 0, 0, None      # start_overs in this request; failures until the playbook is added again; the step limit before a build
         self.plan_reviewed = False                       # exit_plan_mode was used in this request: the harness doesn't offer the plan again
         self.todos = TodoList()                          # the agent's checklist for the request in hand (Lesson 44)
         self.history: FileHistory | None = None          # copies of files before the agent changes them, for /undo and /rewind (Lesson 43)
@@ -339,9 +346,10 @@ class Session:
             else:                                       # chats aren't saved, so neither is what a task printed
                 folder = self.tasks_temp = Path(tempfile.mkdtemp(prefix="harness-tasks-"))
             self.tasks = TaskManager(folder)
+        self.recorder = Undo(ws, self.history)                 # remembers each file before the agent's last write (stage H: undo_file); passes on to the file history
         tools = default_tools(ws, shell=settings.shell, env_keep=settings.shell_env_keep, web=settings.web_fetch, web_search=settings.web_search,
                               web_allow_local=settings.web_allow_local, sandbox=self.sandbox,
-                              sandbox_network=settings.sandbox_network, sandbox_required=required, history=self.history, tasks=self.tasks,
+                              sandbox_network=settings.sandbox_network, sandbox_required=required, history=self.recorder, tasks=self.tasks,
                               graph=settings.graph)
         if self.automemory is not None:
             tools = tools + make_memory_tools(self.automemory, self.permissions.taint)
@@ -359,6 +367,7 @@ class Session:
                 t.enabled = self.edit_file_offered
         if settings.todo:
             tools = tools + make_todo_tools(self.todos, self.permissions.taint, self.todos_changed)
+        tools = tools + make_recovery_tools(ws, self.recorder, self.help_text, self.search_for, self.allow_check, self.start_over)
         if settings.journal != "off":
             tools = tools + make_journal_tools(self.journal, self.permissions.taint, self.who)
             if self.journal.exists() or settings.journal == "on":
@@ -394,8 +403,9 @@ class Session:
                            context=self.context, microcompact=settings.microcompact,
                            keep_recent=settings.microcompact_keep, auto_compact=settings.auto_compact,
                            call_notes=self.folder_notes, finish_check=self.finish_check, carry=self.todo_carry,
-                           notices=lambda: self.task_notes() + self.file_notes(), on_request=self.seed_todos if settings.todo else None)
+                           notices=lambda: self.task_notes() + self.file_notes() + self.over_notes(), on_request=self.seed_todos if settings.todo else None)
         self.agent.save_code = self.code_to_save
+        self.agent.help_hint = self.auto_help
         self.agent.summarise_thinking = self.summarise_thinking
         self.summary_provider, self.summary_name = None, ""      # built on first use, kept (rebuilt only if the summary model changes)
         if settings.rolling_summary:
@@ -450,12 +460,15 @@ class Session:
         if kind == "message" and data.role == "user" and data.checkpoint:
             self.asked = 0
             self.plan_reviewed = False
+            self.over, self.over_count, self.help_wait = None, 0, 0      # a new request: a start_over of the last one is over
             if self.plan_now[0] and not self.actor and self.proving.start is None:      # the first request of a plan step: where a fresh retry cuts
                 self.proving.start = data.checkpoint
             if self.todos.done:                     # a finished list belongs to the request before this one
                 self.todos.clear()
             if self.history is not None:
                 self.history_turn(data)
+        if kind == "message" and self.build_pending and not self.actor and (data.role == "user" and data.checkpoint or data.role == "tool" and data.tool_name == "exit_plan_mode"):
+            self.build_ref, self.build_pending = data, False      # the build request: the user message after a yes in the chat, or the exit_plan_mode result
         self.record(kind, data)
         self.ui(kind, data)
         if kind == "model_call":
@@ -922,7 +935,7 @@ class Session:
         taint = self.permissions.taint
         while True:
             self.plan_text = plan
-            self.plan_split = (plan, self.split_plan(plan) if getattr(self.ui, "ask_choice", None) is not None else [])      # nobody to ask: no split
+            self.plan_split = (plan, self.split_plan(plan) if self.settings.plan_steps and getattr(self.ui, "ask_choice", None) is not None else [])      # nobody to ask, or no steps (stage H): no split
             show = getattr(self.ui, "show_plan", None)
             if show is not None:
                 show(plan + steps_text(self.plan_split[1], self.plan_missing))
@@ -948,6 +961,8 @@ class Session:
             save_plan(self.plans_dir, plan)
         except OSError:
             pass                                     # the plan is still in the conversation; losing the copy is not worth stopping for
+        if not self.settings.plan_steps:
+            return self.build_request(plan)
         split = self.plan_split[1] if self.plan_split[0] == plan else self.split_plan(plan)
         self.plan_split = ("", [])
         self.plan_steps = [text for _, text in split] or step_blocks(plan)
@@ -967,6 +982,25 @@ class Session:
         self.todos.tainted, self.todos.sources = taint.active, list(taint.sources) if taint.active else []
         self.todos_changed(self.todos)
         return STEPS_COME.format(n=self.plan_size)
+
+    def build_request(self, plan: str) -> str:
+        """Stage H: no split. The plan's numbered points become the todo list (when there are two or more), and the model gets the whole plan in one request,
+        with room for it (BUILD_STEPS), and works through it itself. Returns the request."""
+        self.plan_split, self.plan_steps, self.plan_size, self.proving = ("", []), [], 0, Proving()
+        self.build_pending, self.over, self.over_count = True, None, 0
+        if self.max_before is None:
+            self.max_before = self.agent.max_steps
+        self.agent.max_steps = max(self.agent.max_steps, BUILD_STEPS)
+        items = plan_items(plan) if self.settings.todo else []
+        if len(items) >= 2:
+            taint = self.permissions.taint
+            self.todos.items = items
+            self.todos.tainted, self.todos.sources = taint.active, list(taint.sources) if taint.active else []
+            self.todos_changed(self.todos)
+            return BUILD_REQUEST.format(todo="Your todo list has one item per plan point: work through it in order.", mark="mark the item done, ")
+        if self.settings.todo:
+            return BUILD_REQUEST.format(todo="Make your own todo list with todo_write first, one item per plan point, and work through it in order.", mark="mark the item done, ")
+        return BUILD_REQUEST.format(todo="Work through the plan points in order.", mark="")
 
     def edit_file_offered(self) -> bool:
         """Not while an approved plan's step is about a Python file: write_function is the tool for it, and with edit_file a small model sent old text == new text (49 of 75 edits).
@@ -1387,6 +1421,9 @@ class Session:
             self.set_mode("default")
             self.ui.info("the plan is over: file edits ask again (back to the default mode)")
         self.plan_granted = False
+        self.build_pending, self.build_ref, self.over = False, None, None             # stage H: the build is over
+        if self.max_before is not None:
+            self.agent.max_steps, self.max_before = self.max_before, None
         self.step_label, self.plan_missing, self.agent.no_continue = "", [], False      # (a retry cut short by the user leaves no flag behind)
         self.proving, self.plan_split = Proving(), ("", [])           # what the yes covered ends with the plan
 
@@ -1431,8 +1468,8 @@ class Session:
         proposed = answer.strip()[:MAX_PLAN_CHARS]
         key, plan, words = self.plan_choice(proposed)
         if key in ("y", "a"):
-            self.approve_plan(plan, key)
-            first = self.next_step() if self.plan_size else IMPLEMENT       # (None with steps: a write or a proof was refused, or a limit: the plan is over)
+            note = self.approve_plan(plan, key)
+            first = self.next_step() if self.plan_size else note            # (None with steps: a write or a proof was refused, or a limit: the plan is over)
             return None if first is None else ("" if plan == proposed else f"I edited your plan. This is the plan now:\n\n{plan}\n\n") + first
         if words:
             return f"Revise your plan: {words}"
@@ -1457,7 +1494,98 @@ class Session:
         """Open todos first, then calls typed as text and files only claimed, then a command that failed and was left (upgrade U17)."""
         if self.permissions.mode == "plan":
             return self.typed_call() or self.no_plan()
-        return (self.open_todos() if self.settings.todo and not self.plan_size else None) or self.typed_call() or self.unedited() or self.idle_step() or self.failed_run() or self.unverified()
+        return self.asked_for_help() or (self.open_todos() if self.settings.todo and not self.plan_size else None) or self.typed_call() or self.unedited() or self.idle_step() or self.failed_run() or self.unverified()
+
+    # --- help the model can ask for (stage H) ------------------------------------------------------------------------------
+    HELP_ASK = re.compile(r"harness[_ ]help|\bI(?:'m| am) stuck\b|\bhelp me\b", re.I)
+
+    def help_text(self, problem: str = "") -> str:
+        """The playbook: the tools that fit what went wrong, the matching ones first. Also makes the recovery tools visible (the model may have forgotten them)."""
+        registry = self.agent.tools
+        registry.load(RECOVERY_TOOLS)
+        have = {t.name for t in registry if registry.shown(t)}
+        sigs = [s for m in self.agent.messages[self.agent.turn_start:] if m.role == "tool" and (s := failure_signature(m.tool_name or "", m.content or "", lines=False))]
+        last = "syntax " if sigs and sigs[-1].startswith("syntax error") else ""
+        again = "same error again " if len(sigs) > 1 and sigs[-1] == sigs[-2] else ""
+        return playbook(have, f"{problem} {last}{again}")
+
+    def asked_for_help(self) -> str | None:
+        """The reply has no tool call and asks the harness for help in words (a model forgets the tool while it thinks): the playbook, at most once in 3 replies."""
+        msgs = self.agent.messages
+        if not self.HELP_ASK.search(msgs[-1].content or ""):
+            return None
+        since = next((sum(m.role == "assistant" for m in msgs[i:]) for i in range(len(msgs) - 1, -1, -1) if HELP_MARK in (msgs[i].content or "")), 3)
+        return f"[Note from the harness: {self.help_text()}]" if since >= 3 else None
+
+    def auto_help(self) -> str:
+        """The same failure came back: the playbook goes with its result, then again only after 4 more such failures."""
+        self.help_wait -= 1
+        if self.help_wait > 0:
+            return ""
+        self.help_wait = 5
+        return "\n\n" + self.help_text("same error again")
+
+    def refused(self, call: ToolCall, tool) -> str | None:
+        """Why the harness may not run `call` for one of the model's recovery tools, or None. An "ask" was answered by the user's yes to that tool."""
+        if tool is None:
+            return "that tool isn't available"
+        decision = self.permissions.decide(call, tool)
+        if self.agent.hooks and decision.action != "deny":
+            decision = self.agent.apply_hooks(call, tool, decision)
+        return decision.reason if decision.action == "deny" else None
+
+    def allow_check(self, command: str) -> bool:
+        """check_command: may this command run, as a run_shell call of it would? (denied by a rule or hook: no). Its clean folder isn't sandboxed, so with
+        a sandbox in use (or required) it never runs: run_shell is the way then."""
+        if self.sandbox is not None or self.settings.sandbox == "on":
+            return False
+        return self.refused(ToolCall("check", "run_shell", {"command": command}), self.agent.tools.get("run_shell")) is None
+
+    def search_for(self, error: str, command: str = "") -> str:
+        """search_error: the harness builds the query (stuck.search_query), so only the error's own words leave the machine."""
+        tool = self.agent.tools.get("web_search")
+        private = (self.ws.root.name, Path.home().name, *(p.stem for p in list(self.ws.root.iterdir())[:200]), *(Path(w).stem for w in command.split()))
+        query = search_query(error, command, private)
+        if not query:
+            return "Error: nothing in that error can be searched safely (only its own words leave this computer; paths, names and values never do)."
+        if why := self.refused(ToolCall(f"search-{uuid.uuid4().hex[:8]}", "web_search", {"query": query}), tool):
+            return f"Error: the web search isn't allowed: {why}"
+        found = tool.fn(query=query, max_results=3)
+        self.audit("error_search", query=query, found=not found.startswith("Error"))
+        return found if found.startswith("Error") else f"Searched the web for: {query}\n" + "\n".join(x for x in found.splitlines() if "Use web_fetch" not in x)[:1_500]
+
+    def start_over(self, what_went_wrong: str) -> str:
+        """start_over: the cut itself is made at the model's next step (over_notes), not inside its tool call."""
+        if self.actor:
+            return "Error: a sub-agent can't start the main chat over."
+        if self.over_count >= 2:
+            return "Error: you already started over twice in this request. Go on from here, or tell the user what blocks you."
+        if not any(m is self.build_ref for m in self.agent.messages):
+            return "Error: there is no build request to start again from (no approved plan is being built, or the chat was summarised since). Use undo_file or a smaller change instead."
+        self.over_count += 1
+        self.over = what_went_wrong.strip()[:600] or "(not said)"
+        return "Starting over: before your next step the chat is cut back to the build request. Your files and todo list stay as they are."
+
+    def over_notes(self) -> list[str]:
+        """Called before each model call: a start_over cuts the chat back to the build request and says what was tried and what went wrong."""
+        if self.over is None:
+            return []
+        why, self.over = self.over, None
+        messages = self.agent.messages
+        i = next((i for i, m in enumerate(messages) if m is self.build_ref), None)
+        if i is None:
+            return []
+        with self.exclusive():
+            gone = messages[i + 1:]
+            del messages[i + 1:]
+            self.agent.turn_start = min(self.agent.turn_start, len(messages))
+            self.on_event("fresh_retry", len(messages) - 1)          # the saved chat drops the same messages
+            self.ws.forget_reads()                                   # the model has to read the files again: it no longer sees what it read
+        tried = ", ".join(dict.fromkeys(f"{c.name} {c.arguments.get('path', '')}".strip() for m in gone for c in m.tool_calls if c.name != "start_over")) or "(nothing)"
+        failure = next((unfenced(m.content).split("\n")[0][:200] for m in reversed(gone) if m.role == "tool" and failure_signature(m.tool_name or "", m.content or "")), "")
+        self.audit("start_over", cut=len(gone))
+        return [f"you started over: the chat was cut back to the build request, your files are as you left them and your todo list is kept. What was tried: {tried}. "
+                f"What went wrong, in your words: {why}." + (f" The last failure: {failure}." if failure else "") + " Read the files again, then use a DIFFERENT approach."]
 
     def no_plan(self) -> str | None:
         """Plan mode was asked for something to be made or changed, and the answer is neither a plan nor a question: say so, once."""

@@ -162,7 +162,7 @@ def make_session(tmp_path, monkeypatch, mode="default", files=None, ui=None, **s
         (root / name).write_text(content, encoding="utf-8")
     from harness.security.trust import set_trusted
     set_trusted(root, config.USER_DIR, True)
-    base = {"save_chats": False, "auto_memory": "off", "journal": "off", "file_history": False, "permission_mode": mode}
+    base = {"save_chats": False, "auto_memory": "off", "journal": "off", "file_history": False, "permission_mode": mode, "plan_steps": True}  # the split-and-prove build; stage H's default has its own tests
     s = Session(Settings(**(base | settings)), Workspace(root), ui or Quiet(), NoApprover())
     s.agent.stream = False
     return s

@@ -386,6 +386,7 @@ def test_a_file_shown_to_a_specialist_counts_as_read_only_if_it_was_there_when_t
 def test_the_eval_flow_goes_through_with_a_scripted_model_and_specialists_on(tmp_path, monkeypatch, capsys):
     from harness.session import Session
     ev = load_eval()
+    monkeypatch.setattr("harness.config.Settings", __import__("functools").partial(__import__("harness.config", fromlist=["Settings"]).Settings, plan_steps=True))      # the script builds its own Settings: the split build is what this test is about
     nine = "\n".join([
         "minigit.py | add init | python minigit.py init | creates .minigit/HEAD",
         "minigit.py | add hash-object | python minigit.py hash-object -w file.txt | prints an id",

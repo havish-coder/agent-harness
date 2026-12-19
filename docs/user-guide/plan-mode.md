@@ -39,7 +39,25 @@ again by hand.)
 | `r` **Revise** | stay in plan mode and type what to change: the agent gets your words and proposes again |
 | `k` **Keep planning** (or Enter) | stay in plan mode: nothing changed |
 
-Before it asks, the harness has the model split the plan into small steps, and shows them **with the plan**, each with the command that proves it and what that command
+## How a plan is built
+After a yes the model gets **the whole plan in one request** and works through it itself, as Claude Code does: the plan's numbered points are put in its todo list (`todo_write`), and for each point it
+writes the code (`write_function` for Python), runs it with `run_shell`, fixes what fails, ticks the item and goes on (up to 80 steps for the request). The harness does not split the plan, send
+steps one at a time, or run proofs of its own.
+
+A model forgets what it can do while it thinks, so it can always ask the harness: the tool `harness_help` answers with the tools that fit what went wrong, one line each, and the one for the
+situation first. Three ways in: the model calls `harness_help`; its reply says "harness help" or "I'm stuck" in words (the playbook is sent back to it, at most once in 3 replies); or the same
+failure comes back (the playbook is added to that result, again after 4 more failures). It names four more tools, which `harness_help` also makes visible:
+
+| Tool | What it does |
+|---|---|
+| `search_error(error)` | looks the error up on the web; the harness builds the query, so only the error's own words leave the computer; the results are untrusted. Asks like `web_search` |
+| `undo_file(path)` | puts a file back as it was before the model's last change to it (not a file it created, and not one that changed since). Asks like a write |
+| `start_over(what_went_wrong)` | cuts the chat back to the build request and adds a note with what was tried and what went wrong; files and the todo list stay. At most 2 per request |
+| `check_command(command, expect)` | runs `python FILE.py ARGS` in a clean copy of the folder (like a harness proof, no shell) and says passed or failed. Asks like a command |
+
+Setting `plan_steps: true` brings back the old step-by-step build described below.
+
+Before it asks, with `plan_steps` on the harness has the model split the plan into small steps, and shows them **with the plan**, each with the command that proves it and what that command
 must show. Your one answer covers the plan and those commands. After a yes it sends the steps **one at a time** (ADR 0068), as your messages. Refuse a call or press Esc,
 Ctrl+C or the page's Stop to end the plan (accept-edits ends with it); `/plan show` still has the plan.
 

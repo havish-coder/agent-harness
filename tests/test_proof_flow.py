@@ -333,6 +333,7 @@ def load_eval():
 @pytest.mark.skipif(not __import__("shutil").which("git"), reason="the judge needs git")
 def test_the_eval_flow_goes_through_with_a_scripted_model(tmp_path, monkeypatch, capsys):
     ev = load_eval()
+    monkeypatch.setattr("harness.config.Settings", __import__("functools").partial(__import__("harness.config", fromlist=["Settings"]).Settings, plan_steps=True))      # the script builds its own Settings: the split build is what this test is about
     nine = "\n".join([
         "minigit.py | add init | python minigit.py init | creates .minigit/HEAD",
         "minigit.py | add hash-object | python minigit.py hash-object -w file.txt | prints an id",

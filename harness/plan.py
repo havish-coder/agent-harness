@@ -123,6 +123,10 @@ LAST_CHECK = """All {n} steps are done. Now check the whole thing against my fir
 Fix what fails and run it again. Then tell me in a short list which ones you ran and saw working, and which don't work."""
 UNPROVED = "\nThe harness's own proofs say steps {steps} don't work yet or have no proof: look at those first."
 STEPS_COME = "The harness now gives you its {n} steps one at a time. Don't start yet: answer only \"Ready.\""
+# Stage H (setting plan_steps off): the whole plan is one request, as Claude Code does it; `todo` says how the list is kept.
+BUILD_REQUEST = ("Build the approved plan above, all of it, in this one request. {todo} For each point: write the code (write_function for Python), run it with run_shell, "
+                 "fix what fails, {mark}go on. Stuck, or the same error twice? Call harness_help.")
+BUILD_STEPS = 80      # the agent's step limit for that request
 MAX_STEP_CHARS = 900
 MAX_PROVEN_STEP_CHARS = 1_600     # a split step: it carries the request's own words, because its programmer sees nothing else
 MAX_MISSING = 12
