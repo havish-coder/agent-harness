@@ -9,6 +9,7 @@ is below 1.0, minor releases may contain breaking changes.
 ## [Unreleased]
 
 ### Added
+- A reply cut off by the output limit while it was still thinking is continued from a summary of its reasoning (setting `summary_model`, default `model` when it differs from the model in use; stage G-e), not from nothing; the reasoning is sent to that model, and a failed summary falls back to the last 2,000 characters of it.
 - Code shown for a Python file the request asks to change is saved, not only nudged: when the reply has no tool call and its code blocks hold whole definitions, the harness makes
   the `write_function` calls itself (asked like any write). Only for a file read and unchanged since, only blocks that merge cleanly, are for that file and aren't introduced as an example.
 - `write_file` and `write_function` turn `\n` written as two characters into line breaks when that is surely meant (Python: the code doesn't parse as sent and does fixed; other files: a

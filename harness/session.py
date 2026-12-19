@@ -147,6 +147,8 @@ REPORT = "4. Report: briefly what you did, the file paths, and the result."
 LAST_WORD = "The user's next message is your task. It can be about anything, in any language: do it."
 # The first two lines and LAST_WORD, Lesson 58: a 4B model with a journal about a Python project in its prompt refused a C++ trie as
 # "unrelated to the current project". Six off-topic requests, 3 runs each: 9 of 18 refused before, 0 of 18 after (scripts/generic_lab.py).
+SUMMARY_PROMPT = ("A model was working on the task below and was cut off while still thinking. From its reasoning, write at most 8 short lines: "
+                  "what it decided, facts it found, and what it was about to do next. Leave out anything not about the task. Add nothing of your own.")
 WORKSPACE_HEADER = "Workspace files (snapshot at session start; may have changed since):"
 SNAPSHOT_TOKENS = 180         # the prompt's own listing: top level, and one level of folders as counts (upgrade U17)
 # Said only when old results may be cleared (Lesson 38): what a note means, and the one thing the model can do about it.
@@ -394,6 +396,8 @@ class Session:
                            call_notes=self.folder_notes, finish_check=self.finish_check, carry=self.todo_carry,
                            notices=lambda: self.task_notes() + self.file_notes(), on_request=self.seed_todos if settings.todo else None)
         self.agent.save_code = self.code_to_save
+        self.agent.summarise_thinking = self.summarise_thinking
+        self.summary_provider, self.summary_name = None, ""      # built on first use, kept (rebuilt only if the summary model changes)
         if settings.rolling_summary:
             self.agent.rolling = Rolling(self.agent, self.gpu_lock, settings.rolling_threshold, settings.rolling_share,
                                          on_reply=lambda reply: (self.account("model_reply", reply), self.record("model_reply", reply)))
@@ -1143,6 +1147,31 @@ class Session:
         self.costs.add(reply)
         self.limits.tokens += reply.usage.input_tokens + reply.usage.output_tokens
         self.record("model_reply", reply)
+
+    def summarise_thinking(self, text: str) -> str:
+        """What a reply cut off while thinking had worked out, in a few lines, written by the instruct model (stage G-e). The reasoning is sent to that
+        model. Any failure gives the last 2,000 characters of it instead; an Esc (KeyboardInterrupt) is not caught and ends the request as always."""
+        s = self.settings
+        model = s.summary_model or (s.model if s.model and s.model != self.provider.model else "")
+        fallback = "(the end of your reasoning, not summarised)\n" + text[-2000:]
+        if not model:
+            return fallback
+        self.ui.info(f"the reply was cut off while thinking: {model} summarises the reasoning (about a minute)")
+        start, out = time.time(), ""
+        try:
+            if self.summary_name != model:
+                self.summary_provider, self.summary_name = self.make_provider(model, main=True), model
+            task = self.agent.messages[self.agent.turn_start].content or ""
+            with self.gpu_lock:
+                reply = self.summary_provider.chat([Message("system", SUMMARY_PROMPT),
+                                                    Message.user(f"Task:\n{task[:1500]}\n\nReasoning:\n{text[-24000:]}")], [])
+            self.side_reply(reply)
+            out = (reply.message.content or "").strip()[:1200]
+        except Exception:                      # ponytail: any failure (not Esc) gives the fallback, never stops the request
+            pass
+        self.audit("thinking_summary", model=model, chars_in=min(len(text), 24000), chars_out=len(out), seconds=round(time.time() - start, 1), fallback=not out, summary=out)
+        self.ui.info(f"what it had worked out ({'summarised' if out else 'not summarised: the end of its reasoning'}):\n{out or text[-2000:]}")   # shown, so you can see what goes back
+        return out or fallback
 
     def allow_write(self, call, tool) -> bool:
         """May this write of a specialist go ahead? The question the main agent's writes get: permissions, hooks, then the user (the plan's yes covers its

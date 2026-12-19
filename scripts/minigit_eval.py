@@ -357,6 +357,8 @@ def build(args, tag: str = "") -> tuple[Path, dict]:
     extra = {} if getattr(args, "specialists", None) is None else {"specialists": args.specialists}
     if getattr(args, "plan_model", None):
         extra["plan_model"] = args.plan_model      # (a tree from before stage G-a has no such setting: then leave it out)
+    if getattr(args, "summary_model", None):
+        extra["summary_model"] = args.summary_model
     s = Session(Settings(model=args.model, engine=args.engine, context_window=args.window, save_chats=False, auto_memory="off", journal="off",
                          permission_mode="plan", **extra), Workspace(root), ui, approve)
 
@@ -382,6 +384,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path)
     ap.add_argument("--specialists", action=argparse.BooleanOptionalAction, default=None)
     ap.add_argument("--plan-model", help="the model plan mode plans with (stage G-a); left out: none")
+    ap.add_argument("--summary-model", help="the model that summarises the reasoning of a reply cut off while thinking (stage G-e); left out: `model`")
     ap.add_argument("--task", choices=TASKS, default="minigit", help="todo: a small program with six checks, a run takes minutes")
     args = ap.parse_args()
     _, checks, name = TASKS[args.task]

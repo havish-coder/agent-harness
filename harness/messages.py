@@ -82,6 +82,7 @@ class Reply:
     stop_reason: StopReason  # "end" = final answer, "tool_calls" = wants tools, "max_tokens" = cut off
     usage: Usage
     model: str | None = None  # which model actually answered (a fallback may differ), for costs
+    thinking: str = ""        # the reasoning streamed before the answer; kept only by the main agent's streaming path, never put in the chat
 
 
 # --- Lesson 15: plain-dict form, for recordings (and sessions, Lesson 40) ---

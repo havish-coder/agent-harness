@@ -9,6 +9,7 @@ variable `HARNESS_<NAME>` (upper case) and most as a flag. How the layers combin
 | `provider` | string | `"ollama"` | `--provider` | Where the model runs; see [models](../user-guide/models.md). |
 | `model` | string or null | provider's default | `--model` | Model name. |
 | `plan_model` | string or null | null | | The model for plan mode, for example a thinking one (`qwen3:4b-thinking`): entering plan mode switches to it, and leaving plan mode (your yes to a plan, or `/plan` off) switches back to `model`. With the direct engine each switch restarts it (about 15 seconds). A `/model` while planning is kept. Starting the harness already in plan mode (`--mode plan`) doesn't switch ([plan mode](../user-guide/plan-mode.md)). |
+| `summary_model` | string | "" | | The model that summarises the reasoning of a reply cut off by the output limit while it was still thinking, so the continued reply goes on from the summary instead of thinking again. Empty: `model`, when it differs from the model in use (no summary, only the last 2,000 characters of the reasoning, otherwise). The reasoning is sent to this model, which uses the same provider as `model` ([plan mode](../user-guide/plan-mode.md)). |
 | `base_url` | string or null | provider's default | `--base-url` | Server address. |
 | `fallback_model` | string or null | `null` | `--fallback-model` | Second model (same provider) used after retries run out. |
 | `temperature` | number or null | `null` (model default) | | Sampling temperature. |

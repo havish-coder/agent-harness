@@ -58,6 +58,10 @@ CUT_NOTE = ("[Note from the harness: your reply was cut off by the output limit.
             "Continue exactly where it stopped: no recap, no repeated text.]")
 CALL_NOW = ("[Note from the harness: your reply was cut off and called no tool. Don't explain: "
             "call one tool now, e.g. write_function or edit_file with the fix.]")   # a plan step's retry (no_continue): not the story again
+THOUGHT_NOTE = ("[Note from the harness: your reply was cut off by the output limit while you were still thinking. "
+                "What you had worked out so far (your own reasoning, summarised):\n{summary}\n"
+                "Don't think it all through again: go on from there and give your answer now.]")
+MIN_THOUGHT = 500  # a cut-off reply with at least this much reasoning gets it summarised (stage G-e)
 MAX_SAME_CALL = 4  # the same call with the same result this many times in one request ends it: telling the model has not helped (ADR 0068)
 MAX_SAME_ERROR = 4  # the same failure this many times in a row ends the request, whatever the arguments (the model rewrites, the error stays)
 SAME_ERROR_NOTE = ("[note: this is the same error as your last attempt. Your approach is not working, so do not make the same fix again: "
@@ -153,7 +157,8 @@ class Agent:
         self.keep_recent = max(1, keep_recent)   # ... but not the newest this many (at least the newest one)
         self.auto_compact = auto_compact   # summarise the older conversation when clearing isn't enough (Lesson 39)
         self.call_notes = call_notes       # text to show beside a result: a folder's own notes (Lesson 41)
-        self.save_code: Callable[[str], list[ToolCall]] | None = None     # the write_file calls for code a reply shows but doesn't save (follow-up F4)
+        self.summarise_thinking: Callable[[str], str] | None = None       # the session's summary of a cut-off reply's reasoning (stage G-e)
+        self.save_code: Callable[[str], list[ToolCall]] | None = None   # the write_file calls for code a reply shows but doesn't save (follow-up F4)
         self.finish_check = finish_check   # says what is still open when the model tries to finish; the agent asks it to carry on (Lesson 44)
         self.on_request = on_request       # looks at a new request and may add a note to it (the todo list from numbered items, Lesson 44)
         self.notices = notices             # things that happened while the model was busy (a background task ended), said between steps (Lesson 48)
@@ -289,7 +294,11 @@ class Agent:
                     if reply.stop_reason == "max_tokens" and self.continues < (1 if self.no_continue else MAX_CONTINUES):
                         parts.append(reply.message.content)       # carry on exactly where it stopped (upgrade U3)
                         self.continues += 1
-                        self.add(Message.user(CALL_NOW if self.no_continue else CUT_NOTE))
+                        if self.summarise_thinking and len(reply.thinking.strip()) >= MIN_THOUGHT:     # the reasoning is gone from the chat: say what it was
+                            note = THOUGHT_NOTE.format(summary=self.summarise_thinking(reply.thinking))
+                            self.add(Message.user(note + (" Call one tool now." if self.no_continue else "")))
+                        else:
+                            self.add(Message.user(CALL_NOW if self.no_continue else CUT_NOTE))
                         self.on_event("continue", self.continues)
                         continue
                     if reply.stop_reason == "max_tokens":
@@ -589,16 +598,18 @@ class Agent:
         self.on_event("model_call", len(self.messages))
         if not (self.stream and isinstance(self.provider, StreamingProvider)):
             return self.provider.chat(self.messages, schemas)
-        reply = None
+        reply, thought = None, []
         for item in self.provider.stream(self.messages, schemas):
             if isinstance(item, TextDelta):
                 self.on_event("text_delta", item.text)
             elif isinstance(item, ThinkingDelta):
                 self.on_event("thinking_delta", item.text)
+                thought.append(item.text)
             else:
                 reply = item
         if reply is None:
             raise ProviderError("the model's stream ended without a complete reply", retryable=True)
+        reply.thinking = "".join(thought)       # ponytail: only this path keeps it (subagents and side calls don't); the summary is for the main chat
         return reply
 
     @staticmethod

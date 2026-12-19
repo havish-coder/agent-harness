@@ -96,6 +96,8 @@ A thinking model writes a better plan, but on a small GPU it spends hundreds of 
 The split of the plan into steps runs on `model`, not the thinking model: it is a formatting job, and a thinking model took about 8 minutes on it (1-2 on an instruct one).
 If you ask for a revision, the thinking model plans again.
 
+A thinking model can use its whole output limit (8,192 tokens by default, about 6 minutes on a small GPU) thinking and be cut off before it answers. The reasoning is not kept in the chat, so the model would start thinking again from nothing. Instead the harness asks another model to summarise that reasoning in a few lines and puts the summary in front of the model, which then goes on from it (setting `summary_model`, default `model` when it differs from the model in use). The reasoning (up to its last 24,000 characters) is sent to that model, which must use the same provider as the main model. If the summary fails, the last 2,000 characters of the reasoning are used as they are.
+
 ### Specialists build the steps (ADR 0074, setting `specialists`, off by default)
 With `"specialists": true`, a step that names a Python file and has a harness proof isn't sent to the main agent. Two small helpers, each in a **clean chat**,
 build it:
