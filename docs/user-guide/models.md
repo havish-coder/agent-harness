@@ -59,16 +59,21 @@ Before blaming the harness for a model's bad work, check the model:
 
 ```text
 harness --check-model qwen3:4b-instruct
-PASS  pong  1.2s  1 call  answered pong
-PASS  two-step  9.8s  3 calls  read both files and returned the value
-FAIL  edit  41.0s  8 calls  stopped: max_steps
+PASS  pong  7.2s  1 call  answered pong
+FAIL  two-step  14.7s  3 calls  did not read catalog.json and then rec-56.json; calls: list_dir(.), read_file(catalog.json)
+PASS  edit  12.5s  3 calls  changed greet.py and reported done
 2 of 3 passed: this model struggles with tool use
 ```
+
+This is a real run on an RTX 3050 laptop (4 GB). The model read the catalog and then stopped. In three runs on 2026-12-20,
+qwen3:4b-instruct passed `two-step` twice and granite4:tiny-h never did. A small model's result varies from run to run, so run the
+check two or three times before you decide.
 
 - **`pong`** checks the connection. It sends one message with no tools.
 - **`two-step`** needs a value the model can only get by reading `catalog.json` and then the file `catalog.json` names. The value is new on
   each run, so a pass proves the model read the files. Any tool counts as reading (`read_file`, `grep`, `glob`, or `cat` in a
-  command). Guessing fails, and so does stopping after the first read. A FAIL line ends with the calls the model made, for example
+  command). Two decoy records with other values sit beside the real one, so only `catalog.json` says which is right: reading a record
+  without the catalog fails, and so does an answer with a decoy's value. Guessing fails, and so does stopping after the first read. A FAIL line ends with the calls the model made, for example
   `calls: glob(*.json), read_file(rec-95.json)`.
 - **`edit`** asks for a one-line change to a small Python file. It fails if the file doesn't change, if the result doesn't parse, or if
   the model says nothing at the end.

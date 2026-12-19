@@ -18,7 +18,8 @@ is below 1.0, minor releases may contain breaking changes.
 
 ### Added
 - `harness --check-model [MODEL]` runs three small tasks in throwaway folders. `pong` is one reply with no tools. `two-step` asks for a
-  value that is new on each run and can only be found by reading one file and then the file it names, with any tool. `edit` is a
+  value that is new on each run and can only be found by reading one file and then the file it names, with any tool (two
+  decoy records beside it catch a model that skips the first file). `edit` is a
   one-line change. Each task prints `PASS|FAIL`, its time and its model calls, and a FAIL lists the calls the model made. The command
   exits with 1 if any task fails. Nothing is saved. See [models](docs/user-guide/models.md#checking-a-model).
 - `/btw QUESTION`: a side question, answered from the conversation so far with no tools. Nothing is kept: not in the chat, its log, the
