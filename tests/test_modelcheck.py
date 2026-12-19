@@ -16,8 +16,8 @@ class Model:
 
     model = "scripted"
 
-    def __init__(self, skip_read=False, pong="pong"):
-        self.skip_read, self.pong = skip_read, pong
+    def __init__(self, skip_read=False, pong="pong", shell=False):
+        self.skip_read, self.pong, self.shell = skip_read, pong, shell      # shell: reads the catalog with `cat`, not read_file
 
     def chat(self, messages, tools):
         task = next(m.content for m in messages if m.role == "user")
@@ -26,7 +26,7 @@ class Model:
             return final(self.pong)
         if "catalog.json" in task:
             if not tool_results:
-                return calls(call("read_file", path="catalog.json"))
+                return calls(call("run_shell", command="cat catalog.json") if self.shell else call("read_file", path="catalog.json"))
             if self.skip_read:
                 return final("VX-0000")
             if len(tool_results) == 1:
@@ -83,6 +83,27 @@ def test_guessing_the_value_without_the_second_read_fails(run):
     assert code == 1
     assert lines[1].startswith("FAIL  two-step") and "rec-" in lines[1]
     assert lines[-1].startswith("2 of 3 passed")
+
+
+def test_reading_the_catalog_with_a_shell_command_counts(run):
+    code, lines = run(Model(shell=True))
+    assert code == 0 and lines[1].startswith("PASS  two-step")
+
+
+def test_a_failed_two_step_lists_the_calls_made(run):
+    _, lines = run(Model(skip_read=True))
+    assert lines[1].startswith("FAIL  two-step") and "calls: read_file(catalog.json)" in lines[1]
+
+
+def test_the_calls_listed_are_capped_and_a_record_named_before_the_catalog_does_not_count():
+    ui = modelcheck.CheckUI()
+    for n in range(30):
+        ui("tool_call", call("glob", pattern=f"*{n}.json"))
+    assert len(ui.made()) <= len("calls: ") + modelcheck.CALLS_CHARS and ui.made().endswith("...")
+    ui = modelcheck.CheckUI()
+    ui("tool_call", call("read_file", path="rec-12.json"))
+    ui("tool_call", call("read_file", path="catalog.json"))
+    assert ui.named("catalog.json") == 1 and ui.named("rec-12.json", 1) is None
 
 
 def test_a_provider_error_fails_every_check_and_does_not_crash(run):

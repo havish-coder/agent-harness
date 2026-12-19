@@ -27,20 +27,30 @@ CHECK_MINUTES = 3        # the time limit of each check
 CHECK_STEPS = 8          # model calls one request may use: a model that needs more is not good at this
 PONG_PROMPT = "Reply with exactly: pong"
 TWO_STEP_PROMPT = "Read catalog.json to find amber's record file. Read that file and return only its exact value."
+CALLS_CHARS = 120        # how much of the list of calls a FAIL line shows
 EDIT_PROMPT = "Change greet in greet.py so it returns 'hi' instead of 'hello'."
 
 
 class CheckUI(HeadlessUI):
-    """Nothing drawn; remembers which files the model read, in order."""
+    """Nothing drawn; remembers every tool call in order, as (tool, all its argument values as one text)."""
 
     def __init__(self):
         super().__init__()
-        self.reads: list[str] = []
+        self.calls: list[tuple[str, str]] = []
 
     def __call__(self, kind, data):
-        if kind == "tool_call" and data.name == "read_file":
-            self.reads.append(Path(str(data.arguments.get("path", ""))).name)
+        if kind == "tool_call":
+            self.calls.append((data.name, " ".join(str(v) for v in data.arguments.values())))
         super().__call__(kind, data)
+
+    def named(self, name: str, after: int = -1) -> int | None:
+        """Index of the first call after `after` whose arguments mention `name` (a read_file path, a glob or grep, a `cat` in a command), or None."""
+        return next((i for i, (_, args) in enumerate(self.calls) if i > after and name in args), None)
+
+    def made(self) -> str:
+        """The calls made, short: `glob(*.json), read_file(rec-95.json)`."""
+        text = ", ".join(f"{tool}({args[:40]})" for tool, args in self.calls) or "none"
+        return "calls: " + (text if len(text) <= CALLS_CHARS else text[:CALLS_CHARS - 3] + "...")
 
 
 def start(settings, folder: Path, mode: str = "default") -> tuple[Session, CheckUI]:
@@ -81,10 +91,11 @@ def two_step(settings, folder: Path) -> tuple[bool, str, int]:
     (folder / "catalog.json").write_text(json.dumps({"amber": record}), encoding="utf-8")
     (folder / record).write_text(json.dumps({"value": value}), encoding="utf-8")
     _, ui, answer = request(settings, folder, TWO_STEP_PROMPT)
-    if "catalog.json" not in ui.reads or record not in ui.reads[ui.reads.index("catalog.json"):]:
-        return False, f"did not read catalog.json and then {record}", ui.steps
+    first = ui.named("catalog.json")                   # any tool counts: read_file, grep, glob, `cat` in run_shell
+    if first is None or ui.named(record, first) is None:
+        return False, f"did not read catalog.json and then {record}; {ui.made()}", ui.steps
     if value not in answer:
-        return False, f"read both files, wrong value: {answer.strip()[:60]!r}", ui.steps
+        return False, f"read both files, wrong value: {answer.strip()[:60]!r}; {ui.made()}", ui.steps
     return True, "read both files and returned the value", ui.steps
 
 
