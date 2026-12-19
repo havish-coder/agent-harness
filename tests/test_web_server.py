@@ -816,6 +816,26 @@ def test_a_slash_command_is_refused_while_busy_and_leaves_the_queue_alone(web):
     assert w.client.get("/api/state").json()["queue"] == ["keep me"]          # Stop keeps the queue; the refused /reset never ran
 
 
+def test_btw_is_answered_while_a_request_runs_and_is_not_part_of_the_chat(web):
+    gate = threading.Event()                                                     # the request is held while /btw is asked
+    w = web([answer("done")], gate=gate)
+    asked = []
+    w.session.provider = SimpleNamespace(model="m", chat=lambda msgs, tools: asked.append((list(msgs), tools)) or answer("because it is"))
+    try:
+        w.send("first")
+        sent = w.send("/btw why?")
+        assert sent.status_code == 200 and w.send("/reset").status_code == 409     # the one command that may run now
+        deadline = time.time() + 5
+        while not asked and time.time() < deadline:
+            time.sleep(0.02)
+        assert asked and asked[0][1] == [] and "why?" in asked[0][0][-1].content
+    finally:
+        gate.set()
+    w.events()
+    idle(w)
+    assert [m.content for m in w.session.agent.messages if m.role == "user"] == ["first"]
+
+
 def test_a_run_counts_as_busy_from_the_moment_its_thread_exists(web):
     app = web([]).server.app
     app.ui.turn = threading.Thread(target=lambda: None)          # made but not started: start_run's gap between the two lines

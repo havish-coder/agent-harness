@@ -194,6 +194,16 @@ def resume_text(session, info) -> str:
                       "Files you read before are not remembered as read: the agent reads a file again before editing it."])
 
 
+def _btw(session, args):
+    """/btw QUESTION: a side question answered from the conversation so far. It never enters the chat, and the agent doesn't see it."""
+    if not args.strip():
+        return "usage: /btw QUESTION   (answered from what the agent already knows; nothing is added to the chat)"
+    try:
+        return session.btw(args.strip())
+    except ProviderError as e:
+        return f"/btw: {e}"
+
+
 def _rename(session, args):
     """/rename TITLE: name this chat."""
     title = " ".join(args.split())
@@ -944,6 +954,8 @@ def builtin_commands() -> list[Command]:
         Command("reset", "start a new chat (the old one stays saved)", run=_reset, aliases=("clear", "new")),
         Command("chats", "the saved chats of this project", run=_chats),
         Command("resume", "go back to a saved chat", run=_resume, argument_hint="NUMBER|WORDS"),
+        Command("btw", "ask a side question; the answer never enters the chat (it works while a request runs on the web page)", run=_btw,
+                argument_hint="QUESTION"),
         Command("rename", "name this chat", run=_rename, argument_hint="TITLE"),
         Command("fork", "copy this chat into a new one and carry on there", run=_fork, argument_hint="[TITLE]"),
         Command("undo", "put back the files the last request changed", run=_undo, argument_hint="[show|force]"),

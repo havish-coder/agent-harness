@@ -46,7 +46,7 @@ from harness.ask import (
 )
 from harness.audit import AuditLog
 from harness.automemory import AutoMemory, Note, index_text, make_memory_tools
-from harness.chats import Chat, ChatInfo, ChatStore, Replay, replay, title_from
+from harness.chats import Chat, ChatInfo, ChatStore, Replay, incomplete_tail, replay, title_from
 from harness.config import ConfigError, Settings, write_local_setting
 from harness.context.prompt import PROMPT_SHARE, Assembly, Section, assemble, environment_text
 from harness.context.rolling import Rolling
@@ -153,6 +153,7 @@ LAST_WORD = "The user's next message is your task. It can be about anything, in 
 # "unrelated to the current project". Six off-topic requests, 3 runs each: 9 of 18 refused before, 0 of 18 after (scripts/generic_lab.py).
 SUMMARY_PROMPT = ("A model was working on the task below and was cut off while still thinking. From its reasoning, write at most 8 short lines: "
                   "what it decided, facts it found, and what it was about to do next. Leave out anything not about the task. Add nothing of your own.")
+BTW_NOTE = "[Note from the harness: this is a side question. Answer it briefly from what you already know; it does not change the task.]"
 WORKSPACE_HEADER = "Workspace files (snapshot at session start; may have changed since):"
 SNAPSHOT_TOKENS = 180         # the prompt's own listing: top level, and one level of folders as counts (upgrade U17)
 # Said only when old results may be cleared (Lesson 38): what a note means, and the one thing the model can do about it.
@@ -1193,6 +1194,16 @@ class Session:
         self.costs.add(reply)
         self.limits.tokens += reply.usage.input_tokens + reply.usage.output_tokens
         self.record("model_reply", reply)
+
+    def btw(self, question: str) -> str:
+        """A side question (/btw): the model answers it from the conversation so far, without tools, and nothing is kept. A copy of the messages (an
+        unanswered tool call cut off) plus the question goes to the session's provider once; the chat, its log, the journal and memory never see it.
+        The call is counted like any side call. No lock is taken, so it can run while a request does (the web page)."""
+        msgs = list(self.agent.messages)
+        msgs = msgs[:incomplete_tail(msgs)] + [Message.user(f"{question}\n\n{BTW_NOTE}")]
+        reply = self.provider.chat(msgs, [])
+        self.side_reply(reply)
+        return (reply.message.content or "").strip() or "(the model gave no answer)"
 
     def summarise_thinking(self, text: str) -> str:
         """What a reply cut off while thinking had worked out, in a few lines, written by the instruct model (stage G-e). The reasoning is sent to that

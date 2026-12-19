@@ -485,6 +485,9 @@ class WebApp:
             if not self.busy:
                 self.start_run(text)
                 return "started"
+            if text.split(maxsplit=1)[0].lower() == "/btw":      # the one command that may run now: it takes no lock and changes nothing
+                threading.Thread(target=self.side, args=(text,), name="harness-btw", daemon=True).start()
+                return "started"
             if text.startswith("/"):
                 return "busy"
             if len(self.queue) >= MAX_QUEUE:
@@ -492,6 +495,15 @@ class WebApp:
             self.queue.append(text)
             self.publish_queue()
             return "queued"
+
+    def side(self, text: str) -> None:
+        """/btw typed while a request runs: shown and answered on its own thread, with no busy flag and no lock."""
+        self.ui.hub.publish({"type": "user", "text": text})
+        try:
+            command, rest = self.commands.parse(text)
+            self.ui.info(command.run(self.session, rest))
+        except Exception as e:                     # (ProviderError is already text inside /btw)
+            self.ui.error(f"{type(e).__name__}: {e}")
 
     def unqueue(self, index) -> bool:
         with self.lock:
