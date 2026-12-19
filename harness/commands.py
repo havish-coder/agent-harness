@@ -199,6 +199,30 @@ def resume_text(session, info) -> str:
                       "Files you read before are not remembered as read: the agent reads a file again before editing it."])
 
 
+def refusal_hint(session, reason: str) -> str:
+    """One plain next step for a refusal, when its reason says whose it was; "" otherwise."""
+    if "denied by the rule" in reason:
+        return "edit that rule in the settings file it names, or see /permissions"
+    if reason.startswith("plan mode is on"):
+        return "/mode default turns plan mode off"
+    if "is outside the workspace" in reason:
+        return f"the agent only reaches files inside {session.ws.root}"
+    if reason.startswith("a hook refused"):
+        return "a hook of yours said no: /hooks lists them"
+    return ""
+
+
+def _why(session, args):
+    """/why: the last calls that did not run (a rule, the mode, the workspace edge, a hook, or your own no), newest first, with the reason."""
+    if not session.refusals:
+        return "no call has been refused in this session"
+    lines = []
+    for name, what, reason in session.refusals:
+        hint = refusal_hint(session, reason)
+        lines.append(f"{name}({what}): {reason}" + (f"\n    -> {hint}" if hint else ""))
+    return "the last calls that did not run, newest first:\n" + "\n".join(lines)
+
+
 def _continue(session, args):
     """/continue: after a resume that says the last request stopped mid-way, one request telling the agent to check what is there and carry on."""
     return Send(CONTINUE_PROMPT)
@@ -966,6 +990,7 @@ def builtin_commands() -> list[Command]:
         Command("resume", "go back to a saved chat", run=_resume, argument_hint="NUMBER|WORDS"),
         Command("continue", "after a resume that says the last request was cut off: the agent checks the current state and carries on",
                 run=_continue),
+        Command("why", "what blocked the last calls that did not run: the rule, the mode, the workspace edge, a hook, or your own no", run=_why),
         Command("btw", "ask a side question; the answer never enters the chat (it works while a request runs on the web page)", run=_btw,
                 argument_hint="QUESTION"),
         Command("rename", "name this chat", run=_rename, argument_hint="TITLE"),

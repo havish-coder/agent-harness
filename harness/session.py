@@ -153,6 +153,8 @@ LAST_WORD = "The user's next message is your task. It can be about anything, in 
 # "unrelated to the current project". Six off-topic requests, 3 runs each: 9 of 18 refused before, 0 of 18 after (scripts/generic_lab.py).
 SUMMARY_PROMPT = ("A model was working on the task below and was cut off while still thinking. From its reasoning, write at most 8 short lines: "
                   "what it decided, facts it found, and what it was about to do next. Leave out anything not about the task. Add nothing of your own.")
+REFUSALS_KEPT = 10                     # /why remembers this many refused calls
+REFUSAL_ARG_CHARS = 60                 # how much of a refused call's first argument /why shows
 BTW_NOTE = "[Note from the harness: this is a side question. Answer it briefly from what you already know; it does not change the task.]"
 WORKSPACE_HEADER = "Workspace files (snapshot at session start; may have changed since):"
 SNAPSHOT_TOKENS = 180         # the prompt's own listing: top level, and one level of folders as counts (upgrade U17)
@@ -266,6 +268,7 @@ class Session:
         self.unjournaled = False         # changes made since the journal was last updated
         self.journal_declined = False    # the user said "not now" in this chat
         self.not_run: set[str] = set()   # calls that were refused or denied: their results don't count as changes
+        self.refusals: list[tuple[str, str, str]] = []     # /why: the last 10 calls that didn't run, newest first, as (tool, what it was given, who said no and why)
         self.styles = styles or {s.name: s for s in BUILTIN}
         if settings.output_style not in self.styles:
             ui.warn(f"warning: unknown output style '{settings.output_style}'; using default")
@@ -449,7 +452,11 @@ class Session:
         elif kind == "tool_call":
             self.limits.tool_calls += 1        # every call the model asks for, run or refused
         elif kind in ("tool_denied", "tool_refused"):
-            self.not_run.add((data if kind == "tool_denied" else data[0]).id)
+            call, reason = (data, "you said no") if kind == "tool_denied" else data
+            self.not_run.add(call.id)
+            summary = str(next(iter(call.arguments.values()), ""))[:REFUSAL_ARG_CHARS]
+            self.refusals[:0] = [(call.name, summary, reason)]
+            del self.refusals[REFUSALS_KEPT:]
         elif kind == "tool_result":
             self.note_change(*data)
 
