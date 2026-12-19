@@ -39,6 +39,19 @@ What does **not** come back:
   (you are told how many messages), because the model can't continue from a call with no result.
 - **Permissions you granted for the session** (`/permissions allow ...`, "always allow") and `/mode` changes: they are decisions about *this* run.
 
+### A request that never finished
+The saved chat records where each request starts and ends. A request ends when the agent answers, hits a limit, or is stopped with Esc
+or Ctrl+C. If the harness closed in the middle of a request (a crash, a closed window, a power cut), resuming says so:
+
+```text
+the last request stopped before it finished (the harness closed mid-request): its tool calls may have changed files.
+/continue has the agent check the current state and carry on.
+```
+
+`/continue` sends one request. It tells the agent that the previous request was interrupted and that its tool calls may have partly
+run, so the agent checks the current state of what it was changing before it redoes anything. The note keeps showing on later resumes
+until a request in that chat finishes. Chats saved before this feature have no start and end marks and never show the note.
+
 What **does** come back, on purpose: if the chat had read **untrusted content** (a web page, or files from a folder you don't trust), it still counts as having read it,
 so broad approvals keep asking ([untrusted content](untrusted-content.md)). Resuming can't be used to start clean after a page told the agent something.
 

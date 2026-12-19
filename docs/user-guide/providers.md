@@ -88,7 +88,7 @@ own rules: [context](context.md).
   tools' size limits follow the new window.
 - A tool call's provider-specific fields (Gemini's *thought signature*) are dropped from the history: they mean nothing to another
   provider.
-- `fallback_model`, `plan_model` and `summary_model` name the old provider's models, so they are cleared for the session when the
+- `fallback_model`, `plan_model`, `summary_model` and `utility_model` name the old provider's models, so they are cleared for the session when the
   provider changes (and you are told). Switching to a different model of the *same* provider keeps them.
 - A `context_window` number (for example the one `harness setup` chose for your local model) is set back to `auto` when the provider
   changes, so a cloud model gets its own full window; set a number again with `/window N` after the switch.

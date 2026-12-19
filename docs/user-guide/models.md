@@ -67,7 +67,9 @@ FAIL  edit  41.0s  8 calls  stopped: max_steps
 
 - **`pong`** checks the connection. It sends one message with no tools.
 - **`two-step`** needs a value the model can only get by reading `catalog.json` and then the file `catalog.json` names. The value is new on
-  each run, so a pass proves the model read the files. Guessing fails, and so does stopping after the first read.
+  each run, so a pass proves the model read the files. Any tool counts as reading (`read_file`, `grep`, `glob`, or `cat` in a
+  command). Guessing fails, and so does stopping after the first read. A FAIL line ends with the calls the model made, for example
+  `calls: glob(*.json), read_file(rec-95.json)`.
 - **`edit`** asks for a one-line change to a small Python file. It fails if the file doesn't change, if the result doesn't parse, or if
   the model says nothing at the end.
 

@@ -18,9 +18,18 @@ is below 1.0, minor releases may contain breaking changes.
 
 ### Added
 - `harness --check-model [MODEL]` runs three small tasks in throwaway folders. `pong` is one reply with no tools. `two-step` asks for a
-  value that is new on each run and can only be found by reading one file and then the file it names. `edit` is a one-line change. Each
-  task prints `PASS|FAIL`, its time and its model calls, and the command exits with 1 if any task fails. Nothing is saved. See
-  [models](docs/user-guide/models.md#checking-a-model).
+  value that is new on each run and can only be found by reading one file and then the file it names, with any tool. `edit` is a
+  one-line change. Each task prints `PASS|FAIL`, its time and its model calls, and a FAIL lists the calls the model made. The command
+  exits with 1 if any task fails. Nothing is saved. See [models](docs/user-guide/models.md#checking-a-model).
+- `/btw QUESTION`: a side question, answered from the conversation so far with no tools. Nothing is kept: not in the chat, its log, the
+  journal or memory. On the web page it is the one command that also runs while a request does.
+- Resume after a crash: the saved chat marks where each request starts and ends, including when it is stopped with Esc. Resuming a chat
+  whose last request never ended says so, and `/continue` has the agent check the current state before it carries on. See
+  [chats](docs/user-guide/chats.md#a-request-that-never-finished).
+- `/why`: the last 10 calls that didn't run, newest first, with who said no (a rule and its file, the mode, the workspace edge, a hook,
+  or you), the reason, and one next step.
+- Setting `utility_model`: the model for small side jobs. The thinking summary uses it when `summary_model` is empty, and a provider
+  switch clears it.
 - Stage I: API providers in both interfaces. Terminal: `/provider` (the providers, where each key comes from, and the window the model gets; `/provider NAME [MODEL] [--base-url URL]` switches and keeps the chat, asking for a missing key hidden), `/key NAME` (set or replace a key, asked for hidden; `--forget` removes it) and `/models [PROVIDER]`. Web: the settings drawer has an API key field (a password input, sent once, cleared), a model list for every provider (`GET /api/models`) and `POST /api/key`. Keys are saved in `~/.harness/.env` (plain text, owner-only where the system allows; see [providers](docs/user-guide/providers.md)); `Session.switch_provider` is the one implementation, and `/api/connect` now switches in place instead of rebuilding the session. A cloud model keeps its full window by default (`auto`: Gemini 1,000,000, Claude 200,000); an unknown cloud model shows `32,000 (unknown model: set context_window)`.
 - A key goes only to its provider's own server (or this computer): for any other host the harness asks first (`/provider`: y/n; the page: a confirmation) and remembers the answer for the session. `provider` and `base_url` can no longer be set by a project's settings or `settings.local.json` (warned, ignored); the address in your own settings, environment or flags counts as confirmed.
 - Every API key the process holds (environment, `~/.harness/.env`, one just typed) is hidden by the redactor wherever it appears, whatever its shape; error texts (`ProviderError`, the page's errors) are redacted at the source; the agent may not read or write `~/.harness/.env` (denied, in every permission mode); `/key` and `/provider` lines are not kept in the prompt history; the audit log records only `key_set provider=NAME`.

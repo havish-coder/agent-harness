@@ -20,6 +20,9 @@ send a ready-made request to the model.
 | `/plan [TASK\|show\|off]` | plan mode: the agent proposes, you approve; with a task, turns it on and sends the task ([plan mode](plan-mode.md)) |
 | `/undo [show\|force]` | put back the files the last request changed; a file you edited since is left alone unless `force` ([undo](undo.md)) |
 | `/rewind [N [code\|chat\|both] [show\|force]]` | list this chat's requests, or go back to before request N: its files, the conversation, or both ([undo](undo.md)) |
+| `/continue` | carry on with a request that was cut off when the harness closed: the agent first checks the current state of what it was changing ([chats](chats.md#a-request-that-never-finished)) |
+| `/btw QUESTION` | a side question: the model answers from the conversation so far, with no tools, and neither the question nor the answer is kept. On the web page it also works while a request runs |
+| `/why` | the last 10 calls that didn't run, newest first: who said no (a rule and its file, the mode, the workspace edge, a hook, or you), why, and what to change |
 | `/chats` | the saved chats of this project |
 | `/resume N` | go back to a saved chat: its number in `/chats`, a word from its title, or the start of its id |
 | `/rename TITLE` | name this chat |
