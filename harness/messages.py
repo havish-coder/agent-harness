@@ -18,6 +18,7 @@ class ToolCall:
     id: str          # links this request to its result; some APIs require it
     name: str
     arguments: dict
+    extra: dict = field(default_factory=dict)   # the provider's other fields of this call, sent back unchanged (Gemini's thought signature)
 
 
 @dataclass
@@ -90,7 +91,8 @@ class Reply:
 def message_to_dict(m: Message) -> dict:
     d: dict = {"role": m.role, "content": m.content}
     if m.tool_calls:
-        d["tool_calls"] = [{"id": c.id, "name": c.name, "arguments": c.arguments} for c in m.tool_calls]
+        d["tool_calls"] = [{"id": c.id, "name": c.name, "arguments": c.arguments} | ({"extra": c.extra} if c.extra else {})
+                           for c in m.tool_calls]
     if m.tool_call_id is not None:
         d["tool_call_id"] = m.tool_call_id
         d["tool_name"] = m.tool_name
@@ -101,7 +103,7 @@ def message_to_dict(m: Message) -> dict:
 
 def message_from_dict(d: dict) -> Message:
     return Message(d["role"], d.get("content", ""),
-                   tool_calls=[ToolCall(c["id"], c["name"], c["arguments"]) for c in d.get("tool_calls", [])],
+                   tool_calls=[ToolCall(c["id"], c["name"], c["arguments"], c.get("extra") or {}) for c in d.get("tool_calls", [])],
                    tool_call_id=d.get("tool_call_id"), tool_name=d.get("tool_name"), checkpoint=d.get("checkpoint"))
 
 

@@ -70,7 +70,7 @@ class OpenAICompatProvider:
     def stream(self, messages: list[Message], tools: list[dict]) -> Iterator[StreamItem]:
         text, finish, usage, timings = "", None, {}, {}
         seen = 0                               # chunks since the last look for a loop
-        calls: dict[int, dict] = {}            # index → {"id", "name", "arguments" (joined fragments)}
+        calls: dict[int, dict] = {}            # index → {"id", "name", "arguments" (joined fragments), "extra"}
         try:
             with self.http.stream("POST", "/chat/completions", json=self.body(messages, tools, stream=True)) as r:
                 if r.is_error:
@@ -94,8 +94,9 @@ class OpenAICompatProvider:
                             text += delta["content"]
                             yield TextDelta(delta["content"])
                         for tc in delta.get("tool_calls") or []:
-                            slot = calls.setdefault(tc.get("index", 0), {"id": None, "name": "", "arguments": ""})
+                            slot = calls.setdefault(tc.get("index", 0), {"id": None, "name": "", "arguments": "", "extra": {}})
                             slot["id"] = tc.get("id") or slot["id"]
+                            merge(slot["extra"], unknown(tc))      # a thought signature may come in any chunk
                             fn = tc.get("function") or {}
                             slot["name"] += fn.get("name") or ""
                             slot["arguments"] += fn.get("arguments") or ""
@@ -117,10 +118,28 @@ class OpenAICompatProvider:
         except httpx.TransportError as e:            # the connection dropped, perhaps in the middle of the answer
             raise ProviderError(f"the connection to the model was lost ({type(e).__name__})", retryable=True) from None
         message = {"content": text, "tool_calls": [
-            {"id": c["id"], "function": {"name": c["name"], "arguments": c["arguments"]}}
+            merge({"id": c["id"], "function": {"name": c["name"], "arguments": c["arguments"]}}, c["extra"])
             for _, c in sorted(calls.items())]}
         yield from_openai({"choices": [{"message": message, "finish_reason": finish}], "usage": usage,
                            "timings": timings, "model": self.model})
+
+
+def unknown(c: dict) -> dict:
+    """The fields of a tool call OpenAI's format doesn't have (Gemini's extra_content.google.thought_signature): kept to be sent back as they came."""
+    extra = {k: v for k, v in c.items() if k not in ("id", "type", "function", "index")}
+    if fn := {k: v for k, v in (c.get("function") or {}).items() if k not in ("name", "arguments")}:
+        extra["function"] = fn
+    return extra
+
+
+def merge(dst: dict, src: dict) -> dict:
+    """src into dst: dicts recursively, any other value the last one wins."""
+    for k, v in src.items():
+        if isinstance(v, dict) and isinstance(dst.get(k), dict):
+            merge(dst[k], v)
+        else:
+            dst[k] = v
+    return dst
 
 
 def sse_data(lines) -> Iterator[str]:
@@ -152,8 +171,8 @@ def to_openai(m: Message) -> dict:
     out: dict = {"role": m.role, "content": m.content}
     if m.tool_calls:
         out["content"] = m.content or None    # some servers reject "" alongside tool calls
-        out["tool_calls"] = [{"id": c.id, "type": "function",
-                              "function": {"name": c.name, "arguments": json.dumps(c.arguments)}}
+        out["tool_calls"] = [merge({"id": c.id, "type": "function",
+                                    "function": {"name": c.name, "arguments": json.dumps(c.arguments)}}, c.extra)
                              for c in m.tool_calls]
     return out
 
@@ -169,7 +188,7 @@ def from_openai(data: dict) -> Reply:
             args = json.loads(raw) if isinstance(raw, str) else raw
         except json.JSONDecodeError:
             args = {"_unparsed": raw}   # the tool then fails with a clear error the model can read
-        calls.append(ToolCall(c.get("id") or uuid.uuid4().hex[:12], c["function"]["name"], args))
+        calls.append(ToolCall(c.get("id") or uuid.uuid4().hex[:12], c["function"]["name"], args, unknown(c)))
     stop = FINISH.get(choice.get("finish_reason"), "tool_calls" if calls else "end")
     if calls and stop == "end":
         stop = "tool_calls"
