@@ -1,7 +1,7 @@
 # CLI reference
 
 ```text
-harness [--provider NAME] [--model MODEL] [--base-url URL] [--fallback-model MODEL] [--workspace PATH] [--max-steps N] [--context-window TOKENS|auto] [--mode MODE] [--yes] [--trust] [--no-stream] [--think] [--plain] [--show-config] [-c] [-r [CHAT]] [--no-save] [--fresh] [--worktree NAME] [--web [PORT]] [--no-browser] [-p PROMPT] [--output-format FORMAT] [--max-cost USD]
+harness [--provider NAME] [--model MODEL] [--base-url URL] [--fallback-model MODEL] [--workspace PATH] [--max-steps N] [--context-window TOKENS|auto] [--mode MODE] [--yes] [--trust] [--no-stream] [--think] [--plain] [--show-config] [--check-model [MODEL]] [-c] [-r [CHAT]] [--no-save] [--fresh] [--worktree NAME] [--web [PORT]] [--no-browser] [-p PROMPT] [--output-format FORMAT] [--max-cost USD]
 ```
 
 | Flag | Default | Description |
@@ -19,6 +19,7 @@ harness [--provider NAME] [--model MODEL] [--base-url URL] [--fallback-model MOD
 | `--no-stream` | off | Wait for each complete reply instead of showing text as it is generated. |
 | `--plain` | off | Plain text: no colours, Markdown rendering or spinner. Automatic when output isn't a terminal, or when `NO_COLOR` is set. |
 | `--show-config` | | Print the effective settings and which layer each came from, then exit. |
+| `--check-model [MODEL]` | | Run three small tasks to see whether a model can use the harness's tools, then exit: `pong` (one reply, no tools), `two-step` (a value it can only get by reading one file and then the file that one names) and `edit` (a one-line change). One line each, and exit code 1 if any fails. Runs in throwaway folders and saves nothing. With no `MODEL`, checks the configured one. See [models](../user-guide/models.md#checking-a-model). |
 | `-c`, `--continue` | off | Carry on with the most recent chat in this folder that isn't open in another terminal ([chats](../user-guide/chats.md)). |
 | `-r`, `--resume [CHAT]` | | Carry on with a saved chat: its number in `/chats`, a word from its title, or the start of its id. With no value, choose from a list. |
 | `--fresh` | off | Don't read the project's progress journal this time ([journal](../user-guide/journal.md)). |

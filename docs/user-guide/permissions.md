@@ -126,6 +126,16 @@ The question for a command also lists what the reader noticed, in plain words:
     allow? [y]es / [n]o / [a]lways allow this exact command (this session):
 ```
 
+**Code written into the command** is named too: `! runs code written into the command`. This covers:
+- `python -c`, `python -` (a script read from input), `node -e`/`-p`, `deno eval`, `perl -e`, `ruby -e` and `php -r`;
+- `powershell`/`pwsh` with anything but `-File`;
+- `cmd /c` and `cmd /k`;
+- an `awk` program.
+
+These commands ask in `default` and `accept-edits` mode, and **`a` (always) is not offered** for them. What the code does can't be read
+from the command line, so the harness won't remember a yes for it. An allow rule you write yourself in settings still applies, and
+`bypass` mode still doesn't ask. `python -m pytest`, `python script.py` and `node app.js` are not affected.
+
 It's a reader of text, not a sandbox: `python script.py` runs whatever the script contains, and
 a path assembled at run time (`'.g' + 'it'`) can't be seen. See [Security](../security.md).
 

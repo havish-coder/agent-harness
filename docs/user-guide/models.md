@@ -54,6 +54,33 @@ newest message as cacheable. On the next step of the same task, everything befor
 message is read from Anthropic's cache instead of being processed again, which is cheaper and
 faster. Nothing to configure; very short prompts (below a model-specific minimum) aren't cached.
 
+## Checking a model
+Before blaming the harness for a model's bad work, check the model:
+
+```text
+harness --check-model qwen3:4b-instruct
+PASS  pong  1.2s  1 call  answered pong
+PASS  two-step  9.8s  3 calls  read both files and returned the value
+FAIL  edit  41.0s  8 calls  stopped: max_steps
+2 of 3 passed: this model struggles with tool use
+```
+
+- **`pong`** checks the connection. It sends one message with no tools.
+- **`two-step`** needs a value the model can only get by reading `catalog.json` and then the file `catalog.json` names. The value is new on
+  each run, so a pass proves the model read the files. Guessing fails, and so does stopping after the first read.
+- **`edit`** asks for a one-line change to a small Python file. It fails if the file doesn't change, if the result doesn't parse, or if
+  the model says nothing at the end.
+
+Each check runs in its own temporary folder, which is deleted afterwards. The checks write no chat, journal or memory, have a limit of
+8 model calls and 3 minutes each, and the command exits with code 1 if any check fails. `--provider` and `--base-url` work as usual. A
+model that fails `two-step` will fail real work too, whatever the harness does.
+
+## When a reply repeats itself
+Small models sometimes write the same lines over and over. The harness watches every reply, streamed or not, on every provider. When
+the end of a reply keeps repeating, the harness stops it and tells the model, at most twice in a request. After that, the request ends
+with `stop_reason` `loop`. The repeated part is not kept in the chat: it is replaced by `[repetitive output stopped by the harness]`, so
+later replies have nothing to copy. A tool call whose arguments repeat themselves is never run.
+
 ## Local models: Ollama native vs. compatible
 Prefer `ollama` over `ollama-openai`. The native API lets the agent set the context window
 (sized for your GPU, or the size you set: [a bigger window](context.md#a-bigger-window)); through the compatible endpoint Ollama uses its default, **4,096 tokens** on this

@@ -9,9 +9,18 @@ is below 1.0, minor releases may contain breaking changes.
 ## [Unreleased]
 
 ### Fixed
+- A reply that repeats itself no longer stays in the chat. The repeated part is replaced by `[repetitive output stopped by the harness]`,
+  so later replies don't copy it. Before, the first 600 characters were kept.
+- The Anthropic provider and replies that weren't streamed now check for loops too. Before, only streamed Ollama and OpenAI-compatible
+  replies were checked, and a non-streamed loop that reached the output limit was "continued".
+- A tool call whose arguments repeat themselves in a non-streamed OpenAI-compatible reply is dropped instead of run.
 - Stage J: a file that can't be read or parsed is an error, never "empty", and is never written over: settings, `hardware.json`, `trusted-folders.json`, `plugins.json`, the progress journal and saved notes stop with `<path> is damaged (...): fix it or move it away; nothing was written to it` (one `error:` line, no traceback; a locked file says so after three retries). Rebuildable caches (environment, MCP tool cache, `engine.json`) are moved to `.damaged` and rebuilt with a note; a journal without the harness's headings is copied to `progress.md.bak` once. Files others may read are now written whole-or-not-at-all (`config.atomic_write`, retried on Windows sharing errors), and `engine.json` problems no longer read as "another window".
 
 ### Added
+- `harness --check-model [MODEL]` runs three small tasks in throwaway folders. `pong` is one reply with no tools. `two-step` asks for a
+  value that is new on each run and can only be found by reading one file and then the file it names. `edit` is a one-line change. Each
+  task prints `PASS|FAIL`, its time and its model calls, and the command exits with 1 if any task fails. Nothing is saved. See
+  [models](docs/user-guide/models.md#checking-a-model).
 - Stage I: API providers in both interfaces. Terminal: `/provider` (the providers, where each key comes from, and the window the model gets; `/provider NAME [MODEL] [--base-url URL]` switches and keeps the chat, asking for a missing key hidden), `/key NAME` (set or replace a key, asked for hidden; `--forget` removes it) and `/models [PROVIDER]`. Web: the settings drawer has an API key field (a password input, sent once, cleared), a model list for every provider (`GET /api/models`) and `POST /api/key`. Keys are saved in `~/.harness/.env` (plain text, owner-only where the system allows; see [providers](docs/user-guide/providers.md)); `Session.switch_provider` is the one implementation, and `/api/connect` now switches in place instead of rebuilding the session. A cloud model keeps its full window by default (`auto`: Gemini 1,000,000, Claude 200,000); an unknown cloud model shows `32,000 (unknown model: set context_window)`.
 - A key goes only to its provider's own server (or this computer): for any other host the harness asks first (`/provider`: y/n; the page: a confirmation) and remembers the answer for the session. `provider` and `base_url` can no longer be set by a project's settings or `settings.local.json` (warned, ignored); the address in your own settings, environment or flags counts as confirmed.
 - Every API key the process holds (environment, `~/.harness/.env`, one just typed) is hidden by the redactor wherever it appears, whatever its shape; error texts (`ProviderError`, the page's errors) are redacted at the source; the agent may not read or write `~/.harness/.env` (denied, in every permission mode); `/key` and `/provider` lines are not kept in the prompt history; the audit log records only `key_set provider=NAME`.
@@ -48,6 +57,9 @@ is below 1.0, minor releases may contain breaking changes.
   calls arrive whole: Ollama drops one the model got slightly wrong without an error. Nothing to download; Ollama takes over when it can't be used.
 
 ### Changed
+- Commands that carry code written into the command line now carry the note `runs code written into the command`, and an approval for
+  them can't be remembered with "always": `python -c`, `python -`, `node -e/-p`, `deno eval`, `perl -e`, `ruby -e`, `php -r`,
+  `powershell`/`pwsh` without `-File`, `cmd /c` and awk programs. Allow rules in settings and `bypass` mode work as before.
 - An approved plan is built in one request, not split into steps (setting `plan_steps`, default off; `true` brings back the step-by-step build with the harness's proofs, retries and table). The plan's points become the model's todo list, the request gets 80 steps, and the harness no longer splits, proves or retries for it.
 - A plan step's retry doesn't ramble: a cut-off reply with no tool call gets one "call a tool now" note instead of being continued, and a second cut-off ends the request. The repeat note escalates on the third identical call (the next one ends the request), and errors that give no advice (missing file, unknown tool, bad arguments, command not found, syntax error in write_function) get a "Next: ..." line.
 - A plan step gets two retries, not one; when a try fails the same way as the one before, the retry is fresh: the step's earlier tries are cut out of the chat, its files are put back, and the model is told what was tried and to use a different approach.

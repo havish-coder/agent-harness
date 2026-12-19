@@ -298,7 +298,7 @@ class Permissions:
         if tainted and suggestion.pattern is None:
             suggestion = None            # "always for this whole tool" would be a broad rule: not honored now
         if analysis is not None and analysis.runs_code:
-            suggestion = None            # code written into the command: what an exact rule would allow can't be judged by reading it (stage E2)
+            suggestion = None            # code written into the command: what an exact rule would allow can't be judged by reading it (openclaw research E2)
         return ask(CHANGES, suggestion)
 
     # --- shell commands (Lesson 30) ------------------------------------------------------------
