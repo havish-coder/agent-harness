@@ -2,7 +2,8 @@
 
 Three small tasks, each in a fresh temporary folder outside your project, and each printed as one line. `pong` is one model call with no
 tools. `two-step` needs a value only the first tool call returns, so a model that guesses, or stops after the first read, fails: a
-successful exit or a successful first tool call does not count. `edit` changes one line of a file. A model that passes all three can use
+successful exit or a successful first tool call does not count. Two decoy records sit beside the real one, so only the catalog says
+which file is right: reading a record without it, or returning a decoy's value, fails. `edit` changes one line of a file. A model that passes all three can use
 the harness's tools; one that fails them will fail on real work too, whatever the harness does.
 
 The chats are not saved and no memory or journal is written. A provider error is a FAIL with its text, never a crash.
@@ -86,14 +87,18 @@ def pong(settings, folder: Path) -> tuple[bool, str, int]:
 
 
 def two_step(settings, folder: Path) -> tuple[bool, str, int]:
-    number, value = random.randint(10, 99), f"VX-{random.randint(1000, 9999)}"
-    record = f"rec-{number}.json"
+    numbers = random.sample(range(10, 100), 3)         # the real record and two decoys: only the catalog says which is right
+    values = [f"VX-{n}" for n in random.sample(range(1000, 10000), 3)]
+    for n, v in zip(numbers, values, strict=True):
+        (folder / f"rec-{n}.json").write_text(json.dumps({"value": v}), encoding="utf-8")
+    record, value = f"rec-{numbers[0]}.json", values[0]
     (folder / "catalog.json").write_text(json.dumps({"amber": record}), encoding="utf-8")
-    (folder / record).write_text(json.dumps({"value": value}), encoding="utf-8")
     _, ui, answer = request(settings, folder, TWO_STEP_PROMPT)
     first = ui.named("catalog.json")                   # any tool counts: read_file, grep, glob, `cat` in run_shell
     if first is None or ui.named(record, first) is None:
         return False, f"did not read catalog.json and then {record}; {ui.made()}", ui.steps
+    if any(v in answer for v in values[1:]):
+        return False, f"returned a value from the wrong record: {answer.strip()[:60]!r}; {ui.made()}", ui.steps
     if value not in answer:
         return False, f"read both files, wrong value: {answer.strip()[:60]!r}; {ui.made()}", ui.steps
     return True, "read both files and returned the value", ui.steps

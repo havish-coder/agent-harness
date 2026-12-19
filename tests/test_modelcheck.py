@@ -16,8 +16,9 @@ class Model:
 
     model = "scripted"
 
-    def __init__(self, skip_read=False, pong="pong", shell=False):
+    def __init__(self, skip_read=False, pong="pong", shell=False, rec_first=False, decoy=False):
         self.skip_read, self.pong, self.shell = skip_read, pong, shell      # shell: reads the catalog with `cat`, not read_file
+        self.rec_first, self.decoy = rec_first, decoy   # rec_first: reads a record, never the catalog; decoy: answers with another record's value
 
     def chat(self, messages, tools):
         task = next(m.content for m in messages if m.role == "user")
@@ -25,6 +26,19 @@ class Model:
         if "pong" in task:
             return final(self.pong)
         if "catalog.json" in task:
+            if self.rec_first:                         # lists the folder and reads the first record, skipping the catalog
+                if not tool_results:
+                    return calls(call("glob", pattern="rec-*.json"))
+                if len(tool_results) == 1:
+                    return calls(call("read_file", path=re.search(r"rec-\d+\.json", tool_results[0].content).group()))
+                return final(re.search(r"VX-\d+", tool_results[1].content).group())
+            if self.decoy and len(tool_results) == 2:  # has read the catalog and the right record, then lists the folder and reads another
+                return calls(call("glob", pattern="rec-*.json"))
+            if self.decoy and len(tool_results) == 3:
+                other = next(r for r in re.findall(r"rec-\d+\.json", tool_results[2].content) if r not in tool_results[0].content)
+                return calls(call("read_file", path=other))
+            if self.decoy and len(tool_results) == 4:
+                return final(re.search(r"VX-\d+", tool_results[3].content).group())
             if not tool_results:
                 return calls(call("run_shell", command="cat catalog.json") if self.shell else call("read_file", path="catalog.json"))
             if self.skip_read:
@@ -83,6 +97,25 @@ def test_guessing_the_value_without_the_second_read_fails(run):
     assert code == 1
     assert lines[1].startswith("FAIL  two-step") and "rec-" in lines[1]
     assert lines[-1].startswith("2 of 3 passed")
+
+
+def test_two_decoy_records_sit_beside_the_real_one_with_distinct_names_and_values(monkeypatch):
+    monkeypatch.setattr("harness.session.make_provider", lambda *a, **k: Model())
+    with tempfile.TemporaryDirectory() as tmp:
+        ok, _, _ = modelcheck.two_step(Settings(), Path(tmp))
+        records = sorted(Path(tmp).glob("rec-*.json"))
+        values = [p.read_text(encoding="utf-8") for p in records]
+    assert ok and len(records) == 3 and len(set(values)) == 3
+
+
+def test_reading_a_record_without_the_catalog_fails(run):
+    code, lines = run(Model(rec_first=True))
+    assert code == 1 and lines[1].startswith("FAIL  two-step") and "did not read catalog.json" in lines[1]
+
+
+def test_an_answer_with_a_decoys_value_fails(run):
+    code, lines = run(Model(decoy=True))
+    assert code == 1 and lines[1].startswith("FAIL  two-step") and "wrong record" in lines[1]
 
 
 def test_reading_the_catalog_with_a_shell_command_counts(run):
