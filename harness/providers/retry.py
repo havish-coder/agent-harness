@@ -56,7 +56,7 @@ class RetryingProvider:
     def delay(self, attempt: int, error: ProviderError) -> float:
         """Exponential backoff with jitter: about 0.5, 1, 2, 4... seconds, capped."""
         if error.retry_after is not None:
-            return min(error.retry_after, self.budget)     # the server knows best
+            return error.retry_after          # the server knows best; longer than the budget (a daily quota): not waited for at all
         base = min(self.max_delay, self.base_delay * 2 ** (attempt - 1))
         return base * (0.75 + 0.5 * self.rng.random())     # ±25%, so clients don't retry in lockstep
 

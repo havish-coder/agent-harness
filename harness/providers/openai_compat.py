@@ -11,6 +11,7 @@ Differences from Ollama's native API that this adapter handles:
 - token counts in a stream only come if asked for (`stream_options.include_usage`).
 """
 import json
+import re
 import uuid
 from collections.abc import Iterator
 
@@ -151,17 +152,27 @@ def sse_data(lines) -> Iterator[str]:
 
 def http_error(r: httpx.Response) -> ProviderError:
     try:
-        detail = r.json().get("error", r.text)
+        body = r.json()
+        body = body[0] if isinstance(body, list) and body else body      # Gemini sends [{"error": ...}]
+        detail = body.get("error", r.text)
         detail = detail.get("message", detail) if isinstance(detail, dict) else detail
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError, KeyError):
         detail = r.text
     hint = {401: " (check the API key)", 403: " (the key isn't allowed to do this)",
             404: " (unknown model or wrong base URL?)", 429: " (rate limited)"}.get(r.status_code, "")
-    retry_after = r.headers.get("retry-after")
     return ProviderError(f"HTTP {r.status_code}{hint}: {str(detail)[:300]}", status=r.status_code,
                          retryable=r.status_code in (408, 409, 429) or r.status_code >= 500,
                          overflow=is_overflow(r.status_code, r.text),       # the whole body: some servers put it in `code`, not `message` (upgrade U2)
-                         retry_after=float(retry_after) if retry_after and retry_after.replace(".", "").isdigit() else None)
+                         retry_after=server_wait(r))
+
+
+def server_wait(r: httpx.Response) -> float | None:
+    """How long the server asked us to wait: the Retry-After header, or in the body (Gemini: "retryDelay": "34s", "Please retry in 34.1s")."""
+    header = r.headers.get("retry-after", "")
+    if header.replace(".", "", 1).isdigit():
+        return float(header)
+    found = re.search(r'"retryDelay"\s*:\s*"([\d.]+)s"|retry in ([\d.]+)\s*s', r.text, re.I)
+    return float(found[1] or found[2]) + 1 if found else None        # a second more: the quota resets just after
 
 
 def to_openai(m: Message) -> dict:
