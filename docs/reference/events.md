@@ -45,6 +45,7 @@ agent = Agent(provider, tools, system_prompt, on_event=on_event)
 | `tool_refused` | `(ToolCall, str)` | the permissions denied a call (a deny rule, plan mode, a path outside the workspace); the string is the reason |
 | `tool_denied` | `ToolCall` | the user answered no; the model receives a denial message instead of a result |
 | `tool_result` | `(ToolCall, str)` | after every call, run or not; the string is exactly what the model will read |
+| `turn_end` | `None` | `run()` is returning, however the request ended (an answer, a stop, a limit, an error, Esc or Ctrl+C). The session writes it to the saved chat so a resume can tell a finished request from one cut off by a crash ([chats](../user-guide/chats.md#a-request-that-never-finished)). It is not sent to the screen or the audit log |
 
 ## Stop reasons
 After `run()` returns or raises, `agent.stop_reason` says why the turn ended:

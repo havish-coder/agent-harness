@@ -68,7 +68,8 @@ is below 1.0, minor releases may contain breaking changes.
 ### Changed
 - Commands that carry code written into the command line now carry the note `runs code written into the command`, and an approval for
   them can't be remembered with "always": `python -c`, `python -`, `node -e/-p`, `deno eval`, `perl -e`, `ruby -e`, `php -r`,
-  `powershell`/`pwsh` without `-File`, `cmd /c` and awk programs. Allow rules in settings and `bypass` mode work as before.
+  `powershell`/`pwsh` without `-File`, `cmd /c`, `bun -e` and awk programs, also behind a runner (`uv run`, `poetry run`,
+  `pipenv run`, `conda run`, `npx`, `pnpm exec/dlx`, `bunx`). Allow rules in settings and `bypass` mode work as before.
 - An approved plan is built in one request, not split into steps (setting `plan_steps`, default off; `true` brings back the step-by-step build with the harness's proofs, retries and table). The plan's points become the model's todo list, the request gets 80 steps, and the harness no longer splits, proves or retries for it.
 - A plan step's retry doesn't ramble: a cut-off reply with no tool call gets one "call a tool now" note instead of being continued, and a second cut-off ends the request. The repeat note escalates on the third identical call (the next one ends the request), and errors that give no advice (missing file, unknown tool, bad arguments, command not found, syntax error in write_function) get a "Next: ..." line.
 - A plan step gets two retries, not one; when a try fails the same way as the one before, the retry is fresh: the step's earlier tries are cut out of the chat, its files are put back, and the model is told what was tried and to use a different approach.

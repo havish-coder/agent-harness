@@ -130,7 +130,9 @@ The question for a command also lists what the reader noticed, in plain words:
 - `python -c`, `python -` (a script read from input), `node -e`/`-p`, `deno eval`, `perl -e`, `ruby -e` and `php -r`;
 - `powershell`/`pwsh` with anything but `-File`;
 - `cmd /c` and `cmd /k`;
-- an `awk` program.
+- an `awk` program;
+- any of these behind a runner: `uv run python -c ...`, `poetry run`, `pipenv run`, `conda run`, `npx node -e ...`,
+  `pnpm exec`/`dlx`, `bunx` (and `bun -e`).
 
 These commands ask in `default` and `accept-edits` mode, and **`a` (always) is not offered** for them. What the code does can't be read
 from the command line, so the harness won't remember a yes for it. An allow rule you write yourself in settings still applies, and
