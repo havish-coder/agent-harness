@@ -6,6 +6,7 @@ you haven't installed it yet.
 - [Using the terminal app](terminal.md): starting, asking, cancelling, commands
 - [The web UI](web-ui.md): the same agent in your browser; who can open it
 - [Choosing a model and provider](models.md): local or cloud, API keys
+- [Providers and keys](providers.md): switch provider in either interface, where a key is kept, where it is sent, the window
 - [The workspace and its boundary](workspace.md): which files the agent can use, and allowing more folders
 - [Permissions: modes and rules](permissions.md): what runs without asking, what asks, what's refused
 - [Reading web pages](web.md): `web_fetch`, where it can connect, and your own servers

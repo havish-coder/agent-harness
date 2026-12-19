@@ -18,7 +18,8 @@ Python's own http.server, one thread per request (ADR 0051). The page talks to i
 - GET  /api/file      a text file of the workspace, for the viewer, with secrets hidden
 - POST /api/answer    {"id", "answer", "reason"?}: answer the question the agent is waiting on: an approval, a choice, text (Lesson 55)
 - GET  /api/chats     this project's saved chats and the projects used before; GET /api/journal, GET /api/settings (Lesson 56)
-- POST /api/project   {"path"}: open a project used before; POST /api/connect {"provider", "model", "base_url"}: another model
+- POST /api/project   {"path"}: open a project used before; POST /api/connect {"provider", "model", "base_url", "confirm_host"?}: another provider or model
+- POST /api/key      {"provider", "key"}: save an API key in ~/.harness/.env (the answer is {"provider", "key_set"}, never the key); GET /api/models ?provider=NAME
 
 Only this computer can connect (127.0.0.1), the Host header must name it, and every request needs the key.
 """
@@ -45,11 +46,11 @@ from harness.agent import REASON_CHARS, RECOVERED, SAVING, note_line
 from harness.chats import ChatLocked, ChatStore
 from harness.cli import announce, handle_line, trust_question
 from harness.commands import apply_trust, load_commands, resume_text
-from harness.config import ConfigError, describe, load_dotenv, load_settings
+from harness.config import ConfigError, describe, key_source, load_dotenv, load_settings, save_key
 from harness.context.prompt import git_branch
 from harness.context.rolling import describe as describe_roll
 from harness.providers.base import ProviderError
-from harness.providers.factory import OPENAI_COMPATIBLE, PROVIDERS
+from harness.providers.factory import PROVIDERS, key_host, key_var, list_models
 from harness.security.permissions import CHANGES, MODE_HELP
 from harness.security.redact import redacted
 from harness.security.taint import unfenced
@@ -383,7 +384,7 @@ class WebUI:
 
     def error(self, text):
         self.flush_text()
-        self.say("error", text)
+        self.say("error", redacted(text))        # a server's error can echo what was sent, a key included
 
     def usage_line(self, text):
         self.say("usage", text)
@@ -442,10 +443,6 @@ def ollama_models(base_url: str | None) -> list[str]:
         return sorted(m["name"] for m in r.json().get("models", []))
     except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
         return []
-
-
-def key_variable(provider: str) -> str | None:
-    return "ANTHROPIC_API_KEY" if provider == "anthropic" else OPENAI_COMPATIBLE.get(provider, (None, None))[1]
 
 
 class WebApp:
@@ -526,7 +523,7 @@ class WebApp:
     def run(self, text: str, action=None) -> None:
         hub = self.ui.hub
         if action is None:
-            hub.publish({"type": "user", "text": text})
+            hub.publish({"type": "user", "text": " ".join(text.split()[:2]) if text.lstrip().startswith("/key") else text})   # a key typed after /key by mistake isn't repeated
         else:
             self.ui.info(text)
         hub.publish({"type": "busy", "busy": True})
@@ -579,20 +576,58 @@ class WebApp:
         ok = self.send(f"opening the project {path} ...", lambda: self.replace(Path(path), {}))
         return None if ok else "a request is running"
 
-    def connect(self, provider, model, base_url) -> str | None:
-        """Another provider or model, for this project; the chat carries on. API keys come only from environment variables."""
+    def connect(self, provider, model, base_url, confirm=None) -> str | dict | None:
+        """Another provider or model; the chat carries on (Session.switch_provider). A key is sent only to the provider's own server, this
+        computer, or a host you confirmed: for any other, {"confirm": host} comes back and the page asks, then sends `confirm` with that host."""
         if provider not in PROVIDERS:
             return f"choose a provider from: {', '.join(PROVIDERS)}"
         if not isinstance(model, str) or len(model) > 200 or not isinstance(base_url, str) or len(base_url) > 300:
             return "the model and the address must be short text"
         if base_url and not base_url.startswith(("http://", "https://")):
             return "the address must start with http:// or https://"
-        chat = self.session.chat
-        resume = chat.id if chat is not None and chat.path.exists() else None
         overrides = {"provider": provider, "model": model.strip() or None, "base_url": base_url.strip() or None}
+        var = key_var(provider)
+        host = key_host(provider, overrides["base_url"]) if var and os.environ.get(var) else None
+        if host and host not in self.session.key_hosts.get(provider, ()) and confirm != host:
+            return {"confirm": host}
         ok = self.send(f"connecting to {provider} · {model.strip() or 'its default model'} ...",
-                       lambda: self.replace(self.session.ws.root, overrides, resume))
+                       lambda: self.switch(overrides, host if confirm == host else None))
         return None if ok else "a request is running"
+
+    def switch(self, overrides: dict, confirmed_host: str | None) -> None:
+        provider = overrides["provider"]
+        if confirmed_host:
+            self.session.key_hosts.setdefault(provider, set()).add(confirmed_host)
+        self.ui.info(self.session.switch_provider(provider, overrides["model"], overrides["base_url"]))
+        self.flags |= overrides                                    # a project opened later keeps it (Lesson 56)
+
+    def set_key(self, provider, key) -> tuple[dict, int]:
+        """/api/key: save a provider's key in ~/.harness/.env. The answer never holds the key, and neither does anything logged or said."""
+        var = key_var(provider) if isinstance(provider, str) else None
+        if not var or not isinstance(key, str):
+            return {"error": "choose a provider that has an API key, and send the key as text"}, 400
+        with self.lock:
+            if self.busy:
+                return {"error": "a request is running"}, 409
+            try:
+                save_key(var, key)
+            except ValueError as e:                              # (the message never repeats the value)
+                return {"error": str(e)}, 400
+            self.session.audit("key_set", provider=provider)
+            if provider == self.session.settings.provider:         # the running provider holds the old key
+                try:
+                    with self.session.exclusive():
+                        self.session.provider.inner = self.session.make_provider(self.session.provider.model, main=True)
+                except ProviderError as e:
+                    return {"provider": provider, "key_set": True, "error": f"saved, but the running provider couldn't use it: {e}"}, 400
+        return {"provider": provider, "key_set": True}, 200
+
+    def models_json(self, provider: str) -> dict:
+        s = self.session
+        try:
+            return {"models": list_models(provider, s.settings.base_url if provider == s.settings.provider else None, s.key_hosts.get(provider, ()))}
+        except ProviderError as e:
+            return {"models": [], "error": str(e)}
 
     def chats_json(self) -> dict:
         s = self.session
@@ -612,8 +647,8 @@ class WebApp:
     def settings_json(self) -> dict:
         s = self.session
         return {"provider": s.settings.provider, "model": s.provider.model, "base_url": s.settings.base_url or "",
-                "providers": [{"name": p, "key": key_variable(p), "key_set": bool(key_variable(p) and os.environ.get(key_variable(p)))}
-                              for p in PROVIDERS],
+                "providers": [{"name": p, "key": key_var(p), "key_set": bool(key_var(p) and os.environ.get(key_var(p))),
+                               "source": key_source(key_var(p)) if key_var(p) else ""} for p in PROVIDERS],
                 "models": ollama_models(s.settings.base_url) if s.settings.provider == "ollama" else [],
                 "styles": list(s.styles), "style": s.style.name, "context_window": s.context.window, "window_reason": s.window_reason, "window_setting": s.settings.context_window,
                 "config": describe(s.settings), "plugins": plugins.as_json(config.USER_DIR)}      # Lesson 61
@@ -722,6 +757,8 @@ class Handler(BaseHTTPRequestHandler):
         if url.path in ("/api/chats", "/api/journal", "/api/settings"):
             app = self.server.app
             return self.json({"/api/chats": app.chats_json, "/api/journal": app.journal_json, "/api/settings": app.settings_json}[url.path]())
+        if url.path == "/api/models":
+            return self.json(self.server.app.models_json(parse_qs(url.query).get("provider", [""])[0][:40]))
         if url.path == "/api/machine":
             return self.json(machine_json(self.server.app.session.ws))
         if url.path == "/api/find":
@@ -774,8 +811,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.json({"stopping": app.stop()})
         if url.path in ("/api/project", "/api/connect"):
             why = (app.open_project(body.get("path")) if url.path == "/api/project" else
-                   app.connect(body.get("provider"), body.get("model", ""), body.get("base_url", "")))
+                   app.connect(body.get("provider"), body.get("model", ""), body.get("base_url", ""), body.get("confirm_host")))
+            if isinstance(why, dict):
+                return self.json(why)                      # {"confirm": host}: the page asks, then sends it back
             return self.json({"ok": True}) if why is None else self.json({"error": why}, 409 if "running" in why else 400)
+        if url.path == "/api/key":                  # the same Host, token, Origin and JSON checks as every POST; the body is never logged or echoed
+            data, code = app.set_key(body.get("provider"), body.get("key"))
+            return self.json(data, code)
         if url.path == "/api/trust":              # the once-per-folder question; the same token, Origin and JSON checks as every POST
             if not isinstance(body.get("trust"), bool) or trust_question(app.session) is None:
                 return self.json({"error": "send {\"trust\": true or false} while the folder's question is open"}, 400)

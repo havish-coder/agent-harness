@@ -4,6 +4,7 @@ Used when output isn't a terminal (pipes, logs, tests), when `rich` isn't instal
 `--plain`. The rich interface (Lesson 22) implements the same three things: an event handler,
 an approver and a few messages.
 """
+import getpass
 import os
 import threading
 from contextlib import nullcontext
@@ -194,6 +195,14 @@ class PlainUI:
         try:
             return input(f"{YELLOW}{question} {RESET}").strip()
         except EOFError:
+            return ""
+
+    def ask_secret(self, question: str) -> str:
+        """Ask for a secret (an API key) without showing it; "" for Enter or the end of input. Not kept anywhere."""
+        self.end_line()
+        try:
+            return getpass.getpass(f"{question} ").strip()
+        except (EOFError, KeyboardInterrupt):
             return ""
 
     def show_plan(self, plan: str):

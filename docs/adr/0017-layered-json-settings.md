@@ -22,6 +22,8 @@ not contain secrets: secret-like key names and key-like values are refused. Keys
 environment, optionally loaded from `.env` files that never override existing variables. When
 a **project** file sets `provider` or `base_url`, startup shows a warning, because a cloned
 repository could otherwise redirect the user's prompts to a server of its choosing.
+(Stage I tightened this: those two settings are now ignored from project files and from `settings.local.json`, like `mcp_servers`,
+because they also decide where an API key goes.)
 
 ## Consequences
 - No comments in settings files (JSON); the reference documents every key instead.

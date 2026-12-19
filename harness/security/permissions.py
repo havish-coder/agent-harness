@@ -163,6 +163,15 @@ def protected_reason(rel: str) -> str | None:
     return None
 
 
+def names_key_file(text: str) -> bool:
+    """Does this path or command name ~/.harness/.env, where the harness keeps your API keys? Looked for as text, so `cat ~/.harness/.env`,
+    `type %USERPROFILE%\\.harness\\.env` and the full path all count. ponytail: `cd ~/.harness && cat .env` doesn't; the redactor hides the keys' values
+    in what such a command prints, and the sandbox is what confines a command."""
+    from harness import config
+    flat = text.replace("\\", "/").casefold()
+    return ".harness/.env" in flat or str(config.USER_DIR / ".env").replace("\\", "/").casefold() in flat
+
+
 # Lesson 30. Commands that need no rule: they only move around or print what they're given. With a
 # redirection (`echo x > f`) or a path outside the workspace they are no longer "safe".
 SAFE_PROGRAMS = {"cd", "pushd", "popd", "pwd", "echo", "printf", "true", "false", "sleep", "set-location",
@@ -246,6 +255,8 @@ class Permissions:
             subject, kind = self.subject(call, tool)
         except OutsideWorkspace as e:
             return Decision("deny", str(e))
+        if subject and kind in ("path", "command") and names_key_file(subject):          # read or write: the model never gets at the keys (stage I)
+            return Decision("deny", "~/.harness/.env holds your API keys: the agent may not read or change it")
         analysis = analyze(subject, getattr(tool, "dialect", None) or "posix") if kind == "command" and subject else None
         notes = (self.notes(analysis) if kind == "command" else self.url_notes(subject) if kind == "url"
                  else ["sends these words to DuckDuckGo"] if tool.name == "web_search" else [])

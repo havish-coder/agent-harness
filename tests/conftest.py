@@ -34,3 +34,12 @@ def no_machine_probe(monkeypatch):
     """No test runs `node --version` or asks a real Ollama for its models: the environment lines are empty. tests/test_environment.py
     tests the probe itself, with faked answers."""
     monkeypatch.setattr("harness.environment.gather", lambda *a, **k: {"tools": {}, "models": []})
+
+
+@pytest.fixture(autouse=True)
+def no_known_keys():
+    """The redactor's list of keys held by this process (stage I) is process-wide: a test's fake key must not hide text in a later test."""
+    from harness.security import redact
+    redact.KNOWN.clear()
+    yield
+    redact.KNOWN.clear()

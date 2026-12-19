@@ -12,6 +12,7 @@ Two kinds:
     ---
     Explain $ARGUMENTS to a beginner, step by step, with an example.
 """
+import os
 import re
 import time
 from collections.abc import Callable
@@ -19,7 +20,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from harness.chats import ChatLocked
-from harness.config import USER_DIR, describe
+from harness.config import USER_DIR, describe, forget_key, key_source, save_key
+from harness.providers.base import ProviderError
+from harness.providers.factory import PROVIDERS, KeyHostError, key_var, list_models
 
 NAME = re.compile(r"^[a-z][a-z0-9-]*$")
 
@@ -388,6 +391,89 @@ def _model(session, args):
         return f"model: {session.provider.model} ({session.settings.provider})"
     session.switch_model(args)
     return f"model switched to {args}; the conversation is kept"
+
+
+def _provider(session, args):
+    """/provider: the providers and where each key comes from. /provider NAME [MODEL] [--base-url URL]: switch, the chat goes on (stage I)."""
+    s, words = session.settings, args.split()
+    if not words:
+        rows = [f"{'*' if p == s.provider else ' '} {p:<14} " + (f"key {key_var(p)}: {key_source(key_var(p))}" if key_var(p) else "no key needed")
+                for p in PROVIDERS]
+        return "\n".join([*rows, f"now: {s.provider} · {session.provider.model} · window {session.window:,} ({session.window_reason})"])
+    url = None
+    if "--base-url" in words:
+        i = words.index("--base-url")
+        url = words[i + 1] if i + 1 < len(words) else ""
+        del words[i:i + 2]
+        if not url.startswith(("http://", "https://")):
+            return "--base-url takes an address starting with http:// or https://"
+    if not words or len(words) > 2:
+        return "usage: /provider [NAME [MODEL] [--base-url URL]]"
+    name, model = words[0], (words[1] if len(words) > 1 else None)
+    if name not in PROVIDERS:
+        return f"unknown provider '{name}'. Known: {', '.join(PROVIDERS)}"
+    var = key_var(name)
+    if var and not os.environ.get(var):
+        typed = session.ask_secret(f"{var} (typed hidden, saved in ~/.harness/.env; Enter cancels):")
+        if typed is None:
+            return f"{name} needs a key: use /key {name} in the terminal, or the settings drawer on the page"
+        if not typed:
+            return "cancelled"
+        try:
+            save_key(var, typed)
+        except ValueError as e:
+            return str(e)
+        session.audit("key_set", provider=name)
+    for _ in range(2):
+        try:
+            return session.switch_provider(name, model, url)
+        except KeyHostError as e:
+            if session.ask_user(f"Send your {var} to {e.host}? It isn't {name}'s own server.", {"y": "yes", "n": "no"}) != "y":
+                return f"not switched: your key is not sent to {e.host}"
+            session.key_hosts.setdefault(name, set()).add(e.host)
+        except ProviderError as e:
+            return f"couldn't switch to {name}: {e}"
+    return f"couldn't switch to {name}"
+
+
+def _key(session, args):
+    """/key NAME: set or replace a provider's API key (asked for hidden; never on the command line). /key NAME --forget: remove it."""
+    words = args.split()
+    forget = "--forget" in words
+    words = [w for w in words if w != "--forget"]
+    if len(words) != 1 or not key_var(words[0]):
+        return f"usage: /key NAME [--forget]  (NAME is a provider with a key: {', '.join(p for p in PROVIDERS if key_var(p))}). The key is asked for, never typed here"
+    name, var = words[0], key_var(words[0])
+    if forget:
+        session.audit("key_forget", provider=name)
+        return f"{var} removed from ~/.harness/.env" if forget_key(var) else f"{var} wasn't saved in ~/.harness/.env (a shell variable isn't touched)"
+    typed = session.ask_secret(f"{var} (typed hidden, saved in ~/.harness/.env; Enter cancels):")
+    if typed is None:
+        return "this screen can't ask for a key hidden: use the settings drawer on the page, or the terminal"
+    if not typed:
+        return "cancelled"
+    try:
+        save_key(var, typed)
+    except ValueError as e:
+        return str(e)
+    session.audit("key_set", provider=name)
+    if name == session.settings.provider:              # the running provider still holds the old key
+        try:
+            session.provider.inner = session.make_provider(session.provider.model, main=True)
+        except ProviderError as e:
+            return f"saved, but the running provider couldn't use it: {e}"
+    return f"{var} saved in ~/.harness/.env"
+
+
+def _models(session, args):
+    """/models [PROVIDER]: the model names a provider's server offers."""
+    s = session.settings
+    name = args.strip() or s.provider
+    try:
+        names = list_models(name, s.base_url if name == s.provider else None, session.key_hosts.get(name, ()))
+    except ProviderError as e:
+        return str(e)
+    return "\n".join(names[:100] + ([f"... and {len(names) - 100} more"] if len(names) > 100 else [])) or f"{name} lists no models"
 
 
 def _style(session, args):
@@ -873,6 +959,10 @@ def builtin_commands() -> list[Command]:
         Command("cost", "tokens and cost so far, per model", run=_cost),
         Command("config", "the settings in effect and where each came from", run=_config),
         Command("model", "show the model, or switch to another one", run=_model, argument_hint="[name]"),
+        Command("provider", "the providers and their keys, or switch to one (the chat goes on)", run=_provider,
+                argument_hint="[NAME [MODEL] [--base-url URL]]"),
+        Command("key", "set or forget a provider's API key (asked for hidden, saved in ~/.harness/.env)", run=_key, argument_hint="NAME [--forget]"),
+        Command("models", "the models a provider offers", run=_models, argument_hint="[PROVIDER]"),
         Command("tools", "the tools the agent can use", run=_tools),
         Command("graph", "open the code graph: an interactive map of this project's files", run=_graph),
         Command("mcp", "the MCP servers and their tools", run=_mcp, argument_hint="[NAME]"),

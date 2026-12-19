@@ -301,6 +301,15 @@ class RichUI:
         except EOFError:
             return ""
 
+    def ask_secret(self, question: str) -> str:
+        """Ask for a secret (an API key) without showing it; "" for Enter or the end of input. Not kept anywhere."""
+        self.stop_spinner()
+        self.stop_live()
+        try:
+            return self.console.input(Text(f"{question} ", style=self.pick("hud.warn", "yellow")), password=True).strip()
+        except (EOFError, KeyboardInterrupt):
+            return ""
+
     def show_plan(self, plan: str):
         """The plan the agent proposes, for the user to read before answering (Lesson 45)."""
         self.stop_spinner()

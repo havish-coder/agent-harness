@@ -34,6 +34,19 @@ def make_completer(ws: Workspace, commands: list[str]):
     return HarnessCompleter()
 
 
+def quiet_history(path: Path):
+    """The prompt's history file, without the /key and /provider lines: a key is never typed on a line (/key asks for it hidden), but those
+    lines needn't be kept either (stage I)."""
+    from prompt_toolkit.history import FileHistory
+
+    class QuietHistory(FileHistory):
+        def store_string(self, string: str) -> None:
+            if not string.lstrip().startswith(("/key", "/provider")):
+                super().store_string(string)
+
+    return QuietHistory(str(path))
+
+
 class LineReader:
     def __init__(self, ws: Workspace, history_file: Path | None = None, commands: list[str] = (), hud: bool = False):
         self.session = None
@@ -42,7 +55,7 @@ class LineReader:
         try:
             from prompt_toolkit import PromptSession
             from prompt_toolkit.auto_suggest import AutoSuggestFromHistory
-            from prompt_toolkit.history import FileHistory, InMemoryHistory
+            from prompt_toolkit.history import InMemoryHistory
             from prompt_toolkit.key_binding import KeyBindings
             from prompt_toolkit.styles import Style
         except ImportError:
@@ -56,7 +69,7 @@ class LineReader:
         history = InMemoryHistory()
         if history_file is not None:
             history_file.parent.mkdir(parents=True, exist_ok=True)
-            history = FileHistory(str(history_file))
+            history = quiet_history(history_file)
         style = Style.from_dict({"bottom-toolbar": "noreverse bg:#08131F fg:#3FD3FF"}) if hud else None      # the HUD look: a navy bar
         self.session = PromptSession(history=history, style=style, auto_suggest=AutoSuggestFromHistory(),
                                      completer=make_completer(ws, list(commands)), key_bindings=bindings,

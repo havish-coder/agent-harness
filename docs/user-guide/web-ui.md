@@ -79,10 +79,10 @@ The two buttons at the bottom of the rail open drawers:
 - **Chats and projects**: **+ New chat** starts a new conversation (the one you were in stays saved); click a saved chat to carry on with it;
   **Rename** names this one. Below, the **projects** you have used: click one to open it (its own chats, settings, memory and journal). A
   folder you haven't used before is opened from the command line: `harness --web --workspace FOLDER`. The page can't open any other folder.
-- **Settings**: **Connect your LLM** chooses the provider, the model (Ollama's models are listed) and, if you need one, another server
-  address. The conversation carries on with the new model. API keys are never typed here: the drawer says whether the provider's variable
-  (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY` ...) is set; set it in your environment or a `.env` file ([models](models.md)) and start the
-  server again. Connecting restarts background commands and MCP servers. Below: the **context window** (its size and why; type a size
+- **Settings**: **Connect your LLM** chooses the provider, the model (every provider's own list is offered once its key is set) and, if you need one, another server
+  address. The conversation carries on with the new model. The drawer says whether the provider's key is set and where it comes from; if
+  it isn't, an **API key** password field saves it in `~/.harness/.env` ([providers and keys](providers.md)). Background commands and MCP
+  servers keep running. Below: the **context window** (its size and why; type a size
   and **Apply**, or **Auto: fit my GPU**: [a bigger window](context.md#a-bigger-window)), the output style, your **plugins** (a switch
   and a form for each one's options, and a box to install one: [plugins](plugins.md)), and every setting in effect with where
   it came from (edit them in the settings files, [configuration](configuration.md)).

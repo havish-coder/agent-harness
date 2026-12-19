@@ -95,14 +95,16 @@ Put other variables in `~/.harness/.env`, which is yours and may set anything. Y
 `.env` itself, as it always does.
 
 ## A warning about shared project settings
-`provider` and `base_url` decide **where your prompts and your code are sent**. If a project's
-`.harness/settings.json` sets them (for example in a repository you just cloned), you'll see:
+`provider` and `base_url` decide **where your prompts, your code and your API key are sent**. A project's
+`.harness/settings.json` (and a `settings.local.json`, which a repository could ship too) may not set them
+(for example in a repository you just cloned): you'll see
 
 ```text
-warning: project settings choose where your prompts are sent: base_url='http://203.0.113.9/v1'
+warning: project settings can't set 'base_url' (it decides where your prompts and your API key are sent); ignored. Put it in your user settings
 ```
 
-Check that address before you continue.
+and the setting is ignored. Put them in `~/.harness/settings.json`, the environment or a flag. Even then a key goes only to its own
+provider's server unless you confirm another one: [providers and keys](providers.md#a-key-goes-only-where-it-belongs).
 
 Settings that would let a project run a program on your computer (`status_line`), reach your
 other folders (`additional_directories`) or skip your approvals (`permission_mode`, `allow`

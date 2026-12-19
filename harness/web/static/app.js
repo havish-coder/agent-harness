@@ -754,24 +754,57 @@ async function settingsDrawer(box) {
   for (const m of s.models) list.appendChild(new Option(m, m));
   url.value = s.base_url;
   url.placeholder = "The provider's own address";
+  const secret = el("input"), keyField = el("div", "field"), changeKey = el("button", "btn option", "Change key");
+  secret.type = "password";                  // not in a <form>, never submitted by the browser: sent once with fetch, then cleared (stage I)
+  secret.autocomplete = "new-password";
+  secret.spellcheck = false;
+  secret.placeholder = "API key: saved in ~/.harness/.env on this computer";
+  changeKey.type = "button";
+  const chosen = () => s.providers.find((x) => x.name === provider.value);
   const showKey = () => {
-    const p = s.providers.find((x) => x.name === provider.value);
+    const p = chosen();
     key.className = !p.key ? "hint" : p.key_set ? "key-ok" : "key-missing";
-    key.textContent = !p.key ? "No API key needed" : p.key_set ? `✓ ${p.key} is set` :
-      `✗ ${p.key} is not set: set it in your environment (or a .env file) and start the server again. Keys are never typed here.`;
+    key.textContent = !p.key ? "No API key needed" : p.key_set ? `✓ ${p.key} is set (${p.source})` : `✗ ${p.key} is not set: type it below`;
+    keyField.hidden = !p.key || p.key_set;
+    changeKey.hidden = !p.key || !p.key_set;
   };
-  provider.addEventListener("change", showKey);
-  showKey();
+  const loadModels = async () => {           // the provider's own list (it needs the key set); the typed name may be any
+    const r = await api("/api/models?provider=" + encodeURIComponent(provider.value));
+    list.replaceChildren();
+    for (const m of r.models || []) list.appendChild(new Option(m, m));
+    modelsNote.textContent = r.error || "";
+  };
+  const modelsNote = el("div", "hint");
+  provider.addEventListener("change", () => { showKey(); if (provider.value !== "ollama" && chosen().key_set) loadModels(); });
+  changeKey.addEventListener("click", () => { keyField.hidden = false; secret.focus(); });
   for (const [label, input] of [["Provider", provider], ["Model", model], ["Address (optional)", url]]) {
     const field = box.appendChild(el("div", "field"));
     field.append(el("span", "label", label), input);
   }
+  box.appendChild(modelsNote);
   box.appendChild(key);
+  keyField.append(el("span", "label", "API key"), secret);
+  box.append(keyField, changeKey);
+  const keys = box.appendChild(el("div", "row-buttons"));
+  button(keys, "Save key", "option", async () => {
+    const p = chosen(), r = await api("/api/key", { provider: provider.value, key: secret.value });
+    secret.value = "";
+    if (r.error) return void system("warn", r.error);
+    p.key_set = true;
+    p.source = "~/.harness/.env";
+    showKey();
+    system("info", `${p.key} saved in ~/.harness/.env`);
+    if (provider.value !== "ollama") loadModels();
+  });
+  showKey();
+  if (s.provider !== "ollama" && chosen().key_set) loadModels();
   const actions = box.appendChild(el("div", "row-buttons"));
   button(actions, "Connect", "yes", async () => {
     closeDrawer();
-    const r = await api("/api/connect", { provider: provider.value,
-      model: model.value.trim() || (provider.value === s.provider ? s.model : ""), base_url: url.value });
+    const body = { provider: provider.value, model: model.value.trim() || (provider.value === s.provider ? s.model : ""), base_url: url.value };
+    let r = await api("/api/connect", body);
+    if (r.confirm && window.confirm(`Send your ${chosen().key} to ${r.confirm}? It isn't ${provider.value}'s own server.`))
+      r = await api("/api/connect", { ...body, confirm_host: r.confirm });
     if (r.error) system("warn", r.error);
   });
   box.appendChild(el("div", "hint", "The chat carries on with the new model. Background commands and MCP servers are restarted."));

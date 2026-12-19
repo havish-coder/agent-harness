@@ -558,7 +558,7 @@ def test_a_project_is_opened_only_if_it_was_used_before(web, tmp_path):
     assert state["status"]["workspace"] == str(other.resolve()) and any("other" in m.get("text", "") for m in state["messages"] if m["type"] == "info")
 
 
-def test_connecting_another_model_keeps_the_chat_and_never_takes_a_key(web, monkeypatch):
+def test_connecting_another_model_keeps_the_chat(web, monkeypatch):
     w = web([answer("Hello.")], save_chats=True)
     w.send("hi")
     w.events()
@@ -570,17 +570,17 @@ def test_connecting_another_model_keeps_the_chat_and_never_takes_a_key(web, monk
     w.client.post("/api/connect", json={"provider": "openai", "model": "gpt-x", "base_url": ""})
     got = without_ids(w.events(after=after))
     assert any(e["type"] == "error" and "OPENAI_API_KEY" in e["text"] for e in got)                 # said why; the old session goes on
-    assert w.session.provider.model == "streamer" or w.server.app.session is w.session
+    assert w.session.settings.provider == "ollama"                                                   # nothing changed
     after = w.client.get("/api/state").json()["last_event"]
     assert w.client.post("/api/connect", json={"provider": "ollama", "model": "qwen3:8b", "base_url": ""}).json() == {"ok": True}
     w.events(after=after)
     app = w.server.app
-    assert app.session is not w.session and app.session.provider.model == "qwen3:8b" and app.flags["model"] == "qwen3:8b"
+    assert app.session is w.session and app.session.provider.model == "qwen3:8b" and app.flags["model"] == "qwen3:8b"      # stage I: switched in place
     assert [m.content for m in app.session.agent.messages if m.role == "user"] == ["hi"]          # the chat carried on
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-not-a-real-key-123456")
     settings = w.client.get("/api/settings").json()
     openai = next(p for p in settings["providers"] if p["name"] == "openai")
-    assert openai == {"name": "openai", "key": "OPENAI_API_KEY", "key_set": True}
+    assert openai == {"name": "openai", "key": "OPENAI_API_KEY", "key_set": True, "source": "environment"}
     assert "sk-test-not-a-real-key" not in json.dumps(settings) and settings["model"] == "qwen3:8b"
 
 

@@ -6,12 +6,12 @@ variable `HARNESS_<NAME>` (upper case) and most as a flag. How the layers combin
 
 | Setting | Type | Default | Flag | Description |
 |---|---|---|---|---|
-| `provider` | string | `"ollama"` | `--provider` | Where the model runs; see [models](../user-guide/models.md). |
+| `provider` | string | `"ollama"` | `--provider` | Where the model runs; see [models](../user-guide/models.md) and [providers](../user-guide/providers.md). `/provider` changes it for the chat in progress. Not accepted from project settings or `settings.local.json`: it decides where your prompts and your API key go. |
 | `model` | string or null | provider's default | `--model` | Model name. |
 | `plan_model` | string or null | null | | The model for plan mode, for example a thinking one (`qwen3:4b-thinking`): entering plan mode switches to it, and leaving plan mode (your yes to a plan, or `/plan` off) switches back to `model`. With the direct engine each switch restarts it (about 15 seconds). A `/model` while planning is kept. Starting the harness already in plan mode (`--mode plan`) doesn't switch ([plan mode](../user-guide/plan-mode.md)). |
 | `summary_model` | string | "" | | The model that summarises the reasoning of a reply cut off by the output limit while it was still thinking, so the continued reply goes on from the summary instead of thinking again. Empty: `model`, when it differs from the model in use (no summary, only the last 2,000 characters of the reasoning, otherwise). The reasoning is sent to this model, which uses the same provider as `model` ([plan mode](../user-guide/plan-mode.md)). |
-| `base_url` | string or null | provider's default | `--base-url` | Server address. |
-| `fallback_model` | string or null | `null` | `--fallback-model` | Second model (same provider) used after retries run out. |
+| `base_url` | string or null | provider's default | `--base-url` | Server address. An API key is sent only to the provider's own server or this computer; the address you set here counts as confirmed, one typed in `/provider` or the page is asked about first ([providers](../user-guide/providers.md#a-key-goes-only-where-it-belongs)). Not accepted from project settings or `settings.local.json`. |
+| `fallback_model` | string or null | `null` | `--fallback-model` | Second model (same provider) used after retries run out. `/provider` to another provider clears it (and `plan_model`, `summary_model`) for the session: they name the old provider's models. |
 | `temperature` | number or null | `null` (model default) | | Sampling temperature. |
 | `context_window` | integer or `"auto"` | `"auto"` | `HARNESS_CONTEXT_WINDOW` | The window the harness plans for, and the context size requested from Ollama (`num_ctx`). `"auto"`: for a local Ollama model, the largest multiple of 8,192 that fits beside the model in your GPU's memory (8,192 when it can't tell; at most the model's limit or 131,072); for a cloud model, its window by name. A number (at least 4,096) is used as it is, for any provider. `"auto"` uses a saved measurement when there is one (see `min_speed`). Also `--context-window`, and `/window` for the session ([a bigger window](../user-guide/context.md#a-bigger-window)). |
 | `min_speed` | number | `25` | `HARNESS_MIN_SPEED` | The slowest writing speed, in tokens a second, you accept from a local Ollama model. `harness setup` and `/window auto` measure the largest window that stays at or above it, letting the model spill into system RAM, and save the answer in `~/.harness/cache/hardware.json` (keyed by it, Ollama's version, the model and your GPU). Must be above 0 ([measured windows](../user-guide/context.md#measured-the-biggest-window-that-is-still-fast-enough)). |
@@ -75,7 +75,7 @@ Environment values are converted to the setting's type: booleans accept `1`, `tr
 | user | `~/.harness/settings.json` (or `$HARNESS_HOME/settings.json`) |
 | project | `<workspace>/.harness/settings.json` |
 | local | `<workspace>/.harness/settings.local.json` (keep it out of git: a tracked one counts as project settings until you `/trust` the folder) |
-| secrets | `~/.harness/.env` (any variable), `<workspace>/.env` (the providers' API keys only) |
+| secrets | `~/.harness/.env` (any variable; `/key NAME` and the page's settings drawer write the providers' API keys there, in plain text, and the agent may not read or change this file), `<workspace>/.env` (the providers' API keys only) |
 
 ## Validation
 | Problem | Result |
@@ -85,7 +85,7 @@ Environment values are converted to the setting's type: booleans accept `1`, `tr
 | invalid JSON | error with the line number |
 | a setting named like a secret (`api_key`, `token`, `secret`, `password`) | error |
 | a value that looks like an API key (`sk-...`, `sk-ant-...`, `gsk_...`, `AIza...`) | error |
-| project settings that set `provider` or `base_url` | warning showing the values |
+| project settings, or `settings.local.json`, that set `provider` or `base_url` (they decide where your prompts and your API key go) | warning; the value is ignored. Set them in your user settings, the environment or a flag ([providers](../user-guide/providers.md#a-key-goes-only-where-it-belongs)) |
 | a workspace `.env` not ignored by git | warning |
 | a workspace `.env` that sets anything but a provider's API key | warning naming the variables; they are ignored |
 | project settings that set `status_line` (it runs a program), `additional_directories` (it widens access) `permission_mode` (it decides what runs without asking), `shell_env_keep` (it hands your secrets to commands) or `fence_untrusted` (it removes a protection) or `web_allow_local` (it lets web_fetch reach your own network) | warning; the value is ignored |

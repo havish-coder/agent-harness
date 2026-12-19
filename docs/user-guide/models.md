@@ -32,8 +32,9 @@ Cloud providers need `--model`. The model must support **tool calling**; most cu
 models do.
 
 ## API keys
-Keys are read **only from environment variables**, never from flags, so they don't end up in
-your shell history. Set one for the current terminal session:
+Keys are never flags (they would end up in your shell history). They come from environment variables, or
+from `~/.harness/.env`, where `/key NAME` and the web page's settings drawer save them
+([providers and keys](providers.md) has the whole story). Set one for the current terminal session:
 
 ```text
 set GROQ_API_KEY=gsk_...            (Windows cmd)

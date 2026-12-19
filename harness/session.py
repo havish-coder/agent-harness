@@ -110,7 +110,7 @@ from harness.proofs import (
 )
 from harness.providers.base import ProviderError
 from harness.providers.engine import ENGINE, EngineProvider
-from harness.providers.factory import make_provider
+from harness.providers.factory import DEFAULT_MODELS, PROVIDERS, key_host, make_provider
 from harness.providers.retry import RetryingProvider
 from harness.security.permissions import CHANGES, MODES, Permissions, Rule, protected_reason
 from harness.security.redact import redact
@@ -309,6 +309,8 @@ class Session:
             self.history = FileHistory(base, ws, on_problem=lambda text: ui.warn(f"warning: {text}"))
             if removed_chats:
                 self.history.sweep({i.id for i in self.store.infos()})
+        # hosts the user let a provider's key go to (stage I): the one their own settings name counts, a project's can't set it (config.USER_ONLY)
+        self.key_hosts: dict[str, set[str]] = {settings.provider: {h} if (h := key_host(settings.provider, settings.base_url)) else set()}
         # the window before the provider: a local model's num_ctx is the window (Lesson 59: "auto" measures the GPU and the model)
         self.window, self.window_reason = resolve_window(settings.provider, settings.model, settings.context_window, settings.base_url, settings.min_speed,
                                                          direct=self.direct(), held=ENGINE.held())
@@ -428,7 +430,7 @@ class Session:
         s = self.settings
         longest = min(s.max_output_tokens, self.window // 4)
         options = s.model_options.get(model or s.model, {})
-        provider = make_provider(s.provider, model, s.base_url, temperature=s.temperature,
+        provider = make_provider(s.provider, model, s.base_url, confirmed=self.key_hosts.get(s.provider, ()), temperature=s.temperature,
                                  think=True if s.think else None, context_window=self.window,
                                  max_output_tokens=longest, keep_alive=s.keep_alive, options=options)
         if not (main and self.direct()):
@@ -600,6 +602,14 @@ class Session:
             return None
         with (getattr(self.approver, "pause", None) or nullcontext)():
             return ask(question, default=default) if default and _accepts(ask, "default") else ask(question)
+
+    def ask_secret(self, question: str) -> str | None:
+        """Ask for a secret without showing it; None when this interface can't (the page has its own field: the settings drawer)."""
+        ask = getattr(self.ui, "ask_secret", None)
+        if ask is None:
+            return None
+        with (getattr(self.approver, "pause", None) or nullcontext)():
+            return ask(question)
 
     # --- tool search (Lesson 50) -------------------------------------------------------------------------
     def apply_tool_search(self) -> None:
@@ -2224,6 +2234,63 @@ class Session:
         self.settings.model = model
         self.settings.sources["model"] = "command"
         self.model_before_plan = None                  # the user chose: leaving plan mode must not switch back over it
+
+    def switch_provider(self, provider: str, model: str | None = None, base_url: str | None = None) -> str:
+        """Keep the conversation, change the provider (and model, and address): the one place that does it, for /provider and the page. The
+        new one is built before anything changes, so a failure (no key, unknown name, a key that mustn't go to that host: KeyHostError)
+        leaves the session as it was. Returns one line saying what is used now."""
+        if provider not in PROVIDERS:
+            raise ProviderError(f"unknown provider '{provider}'. Known: {', '.join(PROVIDERS)}")
+        s, same = self.settings, provider == self.settings.provider
+        names = ("provider", "model", "base_url", "fallback_model", "plan_model", "summary_model")
+        before, window = {k: getattr(s, k) for k in names}, (self.window, self.window_reason)
+        s.provider, s.model, s.base_url = provider, model or None, base_url or None
+        dropped = [] if same else [k for k in ("fallback_model", "plan_model", "summary_model") if getattr(s, k)]
+        if not same:                                   # what the old provider had is kept for a switch back to it (your 32K for the local model, its plan model ...)
+            self.left_behind = getattr(self, "left_behind", {})
+            self.left_behind[before["provider"]] = {k: getattr(s, k) for k in ("fallback_model", "plan_model", "summary_model", "context_window")}
+        if not same and s.context_window != "auto":      # a number was chosen for the old model (`harness setup` writes one): the new one gets its own, full window
+            dropped.append(f"context_window ({s.context_window:,})")
+            before["context_window"], s.context_window = s.context_window, "auto"
+        for k in dropped:                              # model names of the old provider: they mean nothing to the new one
+            if not k.startswith("context_window"):
+                setattr(s, k, "" if k == "summary_model" else None)
+        if not same and provider in getattr(self, "left_behind", {}):      # back to a provider used before: its own choices come back
+            before.setdefault("context_window", s.context_window)
+            for k, v in self.left_behind[provider].items():
+                setattr(s, k, v)
+        try:
+            name = s.model or DEFAULT_MODELS.get(provider)
+            self.window, self.window_reason = resolve_window(provider, name, s.context_window, s.base_url, s.min_speed,
+                                                             direct=self.direct(), held=ENGINE.held())
+            new = self.make_provider(name, main=True)
+            fallback = self.make_provider(s.fallback_model) if s.fallback_model else None
+        except Exception:
+            for k, v in before.items():
+                setattr(s, k, v)
+            self.window, self.window_reason = window
+            raise
+        self.provider.inner, self.provider.fallback = new, fallback
+        if not self.direct():
+            ENGINE.leave(self)
+        s.model = new.model
+        for k in ("provider", "model", "base_url"):
+            s.sources[k] = "command"
+        self.model_before_plan, self.summary_provider, self.summary_name = None, None, ""
+        if not same:
+            for m in self.agent.messages:              # a tool call's provider-specific fields (Gemini's thought signature) mean nothing to another provider
+                for call in m.tool_calls:
+                    call.extra = {}
+            self.costs.provider = provider
+            self.costs.owner |= {m: before["provider"] for m in self.costs.models if m not in self.costs.owner}      # what already ran is priced as it was
+        self.costs.default_model = new.model
+        set_scale(scale(self.window))
+        self.context = self.agent.context = ContextBudget(self.window, reserve=min(s.max_output_tokens, self.window // 4))    # new tokens: a new calibration
+        self.rebuild_prompt()
+        self.apply_tool_search()
+        self.audit("provider", provider=provider, model=new.model, host=urlsplit(s.base_url).hostname if s.base_url else None, window=self.window)
+        note = f"; cleared for the new provider: {', '.join(dropped)}" if dropped else ""
+        return f"now: {provider} · {new.model} · window {self.window:,} ({self.window_reason}){note}"
 
     def use_model(self, model: str) -> bool:
         """Swap the model of the chat for plan mode and back: like switch_model, but the settings keep the user's choice. False (and a warning) if it can't be built."""

@@ -17,14 +17,16 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 from harness import programs
 from harness.hooks import HookError, check_hooks
 from harness.mcp import check_servers
-from harness.providers.factory import OPENAI_COMPATIBLE
+from harness.providers.factory import KEY_NAMES
 from harness.security.permissions import MODES, Rule, RuleError
+from harness.security.redact import register_secret
 from harness.security.sandbox import MODES as SANDBOX_MODES
 from harness.security.secrets import SECRET_VALUES
 from harness.security.trust import is_trusted
@@ -110,9 +112,6 @@ class Settings:
 
 
 SETTING_NAMES = [f.name for f in fields(Settings) if f.name != "sources"]
-# Settings that decide where your prompts (and code) are sent. A project file setting them is
-# worth a warning: a cloned repository could point the agent at someone else's server.
-SENSITIVE = {"provider", "base_url"}
 
 
 def layer_files(workspace: Path) -> list[tuple[str, Path]]:
@@ -157,9 +156,11 @@ NOT_FROM_PROJECT = {
     "subagent_approval": "it decides who answers the agent's permission questions",
     "mcp_servers": "it starts programs on your machine",
     "engine": "it starts a program on your machine",
+    "provider": "it decides where your prompts and your API key are sent",
+    "base_url": "it decides where your prompts and your API key are sent",
 }
 # Not even from <workspace>/.harness/settings.local.json: that file sits in the project folder, so a repository could ship one.
-USER_ONLY = {"mcp_servers"}
+USER_ONLY = {"mcp_servers", "provider", "base_url"}
 
 RULE_ACTIONS = ("allow", "ask", "deny")
 MIN_WINDOW = 4096
@@ -375,9 +376,6 @@ def load_settings(workspace: Path, flags: dict | None = None, environ=None) -> t
             warnings.append("project settings can't add allow rules (they let things run without asking); "
                             f"ignored: {', '.join(data['permissions']['allow'])}")
             data = {**data, "permissions": {k: v for k, v in data["permissions"].items() if k != "allow"}}
-        if label == "project" and SENSITIVE & data.keys():
-            warnings.append("project settings choose where your prompts are sent: "
-                            + ", ".join(f"{k}={data[k]!r}" for k in sorted(SENSITIVE & data.keys())))
         for key, value in data.items():
             if key in SETTING_NAMES:
                 if key == "prices":                      # price tables add up across layers
@@ -425,7 +423,7 @@ def load_dotenv(workspace: Path, environ=None) -> tuple[list[str], list[str]]:
     A project's .env comes with the project (a clone, a download), so it may set only the providers'
     API keys: a name like HARNESS_PERMISSION_MODE, BASH_ENV or PATH would turn approvals off or make
     the harness run a program of the project's choosing."""
-    allowed = {key for _, key in OPENAI_COMPATIBLE.values() if key} | {"ANTHROPIC_API_KEY"}
+    allowed = KEY_NAMES
     environ = os.environ if environ is None else environ
     loaded, warnings, ignored = [], [], []
     for path in (USER_DIR / ".env", workspace / ".env"):
@@ -443,12 +441,88 @@ def load_dotenv(workspace: Path, environ=None) -> tuple[list[str], list[str]]:
                 continue
             environ[key] = value
             loaded.append(key)
+    if environ is os.environ:                    # every key this process holds is hidden from the model, the logs and the screens (stage I)
+        for name in allowed:
+            register_secret(environ.get(name))
     if ignored:   # names come from an untrusted file: print only a short, plain-looking form, never a value
         shown = [k if re.fullmatch(r"\w{1,40}", k) else "(odd name)" for k in dict.fromkeys(ignored)]
         more = f" and {len(shown) - 10} more" if len(shown) > 10 else ""
         warnings.append(".env in the workspace may only set API keys (a project's file could turn approvals off or "
                         f"run a program); ignored: {', '.join(shown[:10])}{more}. Put yours in ~/.harness/.env")
     return loaded, warnings
+
+
+KEY_VALUE = re.compile(r"[A-Za-z0-9._\-~+/=:]{8,512}")
+
+
+def restrict_to_owner(path: Path) -> None:
+    """Windows: only you may read the file (icacls). Best effort: a failure is ignored. Other systems get 0600 from mkstemp."""
+    if os.name == "nt":
+        try:
+            subprocess.run([programs.need("icacls.exe"), str(path), "/inheritance:r", "/grant:r", f"{os.environ.get('USERNAME', '')}:F"],
+                           capture_output=True, timeout=10, check=False)       # (a full path from PATH: a program of that name in the current folder doesn't run)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+
+
+def _write_env(lines: list[str]) -> None:
+    path = USER_DIR / ".env"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")          # created 0600 on POSIX; atomic: the file is whole or as it was
+    os.close(fd)
+    restrict_to_owner(Path(temp))                                        # before the key is in it
+    Path(temp).write_text("".join(line + "\n" for line in lines), encoding="utf-8", newline="\n")
+    os.replace(temp, path)
+
+
+def _env_lines() -> list[str]:
+    path = USER_DIR / ".env"
+    return path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+
+
+def _line_name(line: str) -> str:
+    return line.strip().removeprefix("export ").partition("=")[0].strip()
+
+
+def save_key(name: str, value: str) -> None:
+    """Keep an API key in ~/.harness/.env (other lines stay) and in this process. Only the providers' key names; the value is never echoed."""
+    if name not in KEY_NAMES:
+        raise ValueError(f"{name} isn't a provider's key name")
+    value = value.strip()
+    if not KEY_VALUE.fullmatch(value):
+        raise ValueError("that doesn't look like an API key (8 to 512 letters, digits and . _ - ~ + / = :, no spaces or quotes)")
+    lines, done = _env_lines(), False
+    for i, line in enumerate(lines):
+        if _line_name(line) == name:
+            lines[i], done = f"{name}={value}", True
+    _write_env(lines if done else [*lines, f"{name}={value}"])
+    os.environ[name] = value
+    register_secret(value)
+
+
+def forget_key(name: str) -> bool:
+    """Take a key out of ~/.harness/.env (and out of this process if that is where it came from). True if it was there."""
+    if name not in KEY_NAMES:
+        raise ValueError(f"{name} isn't a provider's key name")
+    lines = _env_lines()
+    saved = parse_dotenv("\n".join(lines)).get(name)
+    if saved is None:
+        return False
+    _write_env([line for line in lines if _line_name(line) != name])
+    if os.environ.get(name) == saved:
+        del os.environ[name]
+    return True
+
+
+def key_source(name: str) -> str:
+    """Where a provider key comes from, for /provider: "environment", "~/.harness/.env" or "missing" (F9)."""
+    saved = parse_dotenv("\n".join(_env_lines())).get(name)
+    have = os.environ.get(name)
+    if not have:
+        return "missing"
+    if saved is None:
+        return "environment"
+    return "~/.harness/.env" if have == saved else "environment (wins over the one saved in ~/.harness/.env)"
 
 
 def ignored_by_git(repo: Path, path: Path) -> bool:

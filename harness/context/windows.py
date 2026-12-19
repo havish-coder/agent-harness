@@ -64,7 +64,7 @@ def resolve_window(provider: str, model: str | None, setting, base_url: str | No
     if provider in ("lmstudio", "ollama-openai"):
         return FLOOR, "auto: 8,192 (this server doesn't say how big its model is)"
     size = window_for(provider, model, FLOOR, False)
-    return size, f"auto: {size:,} " + ("(assumed: an unknown cloud model)" if size == UNKNOWN_CLOUD_WINDOW else "(the model's window)")
+    return size, f"auto: {size:,} " + ("(unknown model: set context_window)" if size == UNKNOWN_CLOUD_WINDOW else "(the model's window)")
 
 
 def window_for(provider: str, model: str | None, configured: int, configured_explicitly: bool) -> int:

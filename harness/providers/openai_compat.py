@@ -160,6 +160,8 @@ def http_error(r: httpx.Response) -> ProviderError:
         detail = r.text
     hint = {401: " (check the API key)", 403: " (the key isn't allowed to do this)",
             404: " (unknown model or wrong base URL?)", 429: " (rate limited)"}.get(r.status_code, "")
+    if "thought_signature" in r.text:      # Gemini 3 wants the signatures of its own earlier tool calls: another provider's calls have none
+        hint += " (tool calls from before a provider switch have no thought signature: /compact or /reset)"
     return ProviderError(f"HTTP {r.status_code}{hint}: {str(detail)[:300]}", status=r.status_code,
                          retryable=r.status_code in (408, 409, 429) or r.status_code >= 500,
                          overflow=is_overflow(r.status_code, r.text),       # the whole body: some servers put it in `code`, not `message` (upgrade U2)

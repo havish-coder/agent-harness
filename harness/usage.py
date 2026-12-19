@@ -73,6 +73,7 @@ class CostTracker:
     def __init__(self, provider: str, default_model: str, overrides: dict | None = None):
         self.provider, self.default_model, self.overrides = provider, default_model, overrides or {}
         self.models: dict[str, ModelTotals] = {}
+        self.owner: dict[str, str] = {}           # model -> the provider it ran on, once the session has switched provider (stage I)
 
     def add(self, reply: Reply) -> None:
         totals = self.models.setdefault(reply.model or self.default_model, ModelTotals())
@@ -89,7 +90,7 @@ class CostTracker:
         """Total dollars, or None if any model's price is unknown."""
         total = 0.0
         for model, t in self.models.items():
-            price = price_for(self.provider, model, self.overrides)
+            price = price_for(self.owner.get(model, self.provider), model, self.overrides)
             if price is None:
                 return None
             total += price.cost(t.usage)
@@ -99,7 +100,7 @@ class CostTracker:
         lines = []
         for model, t in self.models.items():
             u = t.usage
-            price = price_for(self.provider, model, self.overrides)
+            price = price_for(self.owner.get(model, self.provider), model, self.overrides)
             money = "price unknown" if price is None else format_cost(price.cost(u))
             cached = f", {u.cache_read_tokens:,} read from cache" if u.cache_read_tokens else ""
             written = f", {u.cache_write_tokens:,} written to cache" if u.cache_write_tokens else ""

@@ -34,6 +34,12 @@ ASSIGNMENT = re.compile(r"""(?<![A-Za-z0-9_])(?P<name>["']?[A-Za-z_][A-Za-z0-9_.
 # A value that points at a secret instead of being one: `$KEY`, `os.environ[...]`, `getenv(...)`, `<your key>`, `xxxxxxxx`.
 REFERENCE = re.compile(r"^[$<{%]|^(?:os|process|env|self|config|settings)\.|getenv|environ|[(\[]|^your|^[x*.-]+$", re.IGNORECASE)
 MIN_SECRET_LENGTH = 8      # shorter values after a secret-looking name (`TOKEN=1`) are settings, not secrets
+KNOWN: set[str] = set()    # API keys this process holds (the environment's, ~/.harness/.env's, one just typed): hidden wherever they appear, whatever their shape
+
+
+def register_secret(value: str | None) -> None:
+    if value and len(value) >= MIN_SECRET_LENGTH:
+        KNOWN.add(value)
 
 
 @dataclass
@@ -49,6 +55,10 @@ class Redaction:
 def redact(text: str) -> Redaction:
     """`text` with secrets replaced, and what was replaced."""
     found: list[str] = []
+    for secret in sorted(KNOWN, key=len, reverse=True):          # longest first: a key that contains another is hidden whole
+        if secret in text:
+            found += ["api key"] * text.count(secret)
+            text = text.replace(secret, PLACEHOLDER.format("api key"))
 
     def replace(kind: str, match: re.Match) -> str:
         found.append(kind)

@@ -34,7 +34,9 @@ class ProviderError(Exception):
 
     def __init__(self, message: str, status: int | None = None, retryable: bool = False,
                  retry_after: float | None = None, overflow: bool = False):
-        super().__init__(message)
+        # redacted here, not at each caller: the text may carry what a server echoed back, a key included (stage I)
+        from harness.security.redact import redacted
+        super().__init__(redacted(message))
         self.status = status            # HTTP status, if there was one
         self.retryable = retryable      # worth trying again? (Lesson 19)
         self.retry_after = retry_after  # seconds the server asked us to wait, if it said
