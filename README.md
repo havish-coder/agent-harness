@@ -1,156 +1,196 @@
 # Agent Harness
 
-**A coding agent you can read end to end.** Agent Harness is a Claude Code-style AI agent
-written from scratch in Python, without agent frameworks. It talks to a local model through
-[Ollama](https://ollama.com) or to a cloud API, inspects and edits files, runs commands, and
-explains every step it takes.
+**A coding agent you can run on your own computer, and read end to end.**
 
-> **Status: v0.9, pre-release.** The agent takes any coding task in any language: it reads,
-> searches and edits code, runs commands and fetches web pages, and what it may do is decided
-> by code, not by the model: a workspace
-> boundary, permission modes and rules, command analysis, untrusted-content handling, hooks,
-> secret redaction, an audit log and limits (and an OS sandbox on Linux and macOS). It keeps its
-> conversation inside the model's window, saves every chat, reads your project notes, remembers
-> where the last chat stopped and can undo what it changed. It plans before it changes things,
-> keeps a todo list, hands jobs to sub-agents, runs commands in the background, loads skills,
-> uses tools from MCP servers and works in a git worktree of its own. It streams its answers and
-> runs on Ollama, Claude or any OpenAI-compatible service, in a terminal app with Markdown
-> rendering, slash commands, output styles and typeset math, or in a web UI in your browser
-> with a live graph of its run, approvals with diffs, chats, projects and models. It sizes its
-> context window for your GPU, and plugins add commands, skills, agents and styles with options
-> you set.
-> See the [changelog](CHANGELOG.md) for what changed in each release.
+You tell it what to build or fix, in plain words. Agent Harness plans the work, reads your code, writes and edits
+files, runs the program to check it, and fixes what fails. It asks before it changes anything. It works with a
+free model on your own GPU (through [Ollama](https://ollama.com)) or with a cloud model such as Gemini, Claude or
+GPT, in your terminal or in your browser.
+
+It is written from scratch in Python, without agent frameworks: the core is the standard library plus
+[`httpx`](https://www.python-httpx.org/), and every design decision is written down as an
+[architecture decision record](docs/adr/). If you want to know how a coding agent like Claude Code works inside,
+you can read this one.
+
+> **Status: v0.9, pre-release.** It is used and tested every day (about 2,700 tests), but it isn't 1.0 yet. See the
+> [changelog](CHANGELOG.md) for what changed.
 
 ![The agent fixing a bug: it reads the file, proposes a diff, runs the tests](docs/images/demo.svg)
 
-*A real recorded run of `qwen3:4b-instruct` fixing the sample project's bug, replayed by
-`scripts/render_demo.py`.*
+*A real recorded run of `qwen3:4b-instruct` fixing the sample project's bug, replayed by `scripts/render_demo.py`.*
 
 ---
 
-## Why
-Most agent products are either closed or built on large frameworks that hide the loop. This
-project keeps the whole agent small enough to read: the core is the Python standard library
-plus [`httpx`](https://www.python-httpx.org/). Every design decision is written down as an
-[architecture decision record](docs/adr/).
+## What it does
 
-## Features
-| | Feature | Since |
-|---|---|---|
-| ✅ | Agent loop with step limit, errors fed back to the model, and rollback on failure | v0.1 |
-| ✅ | Provider-neutral message model; Ollama adapter | v0.1 |
-| ✅ | Workspace file tools (`list_dir`, `read_file`) and a workspace snapshot in the prompt | v0.1 |
-| ✅ | Terminal chat with live tool-call display and token counts | v0.1 |
-| ✅ | Tools defined as plain Python functions; schemas generated from type hints | v0.2 |
-| ✅ | Argument validation with errors the model can act on; capped results | v0.2 |
-| ✅ | Paged `read_file`, `glob` and `grep` | v0.2 |
-| ✅ | `edit_file` / `write_file`: exact edits, only after reading, never on stale files | v0.2 |
-| ✅ | `write_function`: whole functions put in place in a Python file, with nothing else changed | unreleased |
-| ✅ | `run_shell`: bash (or PowerShell), timeouts, real exit codes | v0.2 |
-| ✅ | Approval before every change, with a diff; `a`lways per tool | v0.2 |
-| ✅ | Safe tool calls run in parallel | v0.2 |
-| ✅ | Recorded real runs replayed as regression tests | v0.2 |
-| ✅ | Streaming answers; Ctrl+C really stops the model | v0.3 |
-| ✅ | Providers: Ollama, Anthropic (with prompt caching), any OpenAI-compatible API | v0.3 |
-| ✅ | Automatic retries with backoff; fallback model | v0.3 |
-| ✅ | Layered settings files; API keys only from the environment or `.env` | v0.3 |
-| ✅ | Token, cache and cost tracking per turn and per session | v0.3 |
-| ✅ | Rich terminal: Markdown while streaming, highlighted diffs, plain fallback | v0.4 |
-| ✅ | Line editing, history, `@file` mentions, Esc to stop, type-ahead | v0.4 |
-| ✅ | Slash commands, and your own as Markdown files | v0.4 |
-| ✅ | Output styles (concise, explanatory, learning, latex) and a status line | v0.4 |
-| ✅ | Math shown with Unicode symbols; `/export` to Markdown, LaTeX or PDF | v0.4 |
-| ✅ | Path jail: file tools only reach the workspace, however a path is written | v0.5 |
-| ✅ | Permission modes (`accept-edits`, `plan`, `bypass`) and allow / ask / deny rules; protected places always ask | v0.5 |
-| ✅ | Shell commands read before they run; risks listed in the question; secrets kept out of their environment | v0.5 |
-| ✅ | Fenced untrusted content, taint-aware approvals and folder trust | v0.5 |
-| ✅ | `web_fetch` with an address guard against private networks | v0.5 |
-| ✅ | Hooks, secret redaction, a hash-chained audit log, per-chat limits | v0.5 |
-| ✅ | Command sandbox on Linux and macOS; an attack lab with 66 tested attacks | v0.5 |
-| ✅ | The conversation is measured before every call, never sent if it won't fit; old results cleared, then summarised (`/context`, `/compact`) | v0.6 |
-| ✅ | The system prompt built from ordered, budgeted sections (`/prompt`) | v0.6 |
-| ✅ | Every chat saved; `-c`, `-r`, `/resume`, `/fork`; rolled-back and cleared steps replayed exactly | v0.6 |
-| ✅ | Project memory (`HARNESS.md`), notes the agent saves for itself, both trust-aware | v0.6 |
-| ✅ | A project journal: a new chat starts from where the last one stopped | v0.6 |
-| ✅ | `/undo` and `/rewind`: a copy of each file before it is changed; never overwrites your own edits | v0.6 |
-| ✅ | A todo list the harness can see, written from your numbered request; the agent is sent back when it stops early | v0.7 |
-| ✅ | Plan mode that ends only with your yes; questions from the agent, at most three per request | v0.7 |
-| ✅ | Sub-agents with conversations of their own, sharing your permissions, taint and limits | v0.7 |
-| ✅ | Commands in the background (`run_shell(background=true)`), stopped with the session | v0.7 |
-| ✅ | Skills loaded when a task needs them; tool search for rarely used tools | v0.7 |
-| ✅ | MCP servers over stdio: their tools ask, their results are untrusted (`/mcp`) | v0.7 |
-| ✅ | `--worktree NAME`: a git worktree for each session, removed only if nothing in it would be lost | v0.7 |
-| ✅ | A web UI (`harness --web`): the conversation streamed as Markdown, a run graph, files, terminal output, the todo list | v0.8 |
-| ✅ | Approvals with diffs, the agent's questions and plan review in the browser; chats, projects, models and the journal | v0.8 |
-| ✅ | Web UI security: 127.0.0.1 only, a key per start, origin and host checks, a strict Content-Security-Policy; an attack lab with 18 attacks | v0.8 |
-| ✅ | Any task in any language, whatever the project is about (C++, Rust, JavaScript, shell, prose) | v0.9 |
-| ✅ | Plan mode that ends with your choice: accept and implement, edit, revise, keep planning; also when the model writes the plan as its answer | v0.9 |
-| ✅ | The context window sized for your GPU (`auto`), and `/window` to change it while you work | v0.9 |
-| ✅ | A run graph that never moves and never piles up labels; Follow and Fit | v0.9 |
-| ✅ | Plugins: commands, skills, agents and styles in one step, with typed options (`/plugin`, and in the web UI) | v0.9 |
+A coding agent is a language model in a loop with tools. The model decides what to do next ("read this file",
+"run the tests", "replace this function"); the **harness** runs it, shows you, and gives the model the result. Agent
+Harness is that loop, plus everything that keeps it useful and safe:
 
-## Quickstart
-Requirements: Python 3.10+, [Ollama](https://ollama.com/download), about 3 GB of disk.
+1. **You ask.** *"Build a to-do app with add, done and list commands, saved to todo.json."*
+2. **It plans** (in plan mode, if you want to see the plan first). You approve, edit or reject it.
+3. **It builds.** It keeps its own to-do list, writes the code, runs it, reads the errors and fixes them, one item
+   after the other.
+4. **You stay in control.** Every file change and every command asks first, with a diff, unless you allow it. You can
+   undo any change, stop the model with Esc, and see what it did in the audit log.
+5. **When it is stuck,** it can ask the harness for help: look the error up on the web, put a file back, start the
+   work over, or check a command in a clean folder.
+
+## Getting started
+
+You need Python 3.10 or newer. For a local model you also need [Ollama](https://ollama.com/download) and about 3 GB
+of disk; for a cloud model, an API key instead.
 
 ```bash
-ollama pull qwen3:4b-instruct
 git clone https://github.com/havish-coder/agent-harness.git
 cd agent-harness
 python -m venv .venv
 .venv\Scripts\activate            # Windows; on macOS/Linux: source .venv/bin/activate
-pip install -e ".[tui,dev]"
-harness --workspace workspace      # the sample folder; with no --workspace the agent works in the folder you are in
+pip install -e ".[tui]"
+ollama pull qwen3:4b-instruct     # a small local model (skip this if you use a cloud model)
 ```
 
-Prefer a browser? `harness --web --workspace workspace` opens the same agent as a dashboard
-([the web UI](docs/user-guide/web-ui.md)).
-
-Cloud models work too, e.g. `harness --provider anthropic` with `ANTHROPIC_API_KEY` set; see
-[choosing a model](docs/user-guide/models.md).
-
-Then ask something like *"How many TODOs are in my notes?"*, or *"make a python file that prints the primes below 50 and run it"*
-(it saves the file, runs it in Git Bash, and uses `background=true` for windows and servers). Full walkthrough:
-[Getting started](docs/getting-started.md).
-
-## Run it from a script
-`-p` runs one request and exits, with no terminal. Nobody can be asked, so a change is refused unless you allow it
-(`--mode accept-edits` or `--yes`). Exit code 0 means the request completed. ([headless mode](docs/user-guide/headless.md))
+Then go to the folder you want to work on and start it there. The agent works in the folder you start it in, and
+can't reach files outside it.
 
 ```bash
-harness -p "How many TODOs are in my notes?"                       # just the answer on stdout
-harness -p "Fix the failing test" --mode accept-edits --output-format json --max-cost 0.50
-git diff | harness -p - --output-format stream-json                # the prompt from stdin; one JSON object per event
+cd my-project
+harness                # in the terminal
+harness --web          # or in your browser
 ```
 
+`harness setup` asks which provider and model you want and, for a local model, measures the biggest window your GPU
+runs fast enough; it saves the answers. The
+full walkthrough is in [Getting started](docs/getting-started.md).
+
+## Using it
+
+Just type what you want: *"explain this project"*, *"fix the failing test"*, *"add a --verbose flag"*. These are
+the things you will use most:
+
+| | |
+|---|---|
+| `/plan` | plan mode: the agent looks around and writes a plan; nothing changes until you accept it |
+| `/mode accept-edits` | file edits run without asking (commands still ask); `/mode default` to ask again |
+| `/undo`, `/rewind` | put back what the agent changed |
+| `/provider` | see every model provider and whether its key is set; `/provider gemini MODEL` to switch |
+| `/key gemini` | enter a provider's API key (hidden as you type, saved in `~/.harness/.env`) |
+| `/model`, `/models` | switch model, or list the models your provider offers |
+| `/window` | see or change the context window (how much of the chat the model sees) |
+| `/context`, `/compact` | see what fills the window; summarise the chat to make room |
+| `/resume`, `-c` | carry on with an earlier chat |
+| `@file.py` | put a file into your message |
+| Esc | stop the model; your next message goes on from there |
+
+All commands are in the [command list](docs/user-guide/commands.md).
+
+**In your browser** (`harness --web`) you get the same agent: the conversation, a live graph of what it is doing,
+approvals with diffs, your chats and projects, and a settings drawer to pick a provider, a model and an API key
+([web UI](docs/user-guide/web-ui.md)).
+
+**From a script**, `-p` runs one request and exits ([headless mode](docs/user-guide/headless.md)):
+
+```bash
+harness -p "How many TODOs are in my notes?"
+harness -p "Fix the failing test" --mode accept-edits --output-format json --max-cost 0.50
+```
+
+### Which model to use
+
+| | Good for |
+|---|---|
+| A small local model (`qwen3:4b-instruct`, free, private) | explaining code, small fixes, short scripts |
+| A bigger or cloud model (Gemini, Claude, GPT, OpenRouter, Groq) | whole projects: several files, a real design, long debugging |
+
+We measure this on one fixed task, a mini Git clone with ten checks ([`scripts/minigit_eval.py`](scripts/minigit_eval.py)).
+A 4B local model stays at 1 of 10; the same harness with a small Gemini model passed 7 of 10 in under a minute,
+before its free quota ran out. The
+harness works with both: the bigger the model, the more you can ask of it. See
+[choosing a model](docs/user-guide/models.md) and [providers and API keys](docs/user-guide/providers.md).
+
+## Features
+
+### Works with any model
+- **Local models** through Ollama, or through its own direct engine that keeps part of the model in RAM so long chats
+  fit a small GPU (`engine: direct`).
+- **Cloud models:** Anthropic (with prompt caching), Gemini, OpenAI, OpenRouter, Groq, LM Studio, or any
+  OpenAI-compatible server. Switch at any time with `/provider`, in the terminal or the web UI; the chat carries on.
+- **A thinking model for planning** and a fast one for building (`plan_model`); a thinking reply that runs out of room
+  is summarised so the model goes on instead of starting over.
+- **Retries that wait as long as the server asks**, a fallback model, and token and cost tracking per turn.
+
+### Plans and builds
+- **Plan mode** that ends only with your choice: accept and build, edit the plan, ask for changes, or keep planning.
+- **A to-do list** made from the plan; the agent works through it and is sent back if it stops with items open.
+- **Help when it is stuck:** `harness_help` lists what fits the problem; `search_error`, `undo_file`, `start_over` and
+  `check_command` are the ways out. Repeating the same failing call or the same error is noticed and stopped.
+- **Sub-agents** with their own conversations, **background commands**, **skills** loaded when a task needs them,
+  and a **code map** of your project.
+
+### Edits code carefully
+- `read_file`, `grep`, `glob`, `edit_file`, `write_file`, and `write_function`, which puts a whole function into a
+  Python file and leaves everything else untouched.
+- An edit is never made to a file the agent hasn't read, or that changed since; an edit that would break a Python
+  file's syntax is refused; an edit that removes a function says so.
+- Every change is saved first, so `/undo` and `/rewind` can put it back, and never over your own later edits.
+
+### Keeps you in control
+- **Permission modes** (`default`, `accept-edits`, `plan`, `bypass`) and your own allow / ask / deny rules.
+- **A workspace boundary:** file tools reach only the folder you started in, however a path is written.
+- **Commands are read before they run;** the risks are named in the question, and your secrets are kept out of their
+  environment. An OS sandbox on Linux and macOS.
+- **Untrusted content** (web pages, files from a folder you don't trust) is fenced off, and after reading it the agent
+  asks again before acting. **API keys** go only to their own provider's server and are hidden everywhere.
+- **Hooks**, a **hash-chained audit log** of everything the agent did, and per-chat **limits** on steps, tokens and cost.
+
+### Remembers
+- Every chat is saved: `-c` and `/resume` carry on, `/fork` branches off.
+- Project notes in `HARNESS.md`, notes the agent keeps for itself, and a **project journal** so a new chat starts where
+  the last one stopped.
+- The chat always fits the model's window: old results are cleared, then the conversation is summarised.
+
+### Terminal and browser
+- **Terminal:** Markdown while it streams, highlighted diffs, line editing and history, slash commands and your own
+  commands as Markdown files, output styles, a status line, and math shown with Unicode symbols.
+- **Web UI:** the conversation streamed as Markdown, a live run graph, files, terminal output, the to-do list,
+  approvals with diffs, chats, projects, models and settings. It listens on 127.0.0.1 only, with a key per start.
+- **Extensible:** MCP servers, plugins (commands, skills, agents and styles in one step), git worktrees per session.
+
 ## Documentation
+
 | | |
 |---|---|
 | [Getting started](docs/getting-started.md) | install, first run, first task |
 | [User guide](docs/user-guide/) | how to use each feature |
-| [Reference](docs/reference/) | CLI flags, tools, events |
+| [Providers and API keys](docs/user-guide/providers.md) | local and cloud models, keys, context windows |
+| [Reference](docs/reference/) | CLI flags, settings, tools, events |
 | [Architecture](docs/architecture.md) | how the agent works inside |
 | [Decision records](docs/adr/) | why it is built this way |
-| [Security](SECURITY.md) | the security model and how to report issues |
-| [Threat model](docs/security.md) | what is protected, from whom, and which defense covers which threat |
+| [Security](SECURITY.md) and [threat model](docs/security.md) | what is protected, and how to report issues |
 
 ## Roadmap
+
 | Release | Theme |
 |---|---|
 | v0.5 ✅ | Security: path jail, permission modes and rules, shell hardening, hooks, audit log |
-| v0.6 ✅ | Context: token budgets, compaction, sessions, project and auto memory, journal, undo |
-| v0.7 ✅ | Workflows: todo list, plan mode, asking, sub-agents, background tasks, skills, tool search, MCP, worktrees |
-| v0.8 ✅ | Web UI: streaming, a run graph, approvals with diffs, chats, projects, models; attacked before release |
-| v0.9 ✅ | Fixes from trying it: any task and language, plan choices, the window for your GPU, a steady graph; plugins |
+| v0.6 ✅ | Context: token budgets, compaction, sessions, project memory, journal, undo |
+| v0.7 ✅ | Workflows: todo list, plan mode, sub-agents, background tasks, skills, tool search, MCP, worktrees |
+| v0.8 ✅ | Web UI: streaming, a run graph, approvals with diffs, chats, projects, models |
+| v0.9 ✅ | Any task in any language, plan choices, the window for your GPU, plugins |
+| next | Building like Claude Code (one request, the model's own to-do list, help when stuck), cloud providers in both UIs |
 | v1.0 | Evals, tracing, packaging, CI |
 
 ## Development
+
 ```bash
-pip install -e ".[tui,web,dev]"
-pytest            # tests
+pip install -e ".[tui,dev]"
+pytest            # about 2,700 tests, no network needed
 ruff check .      # lint
 ```
+
 See [CONTRIBUTING.md](CONTRIBUTING.md). The project started as a course; lessons 00-07 are in
 [`course/`](course/README.md).
 
 ## License
+
 [MIT](LICENSE)
