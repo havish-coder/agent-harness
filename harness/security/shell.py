@@ -86,6 +86,10 @@ class Analysis:
         return [target for part in self.parts for target in part_writes(part)]
 
     @property
+    def runs_code(self) -> bool:
+        return CODE_NOTE in self.notes
+
+    @property
     def destructive(self) -> bool:
         return any(note.startswith(("deletes", "rewrites", "overwrites")) for note in self.notes)
 
@@ -458,6 +462,40 @@ INSTALLERS = {("pip", "install"), ("pip3", "install"), ("npm", "install"), ("npm
               ("go", "install"), ("apt", "install"), ("apt-get", "install"), ("brew", "install"),
               ("choco", "install"), ("winget", "install"), ("uv", "add"), ("poetry", "add")}
 
+# The note for a command that carries a program in its own text (python -c, node -e, a PowerShell script ...). What it runs can't be
+# read from the command, so permissions.py never offers "always" for it.
+CODE_NOTE = "runs code written into the command"
+# Interpreters that take code on the command line: program -> (a flag that gives the code, options that take a value). Read up to the
+# first plain word, which is a script or module (`python -m pytest -c x` is pytest's -c).
+CODE_FLAGS = {"python": (r"-|-[^-WXm]*c", {"-W", "-X"}), "node": (r"-[ep]+|--eval(=.*)?|--print(=.*)?", {"-r", "--require", "--import"}),
+              "perl": (r"-[^-]*[eE]", {"-I", "-M"}), "ruby": (r"-[^-]*e", {"-I", "-r"}), "php": (r"-r.*", set())}
+
+
+def runs_code(program: str, args: list[str]) -> bool:
+    """Does this command give an interpreter its program as text (`python -c`, `node -e`, `powershell -Command`, `awk '...'`)?"""
+    lower = [a.lower() for a in args]
+    if program in ("powershell", "pwsh"):          # a bare script string is a command too; only -File runs a file
+        return "-file" not in lower and "-f" not in lower and bool(args)
+    if program == "cmd":
+        return any(re.fullmatch(r"/{1,2}[ck]", a) for a in lower)
+    if program in ("awk", "gawk", "mawk", "nawk"):  # ponytail: any awk call that isn't `awk -f file`
+        return not any(a.startswith(("-f", "--file")) for a in args)
+    if program == "deno":
+        return args[:1] == ["eval"]
+    program = "python" if re.fullmatch(r"python[\d.]*|pythonw|py", program) else program
+    if program not in CODE_FLAGS:
+        return False
+    flag, valued = CODE_FLAGS[program]
+    it = iter(args)
+    for a in it:
+        if re.fullmatch(flag, a):
+            return True
+        if a in valued:
+            next(it, None)
+        elif not a.startswith("-"):
+            return False
+    return False
+
 
 def risks(part: Part) -> list[str]:
     """Plain-language notes for an approval question. They inform; they don't decide."""
@@ -495,4 +533,6 @@ def risks(part: Part) -> list[str]:
         notes.append(f"changes system settings or scheduled tasks ({program})")
     if program in ("source", "."):
         notes.append("runs a script file in this shell")
+    if runs_code(program, args):
+        notes.append(CODE_NOTE)
     return notes

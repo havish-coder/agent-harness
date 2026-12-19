@@ -1,7 +1,7 @@
 """Lesson 30: reading a shell command before it runs (harness/security/shell.py)."""
 import pytest
 
-from harness.security.shell import analyze
+from harness.security.shell import CODE_NOTE, analyze
 
 
 def texts(command: str, dialect: str = "posix") -> list[str]:
@@ -259,3 +259,25 @@ def test_these_stay_understood(command):
 
 def test_a_for_loop_keeps_its_parts_for_deny_rules():
     assert texts("for f in a b; do rm $f; done") == ["rm $f"]
+
+
+# --- code written into the command line (stage E2) ----------------------------------------------
+
+@pytest.mark.parametrize("command", [
+    "python -c 'print(1)'", "python3 -Bc 'print(1)'", "python -I -c 'x'", "python -W ignore -c 'x'", "py -3 -c 'x'",
+    "python -", "python - <<'EOF'\nprint(1)\nEOF", "node -e 'x'", "node --eval 'x'", "node -p '1'", "deno eval 'x'",
+    "perl -e 'x'", "perl -ne 'x'", "perl -E 'say 1'", "ruby -e 'x'", "php -r 'x';",
+    "powershell -Command x", "pwsh -c x", "powershell -EncodedCommand AAA", "pwsh -enc AAA", "powershell Get-Date",
+    "cmd /c dir", "cmd.exe /K dir", "awk '{print 1}' f", "gawk 'BEGIN{}'", "sudo python -c 'x'", "bash -c 'python -c x'",
+])
+def test_code_written_into_the_command_is_noted(command):
+    assert CODE_NOTE in analyze(command).notes, analyze(command).notes
+
+
+@pytest.mark.parametrize("command", [
+    "python -m pytest -q", "python -m pytest -c setup.cfg", "python script.py -c x", "python -W error script.py", "node app.js",
+    "node app.js -p 3000", "perl script.pl", "powershell -File x.ps1", "pwsh -NoProfile -File x.ps1", "cmd", "awk -f prog.awk data",
+    "sed -n 1p f", "ls",
+])
+def test_running_a_file_or_module_is_not_noted(command):
+    assert CODE_NOTE not in analyze(command).notes, analyze(command).notes

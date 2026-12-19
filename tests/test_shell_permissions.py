@@ -429,3 +429,29 @@ def test_cd_in_powershell_does_not_crash(ws, shell):
     shell.dialect = "powershell"
     assert decide(Permissions(ws), shell, "cd sub").action == "allow"
     assert decide(Permissions(ws), shell, "cd ..").action == "ask"
+
+
+# --- code written into the command line is never remembered with "always" (stage E2) ------------
+
+CODE = "python -c 'print(1)'"
+
+
+def test_code_in_the_command_asks_and_offers_no_always(ws, shell):
+    d = decide(perms_with(ws), shell, CODE)
+    assert d.action == "ask" and d.remember is None and any("runs code written into the command" in n for n in d.notes)
+
+
+def test_an_ordinary_command_still_offers_always(ws, shell):
+    assert decide(perms_with(ws), shell, "python script.py").remember is not None
+
+
+def test_code_asks_in_accept_edits_too(ws, shell):
+    assert decide(perms_with(ws, mode="accept-edits"), shell, CODE).action == "ask"
+
+
+def test_a_rule_the_user_wrote_still_allows_code(ws, shell):
+    assert decide(perms_with(ws, ("allow", "run_shell(python -c*)")), shell, CODE).action == "allow"
+
+
+def test_bypass_mode_never_asks_about_code(ws, shell):
+    assert decide(perms_with(ws, mode="bypass"), shell, CODE).action == "allow"
