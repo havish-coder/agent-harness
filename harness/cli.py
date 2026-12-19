@@ -12,7 +12,7 @@ import os
 import sys
 from pathlib import Path
 
-from harness import config, plugins, worktree
+from harness import config, modelcheck, plugins, worktree
 from harness.chats import ChatLocked
 from harness.commands import Send, apply_trust, load_commands, resume_text
 from harness.config import USER_DIR, ConfigError, describe, load_dotenv, load_settings
@@ -89,6 +89,9 @@ def parse_args(argv=None):
     p.add_argument("--output-format", default=None, choices=["text", "json", "stream-json"],
                    help="with -p: text (just the answer, the default), json (one object at the end) or stream-json (one object per event, "
                         "then the result)")
+    p.add_argument("--check-model", nargs="?", const="", default=None, metavar="MODEL",
+                   help="try the model on three small tasks (pong, a two-step file read, an edit) and say which pass: is it the model or "
+                        "the harness? With no name, the configured model. Exit code 0 when all pass, 1 otherwise")
     p.add_argument("--max-cost", type=float, default=None, metavar="USD",
                    help="stop when this chat has cost this many dollars (the cost limit, for this run)")
     args = p.parse_args(argv)
@@ -343,7 +346,7 @@ def main(argv=None):
         ui.warn(f"warning: {workspace} is your home folder or a drive root: the agent can reach everything in it, and the code graph "
                 "won't index it. Start in a project folder.")
 
-    flags = {"provider": args.provider, "model": args.model, "base_url": args.base_url,
+    flags = {"provider": args.provider, "model": args.check_model or args.model, "base_url": args.base_url,
              "fallback_model": args.fallback_model, "max_steps": args.max_steps, "context_window": args.context_window,
              "stream": False if args.no_stream else None, "think": True if args.think else None,
              "permission_mode": "bypass" if args.yes else args.mode, "save_chats": False if args.no_save else None}
@@ -377,6 +380,8 @@ def main(argv=None):
     if args.show_config:
         print(describe(settings))
         return
+    if args.check_model is not None:
+        sys.exit(modelcheck.check_model(settings))
     if headless:                                               # upgrade U10
         sys.exit(run_print(args, settings, ws, commands, styles, ui))
     if args.web is not None:                                   # Lesson 53: the same session, driven from a browser
