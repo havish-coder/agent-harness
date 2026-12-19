@@ -767,7 +767,9 @@ async function settingsDrawer(box) {
     key.textContent = !p.key ? "No API key needed" : p.key_set ? `✓ ${p.key} is set (${p.source})` : `✗ ${p.key} is not set: type it below`;
     keyField.hidden = !p.key || p.key_set;
     changeKey.hidden = !p.key || !p.key_set;
+    if (saveKey) saveKey.hidden = keyField.hidden;     // a key button only next to a key field (none for ollama, none until "Change key")
   };
+  let saveKey = null;
   const loadModels = async () => {           // the provider's own list (it needs the key set); the typed name may be any
     const r = await api("/api/models?provider=" + encodeURIComponent(provider.value));
     list.replaceChildren();
@@ -775,8 +777,15 @@ async function settingsDrawer(box) {
     modelsNote.textContent = r.error || "";
   };
   const modelsNote = el("div", "hint");
-  provider.addEventListener("change", () => { showKey(); if (provider.value !== "ollama" && chosen().key_set) loadModels(); });
-  changeKey.addEventListener("click", () => { keyField.hidden = false; secret.focus(); });
+  provider.addEventListener("change", () => {
+    model.value = "";                          // the old provider's model means nothing to the new one
+    model.placeholder = provider.value === s.provider ? s.model : chosen().default || "pick a model from the list";
+    list.replaceChildren(...(provider.value === s.provider ? s.models.map((m) => new Option(m, m)) : []));      // back to the first one: its list again
+    modelsNote.textContent = "";
+    showKey();
+    if (provider.value !== "ollama" && chosen().key_set) loadModels();
+  });
+  changeKey.addEventListener("click", () => { keyField.hidden = false; saveKey.hidden = false; secret.focus(); });
   for (const [label, input] of [["Provider", provider], ["Model", model], ["Address (optional)", url]]) {
     const field = box.appendChild(el("div", "field"));
     field.append(el("span", "label", label), input);
@@ -786,7 +795,7 @@ async function settingsDrawer(box) {
   keyField.append(el("span", "label", "API key"), secret);
   box.append(keyField, changeKey);
   const keys = box.appendChild(el("div", "row-buttons"));
-  button(keys, "Save key", "option", async () => {
+  saveKey = button(keys, "Save key", "option", async () => {
     const p = chosen(), r = await api("/api/key", { provider: provider.value, key: secret.value });
     secret.value = "";
     if (r.error) return void system("warn", r.error);

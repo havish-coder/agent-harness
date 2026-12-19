@@ -580,7 +580,7 @@ def test_connecting_another_model_keeps_the_chat(web, monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-not-a-real-key-123456")
     settings = w.client.get("/api/settings").json()
     openai = next(p for p in settings["providers"] if p["name"] == "openai")
-    assert openai == {"name": "openai", "key": "OPENAI_API_KEY", "key_set": True, "source": "environment"}
+    assert openai == {"name": "openai", "key": "OPENAI_API_KEY", "key_set": True, "source": "environment", "default": ""}
     assert "sk-test-not-a-real-key" not in json.dumps(settings) and settings["model"] == "qwen3:8b"
 
 

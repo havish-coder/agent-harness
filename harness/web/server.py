@@ -50,7 +50,7 @@ from harness.config import ConfigError, describe, key_source, load_dotenv, load_
 from harness.context.prompt import git_branch
 from harness.context.rolling import describe as describe_roll
 from harness.providers.base import ProviderError
-from harness.providers.factory import PROVIDERS, key_host, key_var, list_models
+from harness.providers.factory import DEFAULT_MODELS, PROVIDERS, key_host, key_var, list_models
 from harness.security.permissions import CHANGES, MODE_HELP
 from harness.security.redact import redacted
 from harness.security.taint import unfenced
@@ -648,7 +648,7 @@ class WebApp:
         s = self.session
         return {"provider": s.settings.provider, "model": s.provider.model, "base_url": s.settings.base_url or "",
                 "providers": [{"name": p, "key": key_var(p), "key_set": bool(key_var(p) and os.environ.get(key_var(p))),
-                               "source": key_source(key_var(p)) if key_var(p) else ""} for p in PROVIDERS],
+                               "source": key_source(key_var(p)) if key_var(p) else "", "default": DEFAULT_MODELS.get(p, "")} for p in PROVIDERS],
                 "models": ollama_models(s.settings.base_url) if s.settings.provider == "ollama" else [],
                 "styles": list(s.styles), "style": s.style.name, "context_window": s.context.window, "window_reason": s.window_reason, "window_setting": s.settings.context_window,
                 "config": describe(s.settings), "plugins": plugins.as_json(config.USER_DIR)}      # Lesson 61
