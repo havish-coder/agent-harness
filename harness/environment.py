@@ -59,16 +59,15 @@ def probe(base_url: str | None, model: str, provider: str = "ollama", cache: Pat
         key = hashlib.sha256(f"{os.environ.get('PATH', '')}|{base_url}|{provider}".encode()).hexdigest()[:16]
         facts = None
         try:
-            saved = json.loads(cache.read_text(encoding="utf-8"))
-            if saved["key"] == key and time.time() - saved["time"] < TTL:
+            saved = config.read_cache(cache)
+            if saved and saved["key"] == key and time.time() - saved["time"] < TTL:
                 facts = saved["facts"]
-        except Exception:
+        except (KeyError, TypeError):
             pass
         if facts is None:
             facts = gather(base_url, provider)
             try:
-                cache.parent.mkdir(parents=True, exist_ok=True)
-                cache.write_text(json.dumps({"key": key, "time": time.time(), "facts": facts}), encoding="utf-8")
+                config.atomic_write(cache, json.dumps({"key": key, "time": time.time(), "facts": facts}))
             except OSError:
                 pass
         lines = [f"Python {sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"]

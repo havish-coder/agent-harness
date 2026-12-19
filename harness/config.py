@@ -17,7 +17,9 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
+import time
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 
@@ -37,6 +39,83 @@ SECRET_KEY_NAMES = re.compile(r"(api[_-]?key|secret|token|password)", re.IGNOREC
 
 class ConfigError(Exception):
     """A settings file is invalid. The message names the file and the key."""
+
+
+class DamagedFile(ConfigError):
+    """A file that exists but can't be parsed. Never taken as empty, never written over (stage J)."""
+
+
+class Busy(ConfigError):
+    """A file another program holds open."""
+
+
+def read_json(path: Path, kind: type = dict):
+    """The JSON in `path` (a `kind`), or None when the file doesn't exist. Anything else wrong with it is an error: a locked file
+    (Busy, after 3 tries) or one that doesn't parse or has another top-level type (DamagedFile, after a second look: a write may
+    have been in flight). Only a missing file is empty."""
+    path, bad = Path(path), 0
+    for attempt in range(3):
+        why = None
+        try:
+            data = json.loads(path.read_bytes().decode("utf-8"))
+            if isinstance(data, kind):
+                return data
+            why = f"not a JSON {'object' if kind is dict else kind.__name__}"
+        except FileNotFoundError:
+            return None
+        except OSError:
+            if attempt == 2:
+                raise Busy(f"{path} is locked by another program: try again") from None
+        except ValueError as e:
+            why = str(e)
+        if why:
+            bad += 1
+            if bad == 2:
+                raise DamagedFile(f"{path} is damaged ({why}): fix it or move it away; nothing was written to it")
+        time.sleep(0.05)
+
+
+def quarantine(path: Path) -> str:
+    """Move a damaged file the harness can rebuild to <name>.damaged (replacing an older one); the sentence to tell the user."""
+    try:
+        os.replace(path, path.with_name(path.name + ".damaged"))
+    except OSError:
+        pass
+    return f"{path} was damaged: moved to {path.name}.damaged and rebuilt"
+
+
+def read_cache(path: Path, kind: type = dict):
+    """read_json for a file the harness can rebuild (a cache): None when missing, locked or damaged. A damaged one is moved to
+    <name>.damaged first and said so, once (to stderr: a cache has no window to speak in). Nothing is silently dropped."""
+    try:
+        return read_json(path, kind)
+    except DamagedFile:
+        print(quarantine(path), file=sys.stderr)
+    except Busy:
+        pass
+    return None
+
+
+def atomic_write(path: Path, text: str) -> None:
+    """Write `text` to `path` whole or not at all (a temp file in the same folder, then a replace, tried 3 times: Windows
+    refuses while another program has the file open). A failure leaves the old file as it was."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        for attempt in range(3):
+            try:
+                os.replace(temp, path)
+                return
+            except PermissionError:
+                if attempt == 2:
+                    raise
+                time.sleep(0.05)
+    except BaseException:
+        Path(temp).unlink(missing_ok=True)
+        raise
 
 
 DEFAULT_LIMITS = {"tool_calls": 500, "cost": 5.0, "tokens": None, "minutes": None}   # None: no limit
@@ -293,6 +372,8 @@ def read_layer(path: Path) -> dict:
         return json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as e:
         raise ConfigError(f"{path}: invalid JSON at line {e.lineno}: {e.msg}") from None
+    except (OSError, UnicodeDecodeError) as e:          # not text, or can't be read: an error too, never an empty layer
+        raise ConfigError(f"{path} is damaged ({e}): fix it or move it away") from None
 
 
 def env_layer(environ) -> dict:
@@ -332,17 +413,9 @@ def write_local_setting(workspace: Path, key: str, value) -> Path:
 
 def write_setting(path: Path, key: str, value) -> Path:
     """Set one key in a JSON settings file (made if missing), keeping the others."""
-    import tempfile
-    try:
-        data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-    except (OSError, ValueError):
-        data = {}
+    data = read_json(path) or {}            # DamagedFile / Busy: nothing is written
     data[key] = value
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, temp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2)
-    os.replace(temp, path)
+    atomic_write(path, json.dumps(data, indent=2))
     return path
 
 

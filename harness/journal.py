@@ -20,13 +20,13 @@ so in its header, is loaded fenced, and taints the chats that load it; and in a 
 import hashlib
 import os
 import re
-import tempfile
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+from harness.config import ConfigError, DamagedFile, atomic_write
 from harness.context.compact import render
 from harness.context.tokens import estimate_tokens
 from harness.messages import Message
@@ -168,18 +168,21 @@ class JournalFile:
     def __init__(self, root: Path):
         self.path = Path(root) / RELATIVE
         self.lock_path = self.path.parent / LOCK_NAME
+        self.notice = ""               # what `write` has to say (a .bak was made), for the caller to show
         self.mark = 0                  # how many messages of this chat the last write covered (see has_work)
 
     def exists(self) -> bool:
         return self.path.is_file() and not self.path.is_symlink()
 
     def read(self) -> Journal | None:
+        """None only when there is no journal. A file that can't be read or isn't UTF-8 is DamagedFile: it is never taken as empty,
+        and nothing writes over it. (A journal without the harness's headings is not damaged: see `write`.)"""
         if not self.exists():
             return None
         try:
-            return parse_file(self.path.read_text(encoding="utf-8", errors="replace"))
-        except OSError:
-            return None
+            return parse_file(self.path.read_bytes().decode("utf-8"))
+        except (OSError, UnicodeDecodeError) as e:
+            raise DamagedFile(f"{self.path} is damaged ({e}): fix it or move it away; nothing was written to it") from None
 
     def fingerprint(self) -> str:
         try:
@@ -188,12 +191,15 @@ class JournalFile:
             return ""
 
     def write(self, journal: Journal) -> None:
-        """Atomically: the old file or the new one, never half of either."""
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        fd, temp = tempfile.mkstemp(dir=self.path.parent, suffix=".tmp")
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(render_file(journal))
-        os.replace(temp, self.path)
+        """Atomically: the old file or the new one, never half of either. A journal the user wrote in their own words (no headings
+        of ours) is copied to progress.md.bak first, once; `notice` says so."""
+        self.notice = ""
+        old = self.read()                                  # DamagedFile: not replaced
+        bak = self.path.with_name(self.path.name + ".bak")
+        if old is not None and old.body.strip() and not old.sections() and not bak.exists():
+            atomic_write(bak, self.path.read_text(encoding="utf-8"))
+            self.notice = f"kept the journal's old text as {bak.name}: the harness writes {self.path.name} in its own sections"
+        atomic_write(self.path, render_file(journal))
 
     def delete(self) -> bool:
         if not self.path.exists():
@@ -389,9 +395,10 @@ def make_journal_tools(jf: JournalFile, taint: Taint, who: Callable[[], str]) ->
         """
         try:
             journal = set_section(jf, section, text, mode, taint, who())
-        except JournalError as e:
+        except (JournalError, ConfigError) as e:
             return f"Error: {e}"
-        return f"Updated '{section}'." + (" (marked untrusted: this chat had read untrusted content)" if journal.tainted else "")
+        return (f"Updated '{section}'." + (" (marked untrusted: this chat had read untrusted content)" if journal.tainted else "")
+                + (f" Note: {jf.notice}" if jf.notice else ""))
 
     update_progress.preview = preview
     return [update_progress]

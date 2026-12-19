@@ -125,6 +125,24 @@ If the project is yours, run `/trust`, then restart the harness. Or untrack the 
 `git rm --cached .harness/settings.local.json`. A file git doesn't track (one you wrote, or the
 one the harness saves `"journal": "off"` to) needs no trust.
 
+## When a file is damaged
+
+A file the harness reads that can't be read or parsed is an **error, never "empty"**. Only a file that doesn't exist counts as empty. The harness says which file and why (`<path> is damaged (<reason>): fix it or move it away; nothing was written to it`), and **never writes over it**: a command that would save into it (`/window`, `/style`, `/trust`, `/plugin enable` ...) prints one `error:` line and changes nothing, so you can repair the file by hand (or move it away) and try again. A file another program has open is reported as `locked by another program: try again` after three short retries.
+
+What happens to each file:
+
+| File | When it is damaged |
+|---|---|
+| `settings.json`, `settings.local.json`, `hardware.json` | the command that saves a setting stops with the message; starting up fails with `settings error` as before |
+| `trusted-folders.json` | no folder counts as trusted until it is fixed (a warning at start-up); `/trust` refuses to save |
+| `plugins.json` | no plugins load (so one you disabled can't come back), with a warning; plugin commands refuse to save |
+| the progress journal (`.harness/progress.md`) | not read, not written: the journal is off for that run, with one warning |
+| a saved note (a `.md` file in the project's notes folder) | listed as damaged by `/memory` and `recall`; the agent can't replace it and `/memory trust` refuses |
+
+A journal you wrote yourself, without the harness's six headings, is not damaged: before the harness writes it the first time, it copies it to `progress.md.bak` (once, never overwritten) and says so.
+
+Caches the harness can rebuild (the environment facts, the MCP tool cache, `engine.json`) are moved to `<name>.damaged`, rebuilt, and a line says so once. The benchmark result in `hardware.json` is simply not saved while the file is damaged.
+
 ## What to commit
 In your own projects, commit `.harness/settings.json` and ignore the rest:
 

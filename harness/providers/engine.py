@@ -254,11 +254,17 @@ class Engine:
 
     def join(self, model: str, window: int) -> Running:
         """Another harness process runs the engine: use it when it is the same model with a window at least this big."""
+        state = self.folder / "engine.json"
         try:
-            other = Running(**json.loads((self.folder / "engine.json").read_text(encoding="utf-8")))
-        except (OSError, ValueError, TypeError):
-            other = None
-        if other is None or other.model != model or other.window < window or not healthy(other.port):
+            data = config.read_json(state)
+            other = None if data is None else Running(**data)
+        except (config.DamagedFile, TypeError):          # three different messages: no file, a damaged file, another model
+            raise EngineError(config.quarantine(state) + ": start again (the other window's engine may need closing first)") from None
+        except config.ConfigError as e:
+            raise EngineError(str(e)) from None
+        if other is None:
+            raise EngineError(f"the engine is held by another harness window, but {state.name} is missing: close the other window and try again")
+        if other.model != model or other.window < window or not healthy(other.port):
             raise EngineError("another harness window is using the engine with a different model or size")
         return other
 
@@ -300,7 +306,7 @@ class Engine:
                 raise EngineError(f"llama-server didn't start; its log is {self.folder / 'engine.log'}")
             time.sleep(0.3)
         state = self.folder / "engine.json"
-        state.write_text(json.dumps(self.running.__dict__), encoding="utf-8")
+        config.atomic_write(state, json.dumps(self.running.__dict__))
         with contextlib.suppress(OSError):
             state.chmod(0o600)
 

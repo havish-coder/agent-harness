@@ -12,7 +12,7 @@ import os
 import sys
 from pathlib import Path
 
-from harness import config, worktree
+from harness import config, plugins, worktree
 from harness.chats import ChatLocked
 from harness.commands import Send, apply_trust, load_commands, resume_text
 from harness.config import USER_DIR, ConfigError, describe, load_dotenv, load_settings
@@ -23,6 +23,7 @@ from harness.providers.base import ProviderError
 from harness.providers.factory import PROVIDERS
 from harness.security.permissions import MODE_HELP, MODES
 from harness.security.trust import is_answered, is_trusted, set_trusted
+from harness.security.trust import status as trust_status
 from harness.session import SYSTEM_PROMPT, Session
 from harness.styles import load_styles
 from harness.tui import make_ui
@@ -252,7 +253,20 @@ def ask_trust(session: Session) -> None:
         session.ui.warn(q["warning"])
     answer = session.ask_user(q["question"], q["options"])
     if answer in ("y", "n"):
-        session.ui.info(apply_trust(session, answer == "y"))
+        try:
+            session.ui.info(apply_trust(session, answer == "y"))
+        except ConfigError as e:                        # trusted-folders.json is damaged: nothing was written; this run goes on untrusted
+            session.ui.error(str(e))
+
+
+def damaged_files() -> list[str]:
+    """Start-up warnings for your own files that are damaged (they are never overwritten; see docs/user-guide/configuration.md)."""
+    problems = [trust_status(USER_DIR)]
+    try:
+        plugins.read_state(USER_DIR)
+    except ConfigError as e:
+        problems.append(str(e))
+    return [p for p in problems if p]
 
 
 def handle_line(session: Session, watcher, commands, line: str) -> bool:
@@ -281,7 +295,11 @@ def run_line(session: Session, watcher, commands, line: str) -> bool:
     elif command.name == "bye":
         return False
     elif command.kind == "local":
-        output = command.run(session, rest)
+        try:
+            output = command.run(session, rest)
+        except ConfigError as e:                        # a damaged or locked file of yours: one line, nothing was written to it
+            ui.error(str(e))                            # (the UI adds "error:")
+            return True
         if command.name == "plugin":                    # a plugin brings commands: read them again, for both interfaces (Lesson 61)
             commands.refill(load_commands(session.ws.root))
         if isinstance(output, Send):                    # the command also has a request for the agent (Lesson 45)
@@ -354,7 +372,7 @@ def main(argv=None):
     ws = Workspace(workspace, extra_dirs=[workspace / Path(d).expanduser() for d in settings.additional_directories])
     commands = load_commands(workspace)
     styles, style_warnings = load_styles(workspace)
-    for warning in env_warnings + warnings + commands.warnings + style_warnings:
+    for warning in env_warnings + warnings + commands.warnings + style_warnings + damaged_files():
         ui.warn(f"warning: {warning}")
     if args.show_config:
         print(describe(settings))

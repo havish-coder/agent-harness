@@ -260,10 +260,8 @@ def cache_file(cache_dir: Path, name: str, spec: dict) -> Path:
 
 def load_cache(path: Path) -> dict | None:
     """The saved `{info, tools}`, or None when there is none or it isn't in the shape we wrote (then the server is started and asked)."""
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
+    from harness.config import read_cache  # config imports this module: looked up when called
+    data = read_cache(path)
     ok = isinstance(data, dict) and isinstance(data.get("info"), dict) and isinstance(data.get("tools"), list)
     return data if ok and all(isinstance(t, dict) and isinstance(t.get("name"), str) for t in data["tools"]) else None
 
@@ -271,10 +269,8 @@ def load_cache(path: Path) -> dict | None:
 def save_cache(path: Path, server) -> None:
     """Best effort: a cache that can't be written only means the next launch starts the server again."""
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temp = path.with_suffix(f".{os.getpid()}.tmp")
-        temp.write_text(json.dumps({"info": server.info, "tools": server.tools}), encoding="utf-8")
-        os.replace(temp, path)
+        from harness.config import atomic_write
+        atomic_write(path, json.dumps({"info": server.info, "tools": server.tools}))
     except OSError:
         pass
 

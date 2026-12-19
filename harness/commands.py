@@ -560,11 +560,12 @@ def _notes_text(session) -> str:
     """The notes the agent saved for itself, one a line, with whose words each counts as."""
     if session.automemory is None:
         return "notes the agent saves for itself are off (\"auto_memory\": \"off\")"
-    if not session.notes:
+    broken = [f"  !! {p.name} is damaged (not a readable note): fix it or move it away" for p in session.automemory.damaged()]
+    if not session.notes and not broken:
         return "no saved notes yet: the agent saves one when you tell it something lasting (auto_memory is " + session.settings.auto_memory + ")"
     rows = [f"  {n.title} ({n.kind}, {n.saved}): {n.description}"
             + ("  [UNTRUSTED: saved after untrusted content was read; /memory trust " + n.name + " once you have checked it]" if n.tainted else "")
-            for n in session.notes]
+            for n in session.notes] + broken
     return "\n".join(["notes the agent saved in earlier chats (/memory forget NAME deletes one):", *rows])
 
 

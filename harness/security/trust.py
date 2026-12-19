@@ -18,23 +18,44 @@ def key(folder: Path) -> str:
     return resolved.casefold() if os.name == "nt" else resolved
 
 
+def _read(user_dir: Path) -> dict:
+    from harness.config import read_json  # config imports this module: looked up when called
+    return read_json(Path(user_dir) / FILE) or {}
+
+
 def _load(user_dir: Path, name: str = "folders") -> list[str]:
-    try:
-        folders = json.loads((user_dir / FILE).read_text(encoding="utf-8")).get(name, [])
-    except (OSError, ValueError, AttributeError):
-        return []
+    """The saved list. A damaged or locked file raises (a ConfigError), so a write never replaces it; the readers below catch it."""
+    folders = _read(user_dir).get(name, [])
     return [k for k in folders if isinstance(k, str)] if isinstance(folders, list) else []
+
+
+def _closed(user_dir: Path, name: str = "folders") -> list[str]:
+    from harness.config import ConfigError
+    try:
+        return _load(user_dir, name)
+    except ConfigError:                            # fail closed: nothing is trusted, nothing is answered (status() says why)
+        return []
+
+
+def status(user_dir: Path) -> str:
+    """"" when the file is fine or missing, else the problem, for the start-up warnings."""
+    from harness.config import ConfigError
+    try:
+        _read(user_dir)
+    except ConfigError as e:
+        return f"{e}: no folder counts as trusted until it is fixed"
+    return ""
 
 
 def is_trusted(folder: Path, user_dir: Path) -> bool:
     """True when this folder, or a folder above it, was trusted."""
     here = key(folder)
-    return any(here == t or here.startswith(t.rstrip("\\/") + os.sep) for t in _load(user_dir))
+    return any(here == t or here.startswith(t.rstrip("\\/") + os.sep) for t in _closed(user_dir))
 
 
 def is_answered(folder: Path, user_dir: Path) -> bool:
     """True when the user said "not mine" for exactly this folder: it isn't asked about again. A file without the list means none."""
-    return key(folder) in _load(user_dir, "untrusted")
+    return key(folder) in _closed(user_dir, "untrusted")
 
 
 def set_trusted(folder: Path, user_dir: Path, trusted: bool) -> None:
@@ -42,6 +63,6 @@ def set_trusted(folder: Path, user_dir: Path, trusted: bool) -> None:
     me = key(folder)
     folders = [t for t in _load(user_dir) if t != me] + ([me] if trusted else [])
     untrusted = [t for t in _load(user_dir, "untrusted") if t != me] + ([] if trusted else [me])
-    user_dir.mkdir(parents=True, exist_ok=True)
+    from harness.config import atomic_write
     data = {"folders": sorted(folders), "untrusted": sorted(untrusted)}
-    (user_dir / FILE).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    atomic_write(Path(user_dir) / FILE, json.dumps(data, indent=2) + "\n")

@@ -756,7 +756,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.events(url)
         if url.path in ("/api/chats", "/api/journal", "/api/settings"):
             app = self.server.app
-            return self.json({"/api/chats": app.chats_json, "/api/journal": app.journal_json, "/api/settings": app.settings_json}[url.path]())
+            try:
+                return self.json({"/api/chats": app.chats_json, "/api/journal": app.journal_json, "/api/settings": app.settings_json}[url.path]())
+            except ConfigError as e:                          # a damaged file of yours: the message, not a broken page
+                return self.json({"error": str(e)}, 500)
         if url.path == "/api/models":
             return self.json(self.server.app.models_json(parse_qs(url.query).get("provider", [""])[0][:40]))
         if url.path == "/api/machine":
@@ -823,7 +826,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json({"error": "send {\"trust\": true or false} while the folder's question is open"}, 400)
             if app.busy:
                 return self.json({"error": "a request is running"}, 409)
-            app.ui.info(apply_trust(app.session, body["trust"]))
+            try:
+                app.ui.info(apply_trust(app.session, body["trust"]))
+            except ConfigError as e:                          # trusted-folders.json is damaged: nothing was written
+                return self.json({"error": str(e)}, 500)
             return self.json({"ok": True})
         if url.path == "/api/answer":
             why = app.ui.reply(body.get("id"), body.get("answer"), body.get("reason", ""))

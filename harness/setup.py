@@ -18,7 +18,7 @@ from pathlib import Path
 import httpx
 
 from harness import config, programs
-from harness.config import MIN_WINDOW, write_setting
+from harness.config import MIN_WINDOW, ConfigError, write_setting
 from harness.context import bench, hardware
 from harness.context.hardware import FLOOR
 from harness.context.windows import WINDOWS
@@ -165,7 +165,11 @@ def main(ask=input, say=print) -> int:
     chosen = ollama_settings(ask, say) if provider == "ollama" else cloud_settings(provider, ask, say)
     if chosen is None:
         return 1
-    for key, value in chosen.items():
-        write_setting(path, key, value)
+    try:
+        for key, value in chosen.items():
+            write_setting(path, key, value)
+    except ConfigError as e:                     # a damaged settings.json is not replaced: fix it or move it away, then run setup again
+        say(f"error: {e}")
+        return 1
     say(f"saved to {path}: " + ", ".join(f"{k}={v}" for k, v in chosen.items()))
     return 0

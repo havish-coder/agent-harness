@@ -695,8 +695,9 @@ def test_a_local_setting_is_written_without_losing_the_others(tmp_path):
     write_local_setting(tmp_path, "max_steps", 7)
     assert json.loads(path.read_text(encoding="utf-8")) == {"journal": "off", "max_steps": 7}
     path.write_text("not json", encoding="utf-8")
-    write_local_setting(tmp_path, "journal", "on")
-    assert json.loads(path.read_text(encoding="utf-8")) == {"journal": "on"}
+    with pytest.raises(ConfigError, match="is damaged"):                    # stage J: a damaged file is never replaced
+        write_local_setting(tmp_path, "journal", "on")
+    assert path.read_text(encoding="utf-8") == "not json"
 
 
 # --- S9: a .harness that leads out of the workspace is never written to ---------------------------------------------------------

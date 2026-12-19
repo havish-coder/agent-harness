@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from harness import programs
+from harness.config import ConfigError, atomic_write, read_json
 from harness.security.redact import redacted
 
 MANIFEST = "plugin.json"
@@ -91,16 +92,11 @@ def home(user_dir: Path) -> Path:
 
 
 def read_state(user_dir: Path) -> dict:
-    try:
-        data = json.loads((Path(user_dir) / "plugins.json").read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    return read_json(Path(user_dir) / "plugins.json") or {}          # a damaged file raises DamagedFile: never written over
 
 
 def write_state(user_dir: Path, state: dict) -> None:
-    Path(user_dir).mkdir(parents=True, exist_ok=True)
-    (Path(user_dir) / "plugins.json").write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    atomic_write(Path(user_dir) / "plugins.json", json.dumps(state, indent=2, sort_keys=True) + "\n")
 
 
 def check_option(o: Option, raw) -> object:
@@ -165,7 +161,11 @@ def mine(state: dict, name: str) -> dict:
 
 def installed(user_dir: Path) -> tuple[list[Plugin], list[str]]:
     """Every installed plugin with your state, and warnings for folders that aren't valid plugins."""
-    plugins, warnings, state = [], [], read_state(user_dir)
+    plugins, warnings = [], []
+    try:
+        state = read_state(user_dir)
+    except ConfigError as e:                  # fail closed: a plugin you disabled must not come back on; the file is left alone
+        return [], [f"{e}; no plugins are loaded until it is fixed"]
     folder = home(user_dir)
     # ponytail: dot folders are install's staging copies (.NAME.new, .NAME.old), never plugins
     for root in sorted(p for p in folder.iterdir() if p.is_dir() and not p.name.startswith(".")) if folder.is_dir() else []:
@@ -272,6 +272,7 @@ def install(source: str, user_dir: Path, force: bool = False) -> Plugin:
 
 
 def find(name: str, user_dir: Path) -> Plugin:
+    read_state(user_dir)                  # a damaged plugins.json is the error, not "no plugin called ..."
     for p in installed(user_dir)[0]:
         if p.name == name:
             return p

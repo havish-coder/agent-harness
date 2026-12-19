@@ -47,7 +47,7 @@ from harness.ask import (
 from harness.audit import AuditLog
 from harness.automemory import AutoMemory, Note, index_text, make_memory_tools
 from harness.chats import Chat, ChatInfo, ChatStore, Replay, replay, title_from
-from harness.config import Settings, write_local_setting
+from harness.config import ConfigError, Settings, write_local_setting
 from harness.context.prompt import PROMPT_SHARE, Assembly, Section, assemble, environment_text
 from harness.context.rolling import Rolling
 from harness.context.tokens import ContextBudget, estimate_tokens
@@ -259,6 +259,7 @@ class Session:
         self.interface = interface       # "terminal" or "web": named in the progress journal's stamp (Lesson 42b)
         self.fresh = fresh               # don't read the progress journal this run
         self.journal = JournalFile(ws.root)
+        self.damaged_notes: set = set()
         self.journal_doc: Journal | None = None      # what the journal said when this chat started
         self.turn_changed = False        # did a tool change something in this turn?
         self.unjournaled = False         # changes made since the journal was last updated
@@ -1945,8 +1946,16 @@ class Session:
     def write_checkpoint(self, reason: str, focus: str) -> bool:
         self.ui.info(f"updating the progress journal ({reason}) ...")
         focus = " ".join(x for x in (focus, self.undo_focus) if x)
-        result = update_journal(self.provider, self.journal, self.agent.messages, self.permissions.taint, self.who(),
-                                focus=focus, on_reply=lambda reply: self.on_event("model_reply", reply))
+        try:
+            result = update_journal(self.provider, self.journal, self.agent.messages, self.permissions.taint, self.who(),
+                                    focus=focus, on_reply=lambda reply: self.on_event("model_reply", reply))
+        except ConfigError as e:                    # a damaged or locked journal: say so once, and leave it alone for the rest of this run
+            self.ui.warn(f"the progress journal is off for this run: {e}")
+            self.audit("journal_failed", why=str(e))
+            self.settings.journal = "off"
+            return False
+        if self.journal.notice:
+            self.ui.info(self.journal.notice)
         if not result.ok:
             self.ui.warn(f"the progress journal wasn't updated: {result.reason}")
             self.audit("journal_failed", why=result.reason)
@@ -1976,9 +1985,12 @@ class Session:
             if choice == "y":
                 self.checkpoint("started")
             elif choice == "v":
-                write_local_setting(self.ws.root, "journal", "off")
                 self.settings.journal = "off"
-                self.ui.info("the progress journal is off for this project (/progress start turns it on)")
+                try:
+                    write_local_setting(self.ws.root, "journal", "off")
+                    self.ui.info("the progress journal is off for this project (/progress start turns it on)")
+                except ConfigError as e:            # the setting stays off for this run; the file is left as it is
+                    self.ui.warn(f"the progress journal is off for this run only: {e}")
             else:
                 self.journal_declined = True
 
@@ -2072,12 +2084,20 @@ class Session:
                 taint.sources.append(f"memory {f.label}")
         self.journal_doc = None
         if self.settings.journal != "off" and not self.fresh:
-            doc = self.journal.read()
+            try:
+                doc = self.journal.read()
+            except ConfigError as e:                # never taken as empty, never written over: off for this run
+                self.ui.warn(f"the progress journal is off for this run: {e}")
+                self.settings.journal, doc = "off", None
             if doc is not None and doc.body.strip() and not doc.empty:
                 self.journal_doc = doc
                 if self.journal_fenced():
                     taint.sources.append("memory progress journal")
         self.notes = self.automemory.notes() if self.automemory is not None else []
+        for p in self.automemory.damaged() if self.automemory is not None else []:
+            if p not in self.damaged_notes:                 # said once; /memory lists them too
+                self.damaged_notes.add(p)
+                self.ui.warn(f"the saved note {p} is damaged (not a readable note): fix it or move it away; it is never written over")
         for n in self.notes:                              # saved after untrusted content was read: still counts as having read it
             if n.tainted:
                 taint.sources.append(f"memory note '{n.title}'")

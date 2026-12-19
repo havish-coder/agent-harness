@@ -15,6 +15,7 @@ A measurement takes minutes, so the answer is cached in `~/.harness/cache/hardwa
 model's digest, the GPU's size and `min_speed`. Change any of them and the next start measures again.
 """
 import json
+import sys
 import time
 from dataclasses import dataclass
 from datetime import date
@@ -148,8 +149,11 @@ def remember(model: str, base_url: str | None, min_speed: float, cache_type: str
     key = cache_key(model, base_url, memory[1], min_speed) if memory and probes else None
     if key:
         speed = next((p.tok_s for w, p in reversed(probes) if w == window and p.ok), None)
-        config.write_setting(cache_path(), key, {"window": window, "tok_s": round(speed, 1) if speed else None,
-                                                 "cache_type": cache_type, "measured": date.today().isoformat()})
+        try:
+            config.write_setting(cache_path(), key, {"window": window, "tok_s": round(speed, 1) if speed else None,
+                                                     "cache_type": cache_type, "measured": date.today().isoformat()})
+        except config.ConfigError as e:      # a benchmark cache is regenerable, so this isn't fatal; the damaged file is not replaced
+            print(f"{e}: the measurement wasn't saved", file=sys.stderr)
 
 
 def tune(model: str, base_url: str | None, min_speed: float, cache_type: str, say=None) -> tuple[int, str, list]:

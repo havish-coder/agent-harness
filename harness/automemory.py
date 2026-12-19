@@ -16,13 +16,12 @@ with the sources). A clean note is loaded as the agent's own memory. A tainted o
 untrusted content itself: it taints every later chat until you review and vouch for it or delete it. Writing a note asks you, with the
 text in front of you, and an "always" or `auto_memory: on` is a blanket approval that stops applying once untrusted content has been read.
 """
-import os
 import re
-import tempfile
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
+from harness.config import ConfigError, DamagedFile, atomic_write
 from harness.context.tokens import estimate_tokens
 from harness.security.redact import redacted
 from harness.security.taint import Taint, fence
@@ -107,6 +106,17 @@ class AutoMemory:
         found = [n for p in self.folder.glob("*.md") if (n := parse(p)) is not None]
         return sorted(found, key=lambda n: (n.path.stat().st_mtime if n.path else 0), reverse=True)
 
+    def damaged(self) -> list[Path]:
+        """Files in the notes folder that exist but aren't readable notes. They are listed, never hidden, and never written over."""
+        if not self.folder.is_dir():
+            return []
+        return sorted(p for p in self.folder.glob("*.md") if p.is_file() and not p.is_symlink() and parse(p) is None)
+
+    def refuse_damaged(self, name: str) -> None:
+        path = self.folder / f"{name}.md"
+        if path in self.damaged():
+            raise DamagedFile(f"{path} is damaged (not a readable note): fix it or move it away; nothing was written to it")
+
     def get(self, ref: str) -> Note | None:
         """By name, or by title (any case), or by a word that only one title contains."""
         ref = ref.strip().lower()
@@ -133,6 +143,7 @@ class AutoMemory:
             raise NoteError(f"the details are too long ({len(details):,} characters; at most {MAX_DETAILS:,}): keep the lasting part")
         if "<untrusted" in (title + description + details).lower():
             raise NoteError("the text contains an untrusted-content tag: write the fact in your own words")
+        self.refuse_damaged(name)
         existing = self.get(name)
         if existing is None and len(self.notes()) >= MAX_NOTES:
             raise NoteError(f"there are already {MAX_NOTES} notes: forget some first")
@@ -141,10 +152,7 @@ class AutoMemory:
                     list(taint.sources[:3]) if tainted and taint else [], date.today().isoformat(), redacted(details))
         self.folder.mkdir(parents=True, exist_ok=True)
         target = self.folder / f"{name}.md"
-        fd, temp = tempfile.mkstemp(dir=self.folder, suffix=".tmp")          # written whole or not at all
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(render(note))
-        os.replace(temp, target)
+        atomic_write(target, render(note))          # whole or not at all
         note.path = target
         return note
 
@@ -159,9 +167,10 @@ class AutoMemory:
         """The user has read the note and says it is theirs: it stops counting as untrusted."""
         note = self.get(ref)
         if note is None or note.path is None:
+            self.refuse_damaged(slugify(ref))
             return None
         note.trust, note.sources = "clean", []
-        note.path.write_text(render(note), encoding="utf-8")
+        atomic_write(note.path, render(note))
         return note
 
 
@@ -225,7 +234,7 @@ def make_memory_tools(memory: AutoMemory, taint: Taint) -> list[Tool]:
         """
         try:
             note = memory.save(title, kind, description, details, taint)
-        except NoteError as e:
+        except (NoteError, ConfigError) as e:
             return f"Error: {e}"
         return f"Saved '{note.title}'." + (" (marked untrusted: this chat had read untrusted content)" if note.tainted else "")
 
@@ -235,8 +244,8 @@ def make_memory_tools(memory: AutoMemory, taint: Taint) -> list[Tool]:
     def recall(title: str = "") -> str:
         """Show a saved note by title, or list all notes with no title."""
         if not title.strip():
-            notes = memory.notes()
-            return "\n".join(line(n) for n in notes) if notes else "(no saved notes)"
+            rows = [line(n) for n in memory.notes()] + [f"!! {p.name} is damaged (not a readable note): fix it or move it away" for p in memory.damaged()]
+            return "\n".join(rows) if rows else "(no saved notes)"
         note = memory.get(title)
         if note is None:
             return f"Error: no single note matches '{title}'. recall() with no title lists them"
