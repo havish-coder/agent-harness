@@ -361,6 +361,8 @@ def build(args, tag: str = "") -> tuple[Path, dict]:
         extra["summary_model"] = args.summary_model
     if getattr(args, "model_options", None):
         extra["model_options"] = json.loads(args.model_options)
+    if getattr(args, "provider", None):
+        extra["provider"] = args.provider          # a cloud model (its key from the environment, e.g. GEMINI_API_KEY): does a stronger model get further?
     s = Session(Settings(model=args.model, engine=args.engine, context_window=args.window, save_chats=False, auto_memory="off", journal="off",
                          permission_mode="plan", **extra), Workspace(root), ui, approve)
 
@@ -380,6 +382,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", type=int, default=1)
     ap.add_argument("--engine", default="direct")
+    ap.add_argument("--provider", help="ollama (default) or a cloud one: gemini, openai, groq, openrouter, anthropic (key from its environment variable)")
     ap.add_argument("--window", type=int, default=32768)
     ap.add_argument("--model", default="qwen3:4b-instruct")
     ap.add_argument("--check", type=Path)
