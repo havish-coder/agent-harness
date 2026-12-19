@@ -165,6 +165,11 @@ class Chat:
     def rollback(self, length: int) -> None:
         self.write({"t": "rollback", "length": length})
 
+    def turn(self, state: str) -> None:
+        """A request began ("start") or ended ("end": answered, stopped, hit a limit, or cancelled with Esc). A "start" with no "end" after it
+        means the harness closed in the middle of a request."""
+        self.write({"t": "turn", "state": state})
+
     def rename(self, title: str) -> None:
         self.title = title
         self.write({"t": "title", "title": title})
@@ -182,6 +187,7 @@ class Replay:
     untrusted: list[str] = field(default_factory=list)          # sources of fenced text found in it
     damaged: int = 0                                            # lines that couldn't be read (a crash cuts the last one)
     dropped: int = 0                                            # trailing messages removed: a tool call that never got its results
+    interrupted: bool = False                                   # the last request began and never ended (a log without turn lines is never interrupted)
 
 
 def incomplete_tail(view: list[Message]) -> int:
@@ -226,6 +232,8 @@ def replay(path: Path) -> Replay:
                 out.compactions += 1
             elif kind == "rollback":
                 del out.messages[int(e["length"]):]
+            elif kind == "turn":
+                out.interrupted = e["state"] == "start"         # (a kind this version doesn't know is skipped by the chain above)
         except (KeyError, TypeError, ValueError):
             out.damaged += 1                                    # a well-formed line that says something impossible
     keep = incomplete_tail(out.messages)

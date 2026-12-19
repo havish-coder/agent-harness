@@ -200,7 +200,10 @@ class Agent:
 
     def run(self, user_input: str) -> str:
         """Handle one user message. May call the model and tools many times."""
-        answer = self._run(user_input)
+        try:
+            answer = self._run(user_input)
+        finally:
+            self.on_event("turn_end", None)      # however it ended (answer, stop, limit, error, Esc): the saved chat notes the request is over
         last = self.messages[-1] if self.messages[-1].role == "assistant" and len(self.messages) - 1 >= self.turn_start else None   # this request's reply only
         names = self.typed_calls(answer + "\n" + (last.content if last else ""))
         if names:         # the answer stays as it was (a UI compares it with what it streamed); the harness says what is false about it (follow-up F2)

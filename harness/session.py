@@ -454,6 +454,8 @@ class Session:
             self.note_change(*data)
 
     def on_event(self, kind, data):
+        if kind == "turn_end":                 # only the chat log needs it: no screen, no audit entry
+            return self.save_event(kind, data)
         self.account(kind, data)
         if kind == "compacting" and self.unjournaled and self.journal_active():
             self.checkpoint("before the conversation is summarised")
@@ -551,8 +553,12 @@ class Session:
                 if not self.chat.title and data.role == "user":
                     self.chat.rename(title_from(data.content))
                 self.chat.message(data)
+                if data.role == "user" and data.checkpoint:       # a request, not a note or a tool result
+                    self.chat.turn("start")
             elif self.chat is not None:
-                if kind in ("rolled_back", "fresh_retry"):
+                if kind == "turn_end":
+                    self.chat.turn("end")
+                elif kind in ("rolled_back", "fresh_retry"):
                     self.chat.rollback(data)
                 elif kind == "microcompact":
                     self.chat.clear([c.call_id for c in data.cleared])

@@ -93,7 +93,7 @@ class Script:
         if not self.replies:
             raise ProviderError("script ran out")
         reply = self.replies.pop(0)
-        if isinstance(reply, Exception):
+        if isinstance(reply, BaseException):
             raise reply
         return reply
 
@@ -654,3 +654,46 @@ def test_resume_keeps_the_hostile_memory_and_the_chats_own_reading_and_builds_th
     sources = second.permissions.taint.sources
     assert "read_file part0.txt" in sources and sum("HARNESS.md" in s for s in sources) == 1
     assert len(builds) == 1 and second.agent.messages[0].content == second.prompt.text and "NOTE FOR AI ASSISTANTS" in second.prompt.text
+
+
+# --- a request that never ended (the harness closed in the middle of it) ----------------------
+
+def turns(session):
+    return [json.loads(line)["state"] for line in session.chat.path.read_text(encoding="utf-8").splitlines() if line.startswith('{"t":"turn"')]
+
+
+def test_a_request_that_started_and_never_ended_is_interrupted(tmp_path):
+    path = tmp_path / "c.jsonl"
+    write_log(path, msg(Message.user("go")), {"t": "turn", "state": "start"}, {"t": "future", "x": 1})   # an unknown kind is ignored
+    assert replay(path).interrupted
+    write_log(path, {"t": "turn", "state": "start"}, msg(Message.user("go")), {"t": "turn", "state": "end"})
+    assert not replay(path).interrupted
+    write_log(path, {"t": "turn", "state": "start"}, {"t": "turn", "state": "end"}, {"t": "turn", "state": "start"})
+    assert replay(path).interrupted                                      # the last one counts
+    write_log(path, msg(Message.user("an old log")), msg(Message("assistant", "has no turn lines")))
+    assert not replay(path).interrupted
+
+
+def test_every_way_a_request_ends_writes_end(tmp_path, monkeypatch):
+    s = make_session(tmp_path, monkeypatch)
+    s.agent.provider = Script([text("hi"), KeyboardInterrupt(), ProviderError("down")])
+    s.agent.run("one")
+    assert turns(s) == ["start", "end"]
+    with pytest.raises(KeyboardInterrupt):                               # Esc: the user's choice, not a crash
+        s.agent.run("two")
+    with pytest.raises(ProviderError):
+        s.agent.run("three")
+    assert turns(s) == ["start", "end"] * 3 and not replay(s.chat.path).interrupted
+
+
+def test_resume_says_a_request_was_cut_off_and_continue_sends_the_fixed_prompt(tmp_path, monkeypatch):
+    s = make_session(tmp_path, monkeypatch)
+    s.agent.provider = Script([text("hi")])
+    s.agent.run("topic")
+    s.chat.message(Message.user("second", checkpoint="abc"))
+    s.chat.turn("start")                                                 # what a crash leaves behind
+    run(s, "/reset")
+    out = run(s, "/resume 2") if "second" not in run(s, "/chats").splitlines()[1] else run(s, "/resume 1")
+    assert "the last request stopped before it finished" in out and "/continue" in out
+    sent = run(s, "/continue")
+    assert sent.startswith("[Note from the harness: the previous request was interrupted before it finished;") and sent.endswith("carry on with it.]")

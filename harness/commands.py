@@ -24,6 +24,8 @@ from harness.config import USER_DIR, describe, forget_key, key_source, save_key
 from harness.providers.base import ProviderError
 from harness.providers.factory import PROVIDERS, KeyHostError, key_var, list_models
 
+CONTINUE_PROMPT = ("[Note from the harness: the previous request was interrupted before it finished; its tool calls may have partly run. "
+                   "Check the current state of what it was changing before redoing anything, then carry on with it.]")
 NAME = re.compile(r"^[a-z][a-z0-9-]*$")
 
 
@@ -185,6 +187,9 @@ def resume_text(session, info) -> str:
     notes = []
     if found.dropped:
         notes.append(f"the last {found.dropped} message{'s' if found.dropped != 1 else ''} (a tool call that never finished) were dropped")
+    if found.interrupted:
+        notes.append("the last request stopped before it finished (the harness closed mid-request): its tool calls may have changed files. "
+                     "/continue has the agent check the current state and carry on.")
     if found.damaged:
         notes.append(f"{found.damaged} unreadable line{'s' if found.damaged != 1 else ''} in the saved file were skipped")
     if found.untrusted:
@@ -192,6 +197,11 @@ def resume_text(session, info) -> str:
     head = f"resumed: {found.title} ({len(found.messages)} messages" + (f", summarised {found.compactions}x" if found.compactions else "") + ")"
     return "\n".join([head, recap(found.messages), *notes,
                       "Files you read before are not remembered as read: the agent reads a file again before editing it."])
+
+
+def _continue(session, args):
+    """/continue: after a resume that says the last request stopped mid-way, one request telling the agent to check what is there and carry on."""
+    return Send(CONTINUE_PROMPT)
 
 
 def _btw(session, args):
@@ -954,6 +964,8 @@ def builtin_commands() -> list[Command]:
         Command("reset", "start a new chat (the old one stays saved)", run=_reset, aliases=("clear", "new")),
         Command("chats", "the saved chats of this project", run=_chats),
         Command("resume", "go back to a saved chat", run=_resume, argument_hint="NUMBER|WORDS"),
+        Command("continue", "after a resume that says the last request was cut off: the agent checks the current state and carries on",
+                run=_continue),
         Command("btw", "ask a side question; the answer never enters the chat (it works while a request runs on the web page)", run=_btw,
                 argument_hint="QUESTION"),
         Command("rename", "name this chat", run=_rename, argument_hint="TITLE"),
