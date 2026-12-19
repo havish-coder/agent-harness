@@ -254,7 +254,7 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
         p.write_bytes(data)         # bytes: keep the file's own line endings exactly
         remember(p, data)
         noun = "replacement" if count == 1 else "replacements"
-        return f"Edited {name}: {count} {noun}{notes.get(str(p), '')}.{valid(p, data)}\n{unified_diff(name, before, after)}"
+        return f"Edited {name}: {count} {noun}{notes.get(str(p), '')}.{valid(p, data)}{lost_names(p, before, after)}\n{unified_diff(name, before, after)}"
 
     edit_file.check = check_edit
     edit_file.preview = preview_edit
@@ -347,12 +347,25 @@ def keeps_working(p, name: str, before: bytes, after: bytes) -> None:
 
 
 def lost_names(p, before: str, after: str) -> str:
-    """For a Python file written whole: the functions and classes it had and the new content hasn't (said in the result, since this is how code disappears)."""
-    if p.suffix != ".py" or "SYNTAX ERROR" in valid(p, before.encode("utf-8")):
+    """After write_file or edit_file: the functions and classes the file had and hasn't any more (said in the result, since this is how code disappears:
+    an edit whose old_string covers a whole function and whose new_string leaves it out). Python with its parser; JS/TS, Go, Rust, C/C++ and Java with
+    the code map's patterns; other files say nothing."""
+    from harness.graph import other
+    if p.suffix == ".py":
+        if "SYNTAX ERROR" in valid(p, before.encode("utf-8")):
+            return ""
+        from harness.graph.py import parse
+
+        def names(text):
+            return {s[0] for s in parse(text)[0] if s[1] != "module"}
+    elif p.suffix.lower() in other.EXT:
+        def names(text):
+            return {s[0] for s in other.scan(text, other.EXT[p.suffix.lower()])[0]}
+    else:
         return ""
-    from harness.graph.py import parse
-    gone = sorted({s[0] for s in parse(before)[0] if s[1] != "module"} - {s[0] for s in parse(after)[0] if s[1] != "module"})
-    return f" These definitions are gone: {', '.join(gone[:12])}{' ...' if len(gone) > 12 else ''}." if gone else ""
+    gone = sorted(names(before) - names(after))
+    return (f" These definitions are gone: {', '.join(gone[:12])}{' ...' if len(gone) > 12 else ''}. If you didn't mean to remove them, put them back."
+            if gone else "")
 
 
 def indent_of(text: str) -> str:

@@ -154,3 +154,37 @@ def test_a_huge_file_read_then_edit_is_refused_by_size(ws, t):
     read(t, "huge.log")
     error = t["edit_file"].check(path="huge.log", old_string="x", new_string="y")
     assert "too large to edit" in error
+
+
+# --- an edit that removes a function says so (the Gemini run deleted `commit` with an edit_file and never knew) ---------------
+
+GIT = "def commit(message):\n    return message\n\n\ndef log():\n    return []\n"
+
+
+def test_an_edit_that_drops_a_python_function_names_it(t, ws):
+    (ws.root / "git.py").write_text(GIT, encoding="utf-8")
+    read(t, "git.py")
+    out = edit(t, path="git.py", old_string="def commit(message):\n    return message\n", new_string="def branch(name):\n    return name\n")
+    assert "These definitions are gone: commit." in out and "put them back" in out
+
+
+def test_an_edit_that_keeps_every_function_says_nothing_of_it(t, ws):
+    (ws.root / "git.py").write_text(GIT, encoding="utf-8")
+    read(t, "git.py")
+    assert "gone" not in edit(t, path="git.py", old_string="return []", new_string="return ['x']")
+
+
+@pytest.mark.parametrize(("name", "text", "old", "new", "gone"), [
+    ("app.js", "function save(x) {\n  return x;\n}\nfunction load() {}\n", "function save(x) {\n  return x;\n}\n", "", "save"),
+    ("main.go", "package main\n\nfunc Add(a int) int {\n\treturn a\n}\n", "func Add(a int) int {\n\treturn a\n}\n", "", "Add"),
+    ("lib.rs", "pub fn parse() {}\nfn helper() {}\n", "fn helper() {}\n", "", "helper"),
+])
+def test_other_languages_say_which_definitions_an_edit_dropped(t, ws, name, text, old, new, gone):
+    (ws.root / name).write_text(text, encoding="utf-8")
+    read(t, name)
+    assert f"These definitions are gone: {gone}." in edit(t, path=name, old_string=old, new_string=new)
+
+
+def test_a_text_file_edit_never_talks_of_definitions(t):
+    read(t, "dup.txt")
+    assert "gone" not in edit(t, path="dup.txt", old_string="y = 2\n", new_string="")
