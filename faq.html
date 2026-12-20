@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harness FAQ</title>
+<meta name="claude:search" content="Frequently asked questions about Agent Harness: which model to use, whether your code leaves your machine, where API keys are kept, why it asks before commands, how to stop it, Windows, cost and undo. Dark neon cyberpunk page with collapsible questions that open to short answers.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&amp;family=Inter:wght@400;600&amp;family=JetBrains+Mono:wght@400;700&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header"><div class="wrap">
+  <a class="logo glitch" href="index.html" data-text="AGENT//HARNESS">AGENT<b>//</b>HARNESS</a>
+  <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">MENU</button>
+  <nav class="nav" id="nav" aria-label="Main">
+    <a href="index.html">Home</a>
+    <a href="tutorial.html">Tutorial</a>
+    <a href="features.html">Features</a>
+    <a href="inside.html">Inside</a>
+    <a href="limits.html">Limits</a>
+    <a href="faq.html" aria-current="page">FAQ</a>
+    <a href="https://github.com/havish-coder/agent-harness">GitHub</a>
+  </nav>
+</div></header>
+
+<main id="main">
+<section class="pagehead"><div class="wrap">
+  <p class="kicker">FAQ</p>
+  <h1>Questions, answered</h1>
+  <p class="lede">Short answers from the documentation. Each links to the page with the full story.</p>
+</div></section>
+
+<div class="wrap" style="padding-bottom:56px">
+<details open><summary>Which model should I use?</summary><div>
+  <p>A small local model (<code>qwen3:4b-instruct</code>, free and private) is good for explaining code, small fixes and short scripts. For whole projects, with several files and a real design, use a bigger or cloud model such as Gemini, Claude or GPT. Run <code>harness --check-model</code> to see whether a model can use tools at all. <a href="limits.html">Measured numbers</a>, <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/models.md">models.md</a>.</p></div></details>
+
+<details><summary>Does my code leave my machine?</summary><div>
+  <p>With a local Ollama model, the conversation stays on your computer, except for what the agent itself fetches. With a cloud provider, what the agent reads goes to that provider as part of the chat. If you turn on the advisor with another provider, your conversation goes there too. The <code>web_search</code> and <code>web_fetch</code> tools send whatever query or address the model picks (DuckDuckGo for search), and they ask first under the permission rules. When the harness searches for a repeated error by itself, only a cleaned error query leaves. The web page listens on 127.0.0.1 only. <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/providers.md">providers.md</a>.</p></div></details>
+
+<details><summary>Where are my API keys kept?</summary><div>
+  <p>In <code>~/.harness/.env</code>, as plain text, readable only by you where the system allows it. <code>/key NAME</code> asks for the key hidden. A key goes only to its own provider's server, is hidden wherever it would appear, and the agent cannot read or write that file. <code>/key NAME --forget</code> removes it. <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/providers.md">providers.md</a>.</p></div></details>
+
+<details><summary>Why does it ask before running commands?</summary><div>
+  <p>An approved command can do anything you can. Reading runs; file changes and commands ask first, with a diff or the command shown and its risks named. Press <code>a</code> to allow an exact command for the session, or change the mode with <code>/mode accept-edits</code>. <code>/why</code> tells you who said no to a call. <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/permissions.md">permissions.md</a>.</p></div></details>
+
+<details><summary>How do I stop it?</summary><div>
+  <p>Press Esc in the terminal. The model stops and your next message goes on from there. On the web page use Stop; queued messages are kept. Ctrl+C in the terminal that runs <code>--web</code> stops the server. Limits on steps, tokens and cost stop a runaway request on their own.</p></div></details>
+
+<details><summary>Can I undo what it did?</summary><div>
+  <p>Yes, for file edits. Every change is saved first, and <code>/undo</code> and <code>/rewind</code> put files back, never over your own later edits. Files changed by commands are not copied and cannot be undone. <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/undo.md">undo.md</a>.</p></div></details>
+
+<details><summary>Does it work on Windows?</summary><div>
+  <p>Yes, it is developed on Windows. Commands run through Git Bash. There is no OS sandbox on Windows, only on Linux and macOS; use WSL 2, a container or a virtual machine for risky work. There is a known bug that strips backslashes from Windows paths in some commands. <a href="limits.html">Limits</a>, <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/sandbox.md">sandbox.md</a>.</p></div></details>
+
+<details><summary>What does it cost?</summary><div>
+  <p>The software is free (MIT). A local model costs only your electricity. A cloud model costs what its provider charges: <code>/cost</code> shows spend, and the chat stops at the <code>cost</code> limit ($5.00 by default, for models with a known price). <code>--max-cost USD</code> sets it for one run. Free tiers have rate limits, shown as <code>429 (rate limited)</code>. <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/audit-and-limits.md">audit-and-limits.md</a>.</p></div></details>
+
+<details><summary>What GPU do I need?</summary><div>
+  <p>Any GPU with 4 GB of memory runs <code>qwen3:4b-instruct</code> at roughly 20 tokens a second. On a CPU it is slower but works. <code>harness setup</code> measures the biggest context window your GPU runs fast enough. <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/getting-started.md">getting-started.md</a>.</p></div></details>
+
+<details><summary>Can it reach files outside my project?</summary><div>
+  <p>The file tools reach only the folder you started in, and folders you add, however a path is written. Commands you approve run with your rights, so read them. Use <code>/trust</code> only for projects that are yours. <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/workspace.md">workspace.md</a>.</p></div></details>
+
+<details><summary>Can I use it from my editor or another agent?</summary><div>
+  <p>Yes: <code>harness acp</code> is an Agent Client Protocol agent for editors, and <code>harness mcp-serve</code> is an MCP server. Both were tested only with scripted clients, not with Zed, Claude Code or Cursor. <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/serving.md">serving.md</a>.</p></div></details>
+
+<details><summary>Is it ready for production?</summary><div>
+  <p>It is v0.9, pre-release. It is used and tested every day (about 2,700 tests), but it is not 1.0. See the <a href="https://github.com/havish-coder/agent-harness/blob/main/CHANGELOG.md">changelog</a> and the <a href="limits.html">limits</a>.</p></div></details>
+</div>
+</main>
+
+<footer class="site-footer"><div class="wrap foot">
+  <div><h3>Agent Harness</h3><p>A coding agent you can run on your own computer, and read end to end. v0.9, pre-release. MIT license.</p></div>
+  <div><h3>Site</h3><a href="tutorial.html">Tutorial</a><a href="features.html">Features</a><a href="inside.html">How it works</a><a href="limits.html">Limits</a><a href="faq.html">FAQ</a></div>
+  <div><h3>Project</h3><a href="https://github.com/havish-coder/agent-harness">Repository</a><a href="https://github.com/havish-coder/agent-harness/blob/main/docs/getting-started.md">Getting started</a><a href="https://github.com/havish-coder/agent-harness/blob/main/CHANGELOG.md">Changelog</a><a href="https://github.com/havish-coder/agent-harness/blob/main/docs/adr/README.md">Decision records</a></div>
+</div></footer>
+<script src="site.js"></script>
+</body>
+</html>

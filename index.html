@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Harness</title>
+<meta name="claude:search" content="Home page of Agent Harness, a coding agent you run yourself, with local models through Ollama or cloud APIs, in a terminal or a browser. Dark neon cyberpunk design: a magenta and cyan terminal window over a city skyline, feature tiles, a request-flow row and install commands with copy buttons.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&amp;family=Inter:wght@400;600&amp;family=JetBrains+Mono:wght@400;700&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header"><div class="wrap">
+  <a class="logo glitch" href="index.html" data-text="AGENT//HARNESS">AGENT<b>//</b>HARNESS</a>
+  <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">MENU</button>
+  <nav class="nav" id="nav" aria-label="Main">
+    <a href="index.html" aria-current="page">Home</a>
+    <a href="tutorial.html">Tutorial</a>
+    <a href="features.html">Features</a>
+    <a href="inside.html">Inside</a>
+    <a href="limits.html">Limits</a>
+    <a href="faq.html">FAQ</a>
+    <a href="https://github.com/havish-coder/agent-harness">GitHub</a>
+  </nav>
+</div></header>
+
+<main id="main">
+<section class="hero">
+  <div class="city" aria-hidden="true">
+    <svg viewBox="0 0 1200 520" preserveAspectRatio="xMidYMax slice" focusable="false">
+      <defs>
+        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b0614"/><stop offset=".6" stop-color="#2a0b46"/><stop offset="1" stop-color="#5a0f5c"/></linearGradient>
+        <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3ff3a"/><stop offset=".5" stop-color="#ff2bd6"/><stop offset="1" stop-color="#7a1fd0"/></linearGradient>
+      </defs>
+      <rect width="1200" height="520" fill="url(#sky)"/>
+      <circle cx="930" cy="250" r="110" fill="url(#sun)" opacity=".55"/>
+      <g fill="#150a26" stroke="#00e5ff" stroke-opacity=".35">
+        <rect x="0" y="330" width="70" height="190"/><rect x="80" y="280" width="60" height="240"/><rect x="150" y="360" width="90" height="160"/>
+        <rect x="250" y="250" width="55" height="270"/><rect x="315" y="320" width="80" height="200"/><rect x="405" y="200" width="50" height="320"/>
+        <rect x="465" y="300" width="95" height="220"/><rect x="570" y="350" width="60" height="170"/><rect x="640" y="230" width="70" height="290"/>
+        <rect x="720" y="310" width="85" height="210"/><rect x="815" y="270" width="55" height="250"/><rect x="880" y="340" width="90" height="180"/>
+        <rect x="980" y="220" width="60" height="300"/><rect x="1050" y="300" width="70" height="220"/><rect x="1130" y="260" width="70" height="260"/>
+      </g>
+      <g stroke="#ff2bd6" stroke-width="2"><path d="M430 200V150"/><path d="M675 230V180"/><path d="M1010 220V165"/></g>
+      <g fill="#ff2bd6"><circle cx="430" cy="150" r="4"/><circle cx="675" cy="180" r="4"/><circle cx="1010" cy="165" r="4"/></g>
+      <g fill="#f3ff3a" opacity=".8">
+        <rect x="95" y="300" width="6" height="8"/><rect x="115" y="330" width="6" height="8"/><rect x="265" y="280" width="6" height="8"/><rect x="415" y="240" width="6" height="8"/>
+        <rect x="425" y="290" width="6" height="8"/><rect x="655" y="270" width="6" height="8"/><rect x="690" y="320" width="6" height="8"/><rect x="995" y="260" width="6" height="8"/>
+        <rect x="1020" y="330" width="6" height="8"/><rect x="1150" y="300" width="6" height="8"/>
+      </g>
+      <g fill="#00e5ff" opacity=".8">
+        <rect x="25" y="360" width="6" height="8"/><rect x="170" y="400" width="6" height="8"/><rect x="335" y="360" width="6" height="8"/><rect x="480" y="340" width="6" height="8"/>
+        <rect x="585" y="390" width="6" height="8"/><rect x="740" y="350" width="6" height="8"/><rect x="830" y="320" width="6" height="8"/><rect x="900" y="380" width="6" height="8"/>
+        <rect x="1070" y="350" width="6" height="8"/>
+      </g>
+    </svg>
+  </div>
+  <div class="floor" aria-hidden="true"></div>
+  <div class="wrap">
+    <div class="hero-grid">
+      <div>
+        <p class="kicker">v0.9 pre-release // MIT</p>
+        <h1 class="glitch" data-text="A coding agent you run yourself.">A coding agent you run yourself.</h1>
+        <p class="lede">Local models through Ollama or cloud APIs, in your terminal or your browser. Written in Python with no agent frameworks, so you can read it end to end.</p>
+        <div class="actions">
+          <a class="btn" href="tutorial.html">Start the tutorial</a>
+          <a class="btn ghost" href="https://github.com/havish-coder/agent-harness">View on GitHub</a>
+        </div>
+      </div>
+      <div class="hero-art" role="img" aria-label="Two terminal windows: an agent run that delegates to the explore sub-agent, and the output of harness --check-model">
+        <div class="term">
+          <div class="term-bar"><i></i><i></i><i></i> harness</div>
+<pre><span class="c-dim">&gt; Which files use the tax rate, and what do they do with it?</span>
+
+<span class="tool">●</span> delegate(agent='explore', task='Find every use of TAX_RATE and apply_tax ...')
+  <span class="tool">↳</span> explore: Find every use of TAX_RATE and apply_tax ...
+      · grep(pattern='TAX_RATE|apply_tax')
+      · read_file(path='project/shop/pricing.py')
+      · read_file(path='project/shop/cart.py')
+  <span class="tool">↳</span> explore finished: 3 tool calls, ~2,100 tokens, 19 s
+  └ apply_tax (pricing.py:6) multiplies an amount by 1 + TAX_RATE (0.08). Cart.total (cart.py:19) calls it after the discount. Nothing else uses TAX_RATE.</pre>
+        </div>
+        <div class="term">
+          <div class="term-bar"><i></i><i></i><i></i> harness --check-model qwen3:4b-instruct</div>
+<pre><span class="ok">PASS</span>  pong  7.2s  1 call  answered pong
+<span class="bad">FAIL</span>  two-step  14.7s  3 calls  did not read catalog.json and then rec-56.json; calls: list_dir(.), read_file(catalog.json)
+<span class="ok">PASS</span>  edit  12.5s  3 calls  changed greet.py and reported done
+<span class="hl">2 of 3 passed: this model struggles with tool use</span></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>What it does</h2>
+    <p class="lede dim">You say what to build or fix. It plans, reads your code, edits files, runs the program and fixes what fails. It asks before it changes anything.</p>
+    <div class="grid">
+      <div class="panel"><h3>Any model</h3><p>Ollama on your own GPU, or Anthropic, Gemini, OpenAI, OpenRouter, Groq, LM Studio. Switch with <code>/provider</code>; the chat carries on.</p></div>
+      <div class="panel cy"><h3>Plan first</h3><p>Plan mode reads and thinks, and changes nothing until you accept the plan.</p></div>
+      <div class="panel"><h3>Careful edits</h3><p>No edit to a file it has not read. A Python edit that breaks syntax is refused. <code>/undo</code> puts changes back.</p></div>
+      <div class="panel cy"><h3>You stay in control</h3><p>Every change and command asks first, with a diff. Four permission modes plus your own rules.</p></div>
+      <div class="panel"><h3>Sub-agents</h3><p>Reading is handed to a helper with its own conversation, so the main chat stays small.</p></div>
+      <div class="panel cy"><h3>Remembers</h3><p>Chats are saved. <code>-c</code> carries on. A journal and <code>HARNESS.md</code> notes start a new chat where the last one stopped.</p></div>
+      <div class="panel"><h3>Terminal and browser</h3><p><code>harness</code> in the terminal, <code>harness --web</code> for a page with a live run graph and diffs.</p></div>
+      <div class="panel cy"><h3>An advisor</h3><p>Optional second reader that sends one short correction, or nothing.</p></div>
+      <div class="panel"><h3>Works with editors</h3><p><code>harness mcp-serve</code> and <code>harness acp</code> let other programs drive it.</p></div>
+    </div>
+    <p><a class="more" href="features.html">All features &rarr;</a></p>
+  </div>
+</section>
+
+<section class="band alt">
+  <div class="wrap">
+    <h2>How a request flows</h2>
+    <p class="lede dim">The model asks, the harness decides. The loop repeats until the model answers without asking for a tool.</p>
+    <div class="flow">
+      <div><b>Request</b><span>You type what you want.</span></div>
+      <div><b>Model</b><span>Replies with text or a tool call.</span></div>
+      <div><b>Permission check</b><span>Allow, ask you, or deny.</span></div>
+      <div><b>Tool</b><span>Reads or changes the workspace.</span></div>
+      <div><b>Result</b><span>Goes back to the model.</span></div>
+      <div><b>Answer</b><span>Shown when no more tools are asked for.</span></div>
+    </div>
+    <p><a class="more" href="inside.html">How it works inside &rarr;</a></p>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>Install in three blocks</h2>
+    <p class="lede dim">You need Python 3.10 or newer. For a local model, <a href="https://ollama.com/download">Ollama</a> and about 3 GB of disk. For a cloud model, an API key instead.</p>
+    <div class="grid wide">
+      <div>
+        <h3>1. Get the code</h3>
+        <div class="cmd"><pre><code>git clone https://github.com/havish-coder/agent-harness.git
+cd agent-harness</code></pre><button class="copy" type="button">Copy</button></div>
+      </div>
+      <div>
+        <h3>2. Install it</h3>
+        <div class="cmd"><pre><code>python -m venv .venv
+.venv\Scripts\activate
+pip install -e ".[tui]"</code></pre><button class="copy" type="button">Copy</button></div>
+        <p class="dim">On macOS or Linux use <code>source .venv/bin/activate</code>.</p>
+      </div>
+      <div>
+        <h3>3. Get a small local model</h3>
+        <div class="cmd"><pre><code>ollama pull qwen3:4b-instruct</code></pre><button class="copy" type="button">Copy</button></div>
+        <p class="dim">Skip this if you use a cloud model. Then run <code>harness</code> in your project folder.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band alt">
+  <div class="wrap">
+    <h2>Learn it by doing</h2>
+    <p class="lede">The tutorial goes from install to plan mode, sub-agents, the web page and editors. Every command has a Copy button. If you want the numbers first, read the <a href="limits.html">honest limits</a>.</p>
+    <div class="actions"><a class="btn" href="tutorial.html">Open the tutorial</a><a class="btn ghost" href="limits.html">Shortcomings</a></div>
+  </div>
+</section>
+</main>
+
+<footer class="site-footer"><div class="wrap foot">
+  <div><h3>Agent Harness</h3><p>A coding agent you can run on your own computer, and read end to end. v0.9, pre-release. MIT license.</p></div>
+  <div><h3>Site</h3><a href="tutorial.html">Tutorial</a><a href="features.html">Features</a><a href="inside.html">How it works</a><a href="limits.html">Limits</a><a href="faq.html">FAQ</a></div>
+  <div><h3>Project</h3><a href="https://github.com/havish-coder/agent-harness">Repository</a><a href="https://github.com/havish-coder/agent-harness/blob/main/docs/getting-started.md">Getting started</a><a href="https://github.com/havish-coder/agent-harness/blob/main/CHANGELOG.md">Changelog</a><a href="https://github.com/havish-coder/agent-harness/blob/main/docs/adr/README.md">Decision records</a></div>
+</div></footer>
+<script src="site.js"></script>
+</body>
+</html>
