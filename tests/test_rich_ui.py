@@ -63,6 +63,31 @@ def test_approver_shows_a_highlighted_diff_and_the_command():
     assert "python -m pytest -q" in text
 
 
+def test_questions_stop_the_spinner_a_subagent_call_started(monkeypatch):
+    @tool
+    def edit(path: str) -> str:
+        """Edit."""
+        return ""
+    console = Console(file=io.StringIO(), force_terminal=True, width=80, color_system=None, legacy_windows=False)
+    r = RichUI(console)
+    seen = []
+    monkeypatch.setattr(console, "input", lambda *a, **k: seen.append(r.status) or "y")
+
+    def asks(ask):
+        r("subagent", ("worker", "tool_call", ToolCall("1", "edit", {"path": "x"})))
+        assert r.status is not None                       # the spinner is running, as in the real flow
+        ask()
+        assert seen and seen[-1] is None                  # and it was stopped before the prompt read a key
+        seen.clear()
+        r("model_call", None)
+        assert r.status is not None                       # the next model call brings it back
+
+    asks(lambda: RichApprover(ui=r)(ToolCall("1", "edit", {"path": "x"}), edit))
+    asks(lambda: r.ask_choice("sure?", {"y": "yes"}))
+    asks(lambda: r.ask_text("name?"))
+    r.stop_spinner()
+
+
 def test_math_is_rendered_while_streaming():
     r, console = ui()
     for piece in [r"The sum is $\sum_{i=1}^{n} i", r" = \frac{n(n+1)}{2}$, and $5 is a price."]:

@@ -355,6 +355,9 @@ class RichApprover(PlainApprover):
         self.console = ui.console if ui else Console()
 
     def show(self, call, tool, reason: str | None = None, notes=()):
+        if self.ui:                               # a sub-agent's tool_call restarts the spinner, which would redraw over the question
+            self.ui.stop_spinner()
+            self.ui.stop_live()
         hud = self.ui is not None and self.ui.hud
         warn, dim = ("hud.warn", "hud.dim") if hud else ("yellow", "dim")
         out = []                                  # printed one by one, or inside an amber frame for the HUD
