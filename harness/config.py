@@ -481,6 +481,8 @@ def load_settings(workspace: Path, flags: dict | None = None, environ=None) -> t
                     value = settings.hooks + [{"event": event, "command": h["command"].strip(), "match": h.get("match"),
                                                "timeout": h.get("timeout", 10), "source": label}
                                               for event, entries in value.items() for h in entries]
+                if key == "context_window" and label not in ("environment", "flag"):    # a number counts for the provider its layer names (else the one below it)
+                    settings.sources["context_window_for"] = data.get("provider", settings.provider)
                 setattr(settings, key, value)
                 settings.sources[key] = label
     return settings, warnings

@@ -340,15 +340,15 @@ class Session:
         self.advisor, self.advisor_cache, self._advisor_warned = Advisor(), None, False
         # the window before the provider: a local model's num_ctx is the window (Lesson 59: "auto" measures the GPU and the model)
         # a number counts only for the provider it was written for: your 32K for the local model means nothing once a flag or another layer picks a cloud one
-        order, src = ("default", "user", "project", "local", "environment", "flag"), settings.sources
-        stale = (settings.context_window != "auto" and src.get("context_window", "default") in order[:4]
-                 and order.index(src.get("provider", "default")) > order.index(src.get("context_window", "default")))
+        src = settings.sources
+        stale = (settings.context_window != "auto" and src.get("context_window") not in ("environment", "flag")
+                 and src.get("context_window_for", settings.provider) != settings.provider)
         if stale:
-            was, settings.context_window, src["context_window"] = settings.context_window, "auto", "default"
+            was, was_for, settings.context_window, src["context_window"] = settings.context_window, src["context_window_for"], "auto", "default"
         self.window, self.window_reason = resolve_window(settings.provider, settings.model, settings.context_window, settings.base_url, settings.min_speed,
                                                          direct=self.direct(), held=ENGINE.held())
         if stale:
-            self.window_reason += f" (your {was:,} is for another provider, not {settings.provider})"
+            self.window_reason += f" (your {was:,} is for {was_for})"
         set_scale(scale(self.window))             # tool limits grow with the window (scale S1)
         self.provider = RetryingProvider(self.make_provider(settings.model, main=True), max_retries=settings.max_retries,
                                          fallback=self.make_provider(settings.fallback_model)

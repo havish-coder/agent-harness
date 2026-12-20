@@ -29,7 +29,7 @@ GEMINI = {"provider": "gemini", "model": "gemini-2.5-flash"}
 
 def test_a_cloud_flag_ignores_the_number_written_for_the_local_model(tmp_path, monkeypatch):
     s = start(tmp_path, monkeypatch, {"provider": "ollama", "context_window": 32768}, GEMINI)
-    assert s.window == 1_000_000 and "your 32,768 is for another provider" in s.window_reason
+    assert s.window == 1_000_000 and "your 32,768 is for ollama" in s.window_reason
     assert s.settings.context_window == "auto"
 
 
@@ -62,3 +62,13 @@ def test_a_failed_switch_restores_the_source(tmp_path, monkeypatch):
     with pytest.raises(ProviderError):
         s.switch_provider("gemini", "gemini-2.5-flash")
     assert s.settings.context_window == 32768 and s.settings.sources["context_window"] == "user"
+
+
+def test_the_same_provider_named_by_a_flag_keeps_its_number(tmp_path, monkeypatch):
+    s = start(tmp_path, monkeypatch, {"provider": "ollama", "context_window": 32768}, {"provider": "ollama", "model": "qwen3:4b-instruct"})
+    assert s.window == 32768 and s.settings.context_window == 32768
+
+
+def test_the_reason_names_the_provider_the_number_was_for(tmp_path, monkeypatch):
+    s = start(tmp_path, monkeypatch, {"provider": "ollama", "context_window": 32768}, GEMINI)
+    assert "your 32,768 is for ollama" in s.window_reason
