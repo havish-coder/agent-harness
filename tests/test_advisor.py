@@ -10,6 +10,7 @@ from harness.messages import Message, Reply, ToolCall, Usage
 from harness.providers.base import ProviderError
 from harness.providers.factory import KeyHostError
 from harness.providers.fake import ScriptedProvider, text, tool_calls
+from harness.web.server import event_json
 from tests.test_plan import make_session
 from tests.test_proof_flow import Rec
 
@@ -63,6 +64,9 @@ def test_no_change_gives_no_note_and_a_correction_gives_one_capped_prefixed_note
     kinds = [d for k, d in s.ui.events if k == "advisor"]
     assert kinds[0] == "no_change" and kinds[1].startswith("word")
     assert s.agent.messages[-1].content == "done"
+    assert not [d for k, d in s.ui.events if k == "notice" and PREFIX in d]       # shown once, by the advisor event, not again as a notice
+    assert [event_json(k, d) for k, d in s.ui.events if k in ("advisor", "notice") and d != "no_change"] == \
+        [{"type": "note", "text": "advisor: " + kinds[1], "warn": True}]
 
 
 @pytest.mark.parametrize("answer", ["", "looks fine to me", "CORRECTION", "CORRECTION:\nfix it", "correction\nfix it", "NO_CHANGE but..."])

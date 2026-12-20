@@ -12,6 +12,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
+from harness.advisor import PREFIX as ADVISOR_PREFIX
 from harness.context.compact import (
     FALLBACK_BUDGET,
     KEEP_SHARE,
@@ -254,7 +255,8 @@ class Agent:
                 schemas = self.tools.schemas()
                 for note in (self.notices() if self.notices else []):
                     self.add(Message.user(f"[Note from the harness: {note}]"))
-                    self.on_event("notice", note)
+                    if not note.startswith(ADVISOR_PREFIX):     # the "advisor" event already showed this one
+                        self.on_event("notice", note)
                 why = self.limit_check() if self.limit_check else None
                 if why:                       # stop condition #3: a session-wide limit (Lesson 34)
                     self.stop_reason = "limit"
