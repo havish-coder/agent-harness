@@ -339,8 +339,16 @@ class Session:
             self.key_hosts.setdefault(settings.advisor_provider, set()).add(h)      # the advisor's address from your own settings counts as confirmed too
         self.advisor, self.advisor_cache, self._advisor_warned = Advisor(), None, False
         # the window before the provider: a local model's num_ctx is the window (Lesson 59: "auto" measures the GPU and the model)
+        # a number counts only for the provider it was written for: your 32K for the local model means nothing once a flag or another layer picks a cloud one
+        order, src = ("default", "user", "project", "local", "environment", "flag"), settings.sources
+        stale = (settings.context_window != "auto" and src.get("context_window", "default") in order[:4]
+                 and order.index(src.get("provider", "default")) > order.index(src.get("context_window", "default")))
+        if stale:
+            was, settings.context_window, src["context_window"] = settings.context_window, "auto", "default"
         self.window, self.window_reason = resolve_window(settings.provider, settings.model, settings.context_window, settings.base_url, settings.min_speed,
                                                          direct=self.direct(), held=ENGINE.held())
+        if stale:
+            self.window_reason += f" (your {was:,} is for another provider, not {settings.provider})"
         set_scale(scale(self.window))             # tool limits grow with the window (scale S1)
         self.provider = RetryingProvider(self.make_provider(settings.model, main=True), max_retries=settings.max_retries,
                                          fallback=self.make_provider(settings.fallback_model)
@@ -2368,6 +2376,7 @@ class Session:
         if not same and s.context_window != "auto":      # a number was chosen for the old model (`harness setup` writes one): the new one gets its own, full window
             dropped.append(f"context_window ({s.context_window:,})")
             before["context_window"], s.context_window = s.context_window, "auto"
+            old_source, s.sources["context_window"] = s.sources.get("context_window", "default"), "command"
         for k in dropped:                              # model names of the old provider: they mean nothing to the new one
             if not k.startswith("context_window"):
                 setattr(s, k, "" if k in ("summary_model", "utility_model") else None)
@@ -2385,6 +2394,8 @@ class Session:
             for k, v in before.items():
                 setattr(s, k, v)
             self.window, self.window_reason = window
+            if "old_source" in locals():
+                s.sources["context_window"] = old_source
             raise
         self.provider.inner, self.provider.fallback = new, fallback
         if not self.direct():

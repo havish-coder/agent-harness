@@ -856,3 +856,23 @@ def test_the_stream_carries_rendered_math_at_most_five_times_a_second(monkeypatc
     assert [("markdown" in e) for e in deltas] == [True, False, False]
     assert "$" not in deltas[0]["markdown"] and "½" in deltas[0]["markdown"]
     assert events[-2]["type"] == "rendered" and "½ + x² = y" in events[-2]["markdown"] and "$" not in events[-2]["markdown"]
+
+
+def test_a_project_opened_after_switching_to_a_cloud_provider_gets_that_models_window(web, tmp_path, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "dummy-key-for-tests-123456")
+    w = web([])
+    (tmp_path / "home").mkdir(exist_ok=True)
+    (tmp_path / "home" / "settings.json").write_text(json.dumps({"provider": "ollama", "context_window": 32768}), encoding="utf-8")
+    app = w.server.app
+    app.replace(tmp_path / "proj", {"provider": "gemini", "model": "gemini-2.5-flash"})
+    assert app.session.window == 1_000_000 and "32,768" in app.session.window_reason
+    app.replace(tmp_path / "proj", {})                                    # the flags remember the switch
+    assert app.session.window == 1_000_000
+
+
+def test_connecting_with_an_empty_model_uses_the_default_or_refuses_before_changing_anything(web, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "dummy-key-for-tests-123456")
+    w = web([])
+    refused = w.client.post("/api/connect", json={"provider": "gemini", "model": "", "base_url": ""})
+    assert refused.status_code == 400 and "no default model" in refused.json()["error"]
+    assert w.session.settings.provider == "ollama"

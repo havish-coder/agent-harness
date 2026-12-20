@@ -600,6 +600,8 @@ class WebApp:
             return "the model and the address must be short text"
         if base_url and not base_url.startswith(("http://", "https://")):
             return "the address must start with http:// or https://"
+        if not model.strip() and provider != self.session.settings.provider and provider not in DEFAULT_MODELS:
+            return f"{provider} has no default model: type one in the model field"       # before anything changes
         overrides = {"provider": provider, "model": model.strip() or None, "base_url": base_url.strip() or None}
         var = key_var(provider)
         host = key_host(provider, overrides["base_url"]) if var and os.environ.get(var) else None
