@@ -9,6 +9,11 @@ is below 1.0, minor releases may contain breaking changes.
 ## [Unreleased]
 
 ### Added
+- `harness mcp-serve`: an MCP server another agent can start, with the tools `run_task(prompt, chat_id?)` and `list_chats()`. The answer comes
+  with a footer (model calls, files changed, warnings, the chat id). `harness acp`: an Agent Client Protocol agent for editors. It streams the
+  reply, tool calls and the to-do list as session updates and asks permission in the editor. For both, the workspace, mode, trust and model
+  come only from the command line and your settings; an editor's MCP servers are ignored and its folder isn't trusted. See
+  [serving](docs/user-guide/serving.md) and [ADR 0079](docs/adr/0079-other-programs-drive-the-harness-over-stdio-and-change-none-of-its-rules.md).
 - An optional advisor (`advisor`, `/advisor on`) reads the conversation every `advisor_every` tool calls (default 8, at most
   `advisor_max` 3 times a request) and sends the agent one short correction, or nothing. It looks for repeated actions, results the
   tool results don't show, questions the agent could answer itself, scope creep and ignored constraints. It can use another provider
@@ -176,6 +181,8 @@ is below 1.0, minor releases may contain breaking changes.
   without asking.
 
 ### Fixed
+- Every program the harness starts (git, icacls, the engine's checks, a killed task's `taskkill` and others) now gets an empty
+  standard input instead of the harness's own, so none can read what the user or a client types next.
 - A reply that repeats itself no longer stays in the chat. The repeated part is replaced by `[repetitive output stopped by the harness]`,
   so later replies don't copy it. Before, the first 600 characters were kept.
 - The Anthropic provider and replies that weren't streamed now check for loops too. Before, only streamed Ollama and OpenAI-compatible

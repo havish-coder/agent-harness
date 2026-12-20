@@ -85,3 +85,4 @@ Copy [the template](template.md) to `NNNN-short-title.md` with the next number.
 | [0076](0076-think-to-plan-build-without-and-no-last-check-when-every-step-is-proved.md) | Think to plan, build without it, and no last check when every step is proved | Accepted |
 | [0077](0077-a-small-model-gets-a-smaller-prompt-not-fewer-tools.md) | A small model gets a smaller prompt, not fewer tools | Accepted |
 | [0078](0078-an-advisor-reads-the-conversation-and-says-one-thing-or-nothing.md) | An advisor reads the conversation and says one thing, or nothing | Accepted |
+| [0079](0079-other-programs-drive-the-harness-over-stdio-and-change-none-of-its-rules.md) | Other programs drive the harness over stdio, and change none of its rules | Accepted |
