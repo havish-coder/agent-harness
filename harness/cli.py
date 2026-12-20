@@ -319,6 +319,29 @@ def run_line(session: Session, watcher, commands, line: str) -> bool:
     return True
 
 
+def flags_from(args) -> dict:
+    """The settings the command line gives (None: not given), as load_settings takes them."""
+    return {"provider": args.provider, "model": args.check_model or args.model, "base_url": args.base_url,
+            "fallback_model": args.fallback_model, "max_steps": args.max_steps, "context_window": args.context_window,
+            "stream": False if args.no_stream else None, "think": True if args.think else None,
+            "permission_mode": "bypass" if args.yes else args.mode, "save_chats": False if args.no_save else None}
+
+
+def open_session(args, ui, approver, interface: str, workspace: Path | None = None) -> Session:
+    """The session `harness mcp-serve` and `harness acp` build: settings, memory, hooks and permissions as for the terminal, from the user's
+    settings and the command line (--trust is this run only) and from nothing a client sends. ProviderError/ConfigError: the caller says so."""
+    workspace = Path(workspace or args.workspace).resolve()
+    load_dotenv(workspace)
+    settings, _ = load_settings(workspace, flags_from(args))
+    ws = Workspace(workspace, extra_dirs=[workspace / Path(d).expanduser() for d in settings.additional_directories])
+    commands = load_commands(workspace)
+    session = Session(settings, ws, ui, approver, load_styles(workspace)[0], interface=interface, fresh=args.fresh)
+    session.commands = commands
+    if args.trust:
+        apply_trust(session, True, save=False)
+    return session
+
+
 def protect_start() -> None:
     """cmd.exe looks in the current folder before PATH (`git` would run ./git.bat of a project): this makes it skip the folder, for every
     child (hooks, the status line, npx.cmd). A value the user set stays."""
@@ -337,6 +360,9 @@ def main(argv=None):
     if argv[:1] == ["doctor"]:                                 # M11: `harness doctor [--fix]`, checks the installation, no agent involved
         from harness.doctor import main as doctor_main
         sys.exit(doctor_main(argv[1:]))
+    if argv[:1] == ["mcp-serve"]:                              # H4: `harness mcp-serve`, an MCP server another agent starts; stdout is the protocol
+        from harness.mcp_server import main as mcp_serve_main
+        sys.exit(mcp_serve_main(argv[1:]))
     args = parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
     headless = args.print is not None
@@ -349,10 +375,7 @@ def main(argv=None):
         ui.warn(f"warning: {workspace} is your home folder or a drive root: the agent can reach everything in it, and the code graph "
                 "won't index it. Start in a project folder.")
 
-    flags = {"provider": args.provider, "model": args.check_model or args.model, "base_url": args.base_url,
-             "fallback_model": args.fallback_model, "max_steps": args.max_steps, "context_window": args.context_window,
-             "stream": False if args.no_stream else None, "think": True if args.think else None,
-             "permission_mode": "bypass" if args.yes else args.mode, "save_chats": False if args.no_save else None}
+    flags = flags_from(args)
     wt = None
     try:
         _, env_warnings = load_dotenv(workspace)          # from your own folder: a worktree has no copy of a .env git ignores
