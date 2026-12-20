@@ -117,7 +117,7 @@ def test_harness_repo_workspace_warns(home):
     assert line(text, "workspace")[0].startswith("warn") and code == 0
 
 
-def test_stale_lock_is_removed_by_fix_and_user_data_is_not(home):
+def test_lock_files_nobody_holds_are_normal_and_fix_leaves_them_and_user_data(home):
     chats = home[0] / "projects" / "p" / "chats"
     chats.mkdir(parents=True)
     lock = chats / "abc.lock"
@@ -128,15 +128,14 @@ def test_stale_lock_is_removed_by_fix_and_user_data_is_not(home):
     (home[1] / ".harness").mkdir()
     settings = home[1] / ".harness" / "settings.json"
     settings.write_text('{"max_steps": 7}', encoding="utf-8")
-    text, _ = report(home)
-    assert line(text, "locks")[0].startswith("warn") and lock.exists()
-    text, _ = report(home, fix=True)
-    assert "removed stale lock" in text and not lock.exists()
+    for fix in (False, True):
+        text, _ = report(home, fix=fix)
+        assert line(text, "locks")[0].startswith("ok") and "1 lock files, 0 held" in text
+    assert lock.exists() and "fixed" not in text
     assert notes.read_text(encoding="utf-8") == "my notes" and settings.read_text(encoding="utf-8") == '{"max_steps": 7}'
-    assert line(report(home)[0], "locks")[0].startswith("ok")
 
 
-def test_a_lock_this_process_holds_is_not_stale(home):
+def test_a_lock_this_process_holds_is_left_alone(home):
     from harness import lockfile
     lock = home[0] / "projects" / "chats.lock"
     assert lockfile.acquire(lock)

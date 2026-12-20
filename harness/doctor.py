@@ -1,7 +1,7 @@
 """`harness doctor [--fix]` and `/doctor`: one place that checks the installation and says what is wrong and what to do.
 
 Each check is a `Check(id, check, fix)` in CHECKS. `check(ctx)` returns findings (a level, a one-line message, what to do). `fix(ctx)`, when a
-check has one, does only the safe thing and returns what it did: remove a lock file nobody holds, or move a damaged *cache* aside. Settings,
+check has one, does only the safe thing and returns what it did: move a damaged *cache* aside (a lock file nobody holds is normal, so it is left alone). Settings,
 notes, the journal, chats, keys and plugin state are never rewritten or deleted here: they get instructions only. A key is never printed,
 not even a part of it: only the name of the variable that holds it. Nothing here calls a cloud provider.
 """
@@ -139,35 +139,17 @@ def check_workspace(ctx: Ctx) -> list[Finding]:
     return [Finding(OK, "the workspace is not the harness's own repository")]
 
 
-def stale_locks(ctx: Ctx) -> list[Path]:
-    """Lock files no process holds. The lock is the operating system's, so a file nobody holds is left over from a process that died.
-    One this process holds is not stale."""
-    found = [p for root in (ctx.user_dir, ctx.workspace / ".harness") for p in root.rglob("*.lock")]
-    # ponytail: lockfile._held is private; a public "do I hold it" would be cleaner if a third caller needs it
-    return [p for p in found if str(p.resolve()) not in lockfile._held and not lockfile.is_locked(p)]
-
-
 def check_locks(ctx: Ctx) -> list[Finding]:
-    found = stale_locks(ctx)       # one line, however many: a crashed terminal leaves one per chat
-    if not found:
-        return [Finding(OK, "no stale lock files")]
-    return [Finding(WARN, f"{len(found)} lock file(s) no process holds, e.g. {found[0]}", "`harness doctor --fix` removes them")]
-
-
-def fix_locks(ctx: Ctx) -> list[str]:
-    done = []
-    for p in stale_locks(ctx):
-        try:
-            p.unlink()
-            done.append(f"removed stale lock {p}")
-        except OSError:
-            pass                                               # still open somewhere (Windows): leave it
-    return done
+    """Lock files stay on disk by design (ADR 0063): the system drops the lock when its program exits, so a file nobody holds is the normal
+    state and is never a problem. This only says how many there are and how many another program holds right now."""
+    found = [p for root in (ctx.user_dir, ctx.workspace / ".harness") for p in root.rglob("*.lock")]
+    held = sum(lockfile.is_locked(p) for p in found)
+    return [Finding(OK, f"{len(found)} lock files, {held} held right now (normal: the system releases a lock when its program exits)")]
 
 
 CHECKS = [Check("settings", check_settings), Check("files", check_damaged), Check("caches", check_caches, fix_caches),
           Check("provider", check_provider), Check("ollama", check_ollama), Check("git", check_git),
-          Check("workspace", check_workspace), Check("locks", check_locks, fix_locks)]
+          Check("workspace", check_workspace), Check("locks", check_locks)]
 
 
 def run(workspace: Path, fix: bool = False, user_dir: Path | None = None, environ: dict | None = None) -> tuple[str, int]:
