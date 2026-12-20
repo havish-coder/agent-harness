@@ -21,6 +21,12 @@ from harness.workspace import SEEN_MAX, FileStamp, Workspace
 MAX_EDIT_BYTES = 1_000_000
 DIFF_CONTEXT = 2
 MAX_DIFF_LINES = 60
+# A model that fixed two typos in a 760-line file by rewriting it three times burned ~8K output tokens each time (and kept them in the conversation).
+# From LARGE_FILE_LINES lines up, a write_file that changes less than REWRITE_SHARE of the old lines is refused in favour of edit_file.
+LARGE_FILE_LINES = 80
+REWRITE_SHARE = 0.3
+HUNKS_SHOWN = 3
+HUNK_LINES = 6
 # "    12\t" — the prefix read_file adds. Models sometimes copy it into old_string.
 LINE_PREFIX = re.compile(r"^ *\d+\t", re.MULTILINE)
 
@@ -273,6 +279,8 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
                 keeps_working(p, ws.display(p), p.read_bytes(), content.encode("utf-8"))
             except EditError as e:
                 return f"Error: {e}"
+            # The harness's own writes (saving shown code, the specialists) only make new files, so this rule meets the model's calls alone.
+            return small_rewrite(ws.display(p), p.read_text(encoding="utf-8", errors="replace"), content, p.suffix == ".py")
         return None
 
     def preview_write(path: str, content: str) -> str:
@@ -289,7 +297,7 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
     @tool(read_only=False, concurrency_safe=False,
           destructive=lambda args: ws.path(args["path"]).exists())
     def write_file(path: str, content: str) -> str:
-        """Create a file, or replace one whole. Read an existing file first; for small changes use edit_file."""
+        """Create a new file, or replace one whole when most of it changes. To change part of a file that exists, use edit_file (or write_function for a Python function): a large file rewritten for a small change is refused."""
         error = check_write(path, content)
         if error:
             raise EditError(error.removeprefix("Error: "))
@@ -320,6 +328,34 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
     write_file.check = check_write
     write_file.preview = preview_write
     return [edit_file, write_file, write_function]
+
+
+def capped(lines: list[str]) -> str:
+    return "\n".join(lines[:HUNK_LINES]) + (f"\n... ({len(lines) - HUNK_LINES} more lines)" if len(lines) > HUNK_LINES else "")
+
+
+def small_rewrite(name: str, before: str, after: str, py: bool) -> str | None:
+    """An Error when `after` rewrites a large file for a small change, naming the edit_file calls to make instead (else None)."""
+    old, new = before.splitlines(), after.splitlines()
+    if len(old) < LARGE_FILE_LINES:
+        return None
+    hunks = [(i1, i2, j1, j2) for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes() if tag != "equal"]
+    changed = sum(max(i2 - i1, j2 - j1) for i1, i2, j1, j2 in hunks)
+    if not changed or changed >= REWRITE_SHARE * len(old):
+        return None
+    shown = []
+    for i1, i2, j1, j2 in hunks[:HUNKS_SHOWN]:
+        was, now = old[i1:i2], new[j1:j2]
+        if not was:                                   # a pure insertion: anchor it on the line before (or after, at the top)
+            at = max(i1 - 1, 0)
+            was = old[at:at + 1]
+            now = (was + now) if i1 else (now + was)
+        shown.append(f"old_string:\n{capped(was)}\nnew_string:\n{capped(now) if now else '(empty: delete them)'}")
+    more = f"\n(and {len(hunks) - HUNKS_SHOWN} more changes)" if len(hunks) > HUNKS_SHOWN else ""
+    func = " For a whole Python function, write_function is simpler." if py else ""
+    return (f"Error: {name} already exists ({len(old)} lines) and this write changes only {changed} of them. Don't rewrite the whole file: "
+            f"use edit_file for each change (old_string = the current lines, new_string = the new ones).{func} The changes are:\n"
+            + "\n---\n".join(shown) + more)
 
 
 def valid(p, data: bytes) -> str:

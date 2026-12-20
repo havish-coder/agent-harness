@@ -49,8 +49,12 @@ class Rec(PlanUI):
         return [(d[0], d[1]) for k, d in self.events if k == "proof"]
 
 
+def tail(tag):
+    return "".join(f"# {tag} {i}\n" for i in range(80))      # enough lines that write_file rewriting the file counts as a real rewrite, not a small change
+
+
 def program(k):
-    return REFERENCE + f"\n# step {k}\n"
+    return REFERENCE + f"\n# step {k}\n" + tail(f"step {k}")
 
 
 UID = itertools.count()
@@ -143,7 +147,7 @@ def test_a_proof_that_fails_comes_back_once_with_the_real_output_and_what_was_ex
 
 def test_a_step_that_breaks_a_proved_step_is_undone_after_its_third_try(tmp_path, monkeypatch):
     broken = program(2).replace('".minigit"', '".minigitx"')
-    s = drive(tmp_path, monkeypatch, [*step(program(1), 1), *step(broken, 2), *step(broken + "# again\n", 2), tool_calls(ToolCall("rd", "read_file", {"path": "minigit.py"})), *step(broken + "# again 2\n", 2), text("Checked.")], split="\n".join(TWO), answer=ANSWER2, file_history=True)
+    s = drive(tmp_path, monkeypatch, [*step(program(1), 1), *step(broken, 2), *step(broken + tail("again"), 2), tool_calls(ToolCall("rd", "read_file", {"path": "minigit.py"})), *step(broken + tail("again 2"), 2), text("Checked.")], split="\n".join(TWO), answer=ANSWER2, file_history=True)
     cli.run_turn(s, WATCH, "build a mini git")
     asked = requests(s)
     fresh = asked[2]                                                                                                          # the plain retry and the first try were cut out
@@ -351,7 +355,7 @@ def test_the_eval_flow_goes_through_with_a_scripted_model(tmp_path, monkeypatch,
     scripted = ScriptedProvider(replies)
     monkeypatch.setattr("harness.context.rolling.Rolling.start", lambda self: None)             # a digest would take a scripted reply
     monkeypatch.setattr(Session, "make_provider", lambda self, model, main=False: scripted)
-    found, facts = ev.build(SimpleNamespace(model="scripted", engine="ollama", window=32768))
+    found, facts = ev.build(SimpleNamespace(model="scripted", engine="ollama", window=131072))
     shown = capsys.readouterr().out
     assert found.read_text(encoding="utf-8") == program(9) and facts["stop"] == "completed"
     assert "proof proved" in shown                                                                                    # the eval's UI prints proofs

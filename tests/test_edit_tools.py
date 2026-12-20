@@ -118,6 +118,48 @@ def test_overwrite_requires_a_read_and_is_destructive(ws, t):
     assert out.startswith("Overwrote cart.py (1 line, was 3).")
 
 
+def big(ws, name, n=200):
+    (ws.root / name).write_text("".join(f"line {i}\n" for i in range(n)), encoding="utf-8")
+
+
+def test_a_small_change_to_a_large_file_must_use_edit_file(ws, t):
+    big(ws, "server.js")
+    read(t, "server.js")
+    old = (ws.root / "server.js").read_text(encoding="utf-8")
+    new = old.replace("line 5\n", "line five\n").replace("line 90\n", "").replace("line 150\n", "line 150\nextra\n")
+    error = t["write_file"].check(path="server.js", content=new)
+    assert error.startswith("Error: server.js already exists (200 lines) and this write changes only 3 of them.")
+    assert "use edit_file" in error and "write_function" not in error
+    assert "old_string:\nline 5\nnew_string:\nline five" in error          # the old lines, verbatim
+    assert "old_string:\nline 89\nline 90\nline 91" not in error
+    assert "(empty: delete them)" in error and "line 150\nextra" in error
+    with pytest.raises(EditError):
+        t["write_file"].fn(path="server.js", content=new)
+    assert (ws.root / "server.js").read_text(encoding="utf-8") == old      # nothing written
+
+
+def test_a_python_file_is_pointed_at_write_function(ws, t):
+    big(ws, "app.py")
+    (ws.root / "app.py").write_text("".join(f"x{i} = {i}\n" for i in range(100)), encoding="utf-8")
+    read(t, "app.py")
+    new = (ws.root / "app.py").read_text(encoding="utf-8").replace("x3 = 3", "x3 = 33")
+    assert "write_function" in t["write_file"].check(path="app.py", content=new)
+
+
+def test_real_rewrites_small_files_and_new_files_are_allowed(ws, t):
+    big(ws, "a.txt")
+    read(t, "a.txt")
+    mostly = "".join(f"new {i}\n" if i % 10 < 7 else f"line {i}\n" for i in range(200))     # 70% changed
+    assert t["write_file"].check(path="a.txt", content=mostly) is None
+    big(ws, "small.txt", 50)
+    read(t, "small.txt")
+    assert t["write_file"].check(path="small.txt", content="line 0\nchanged\n" + "line 2\n") is None
+    assert t["write_file"].check(path="brand_new.txt", content="x\n" * 300) is None
+    read(t, "a.txt")
+    same = (ws.root / "a.txt").read_text(encoding="utf-8")
+    assert t["write_file"].check(path="a.txt", content=same) is None         # nothing changes: harmless
+
+
 def test_previews_are_diffs(t):
     read(t, "cart.py")
     diff = t["edit_file"].preview(path="cart.py", old_string="subtotal", new_string="sub")
