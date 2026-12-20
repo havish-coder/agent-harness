@@ -80,6 +80,15 @@ def test_stale_file_is_refused_but_touch_alone_is_not(ws, t):
     assert "NOT made: 'cart.py' changed since you read it" in error and "# edited by the user" in error
 
 
+def test_write_file_refuses_a_changed_file_with_edit_file_first(ws, t):
+    read(t, "cart.py")
+    (ws.root / "cart.py").write_text(CART + "# edited by the user\n", encoding="utf-8")
+    error = t["write_file"].check(path="cart.py", content="x\n")
+    head, _, body = error.partition("\n")
+    assert error.startswith("Error: write_file was NOT run: 'cart.py' changed since you read it")
+    assert "edit_file" in head and "# edited by the user" in body
+
+
 def test_crlf_files_keep_their_line_endings(ws, t):
     read(t, "win.txt")
     edit(t, path="win.txt", old_string="one\ntwo", new_string="ONE\nTWO")
@@ -110,7 +119,9 @@ def test_write_creates_files_and_folders(ws, t):
 
 def test_overwrite_requires_a_read_and_is_destructive(ws, t):
     assert t["write_file"].is_destructive({"path": "cart.py"})
-    assert "NOT made: you hadn't read" in t["write_file"].check(path="cart.py", content="")
+    error = t["write_file"].check(path="cart.py", content="")
+    head = error.split("\n")[0]
+    assert error.startswith("Error: write_file was NOT run: you hadn't read 'cart.py' yet") and "edit_file" in head
     ws.reads.clear()
     with pytest.raises(EditError):
         t["write_file"].fn(path="cart.py", content="")       # the tool itself refuses too

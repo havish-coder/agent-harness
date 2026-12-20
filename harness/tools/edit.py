@@ -87,6 +87,12 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
         """
         stamp: FileStamp | None = ws.reads.get(p)
         by_code = tool == "write_function"
+        # write_file has no old_string: its refusal says what to do instead, before the file content
+        instead = ("To change part of it, use edit_file (write_function for a Python function); "
+                   "write_file again only to replace the whole file.")
+        if stamp is None and tool == "write_file":
+            raise EditError(f"write_file was NOT run: you hadn't read '{name}' yet. Its current content is below, "
+                            f"and now counts as read. {instead}\n{current(name)}")
         if stamp is None:
             raise EditError(f"the edit was NOT made: you hadn't read '{name}' yet. Its current content is "
                             f"below (this counts as reading it). "
@@ -97,6 +103,9 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
         data = p.read_bytes()
         if p.stat().st_mtime_ns != stamp.mtime_ns and digest(data) != stamp.digest:
             ws.forget_reads()
+            if tool == "write_file":
+                raise EditError(f"write_file was NOT run: '{name}' changed since you read it, by the user or another "
+                                f"program. Its current content is below, and now counts as read. {instead}\n{current(name)}")
             raise EditError(f"the edit was NOT made: '{name}' changed since you read it (by the user or "
                             f"another program). Its current content is below; "
                             + ("call write_function again with code that fits it." if by_code else "call the tool again with an old_string that matches it.")
@@ -272,9 +281,9 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
             return f"Error: '{ws.display(p)}' is a folder"
         if p.exists():
             try:
-                check_fresh(p, ws.display(p))
+                check_fresh(p, ws.display(p), "write_file")
             except EditError as e:
-                return f"Error: {e}. (write_file replaces the whole file; for small changes use edit_file)"
+                return f"Error: {e}"
             try:
                 keeps_working(p, ws.display(p), p.read_bytes(), content.encode("utf-8"))
             except EditError as e:
