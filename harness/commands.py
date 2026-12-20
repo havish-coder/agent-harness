@@ -243,6 +243,18 @@ def _btw(session, args):
         return f"/btw: {e}"
 
 
+def _advisor(session, args):
+    """/advisor [on|off]: switch the reviewer on or off for this session, and say how it is set and how many reviews ran."""
+    s, word = session.settings, args.strip().lower()
+    if word in ("on", "off"):
+        s.advisor = word == "on"
+    elif word:
+        return "usage: /advisor [on|off]"
+    return (f"advisor: {'on' if s.advisor else 'off'}; a review every {s.advisor_every} tool calls, at most {s.advisor_max} per request; "
+            f"reviewer: {s.advisor_provider or s.provider} / {s.advisor_model or s.model or 'the session model'}; "
+            f"{session.advisor.reviews_total} reviews so far")
+
+
 def _rename(session, args):
     """/rename TITLE: name this chat."""
     title = " ".join(args.split())
@@ -1001,6 +1013,8 @@ def builtin_commands() -> list[Command]:
         Command("why", "what blocked the last calls that did not run: the rule, the mode, the workspace edge, a hook, or your own no", run=_why),
         Command("btw", "ask a side question; the answer never enters the chat (it works while a request runs on the web page)", run=_btw,
                 argument_hint="QUESTION"),
+        Command("advisor", "a second model reviews the conversation every few tool calls and may send one correction: on, off, or show its settings",
+                run=_advisor, argument_hint="[on|off]"),
         Command("rename", "name this chat", run=_rename, argument_hint="TITLE"),
         Command("fork", "copy this chat into a new one and carry on there", run=_fork, argument_hint="[TITLE]"),
         Command("undo", "put back the files the last request changed", run=_undo, argument_hint="[show|force]"),

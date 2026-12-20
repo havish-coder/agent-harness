@@ -179,6 +179,8 @@ def event_json(kind: str, data) -> dict | None:
         return {"type": kind, "name": name, "what": what, "info": call_json(info) if what == "tool_call" else info}
     if kind == "rolled_back":
         return {"type": kind}
+    if kind == "advisor":                # "no_change" is not shown: only a correction is
+        return None if data == "no_change" else {"type": "note", "text": f"advisor: {data}", "warn": True}
     if kind in NOTES:
         return {"type": "note", "text": NOTES[kind](data), "warn": kind == "not_run" or bool(getattr(data, "degraded", False))}
     return None

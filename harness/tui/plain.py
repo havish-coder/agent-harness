@@ -138,6 +138,9 @@ class PlainUI:
         elif kind in ("recovered_call", "saving_code"):
             self.end_line()
             print(f"{DIM}  ({RECOVERED.format(name=data.name) if kind == 'recovered_call' else SAVING.format(name=data.arguments['path'])}){RESET}")
+        elif kind == "advisor" and data != "no_change":
+            self.end_line()
+            print(f"{YELLOW}  advisor: {data.splitlines()[0]}{RESET}")
         elif kind == "not_run":
             self.pending_warn = "  " + data         # printed by answer(), after the answer: a reprinted answer must not bury it
         elif kind == "proof":

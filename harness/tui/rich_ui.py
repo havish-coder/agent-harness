@@ -214,6 +214,11 @@ class RichUI:
             self.stop_live()
             self.console.print(Text("  ↺ " + (RECOVERED.format(name=data.name) if kind == "recovered_call" else SAVING.format(name=data.arguments["path"])), style=self.dim))
             self.start_spinner()
+        elif kind == "advisor" and data != "no_change":
+            self.stop_spinner()
+            self.stop_live()
+            self.console.print(Text(f"  advisor: {data.splitlines()[0]}", style=self.pick("hud.warn", "yellow")))
+            self.start_spinner()
         elif kind == "not_run":
             self.stop_spinner()
             self.stop_live()

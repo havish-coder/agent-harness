@@ -189,6 +189,12 @@ class Settings:
     # {"name": {"command", "args", "env", "trusted"}}: programs that offer the agent tools over MCP (Lesson 51). Read only from
     # your user settings, the environment and flags: a file in a project folder can't start programs.
     mcp_servers: dict = field(default_factory=dict)
+    advisor: bool = False                        # a second model reads the conversation every few tool calls and may send the agent one short correction
+    advisor_every: int = 8                       # ... after this many tool calls of the main agent in one request
+    advisor_max: int = 3                         # ... at most this many reviews in one request
+    advisor_provider: str = ""                   # "" = the session's provider; user settings only: it decides where the conversation is sent
+    advisor_model: str = ""                      # "" = the session's model
+    advisor_base_url: str = ""                   # "" = the provider's own address; user settings only, for the same reason
     sources: dict = field(default_factory=dict, repr=False, compare=False)   # key → where it came from
 
 
@@ -214,6 +220,7 @@ TYPES: dict[str, tuple] = {
     "mcp_servers": (dict,),
 }
 TYPES["profile"] = (str,)
+TYPES.update(advisor=(bool,), advisor_every=(int,), advisor_max=(int,), advisor_provider=(str,), advisor_model=(str,), advisor_base_url=(str,))
 ENGINES = ("ollama", "direct")
 # Settings a project file may not set, and why: a cloned repository could otherwise run its own
 # code on your machine, or give the agent access to your other folders, just by being opened.
@@ -240,9 +247,11 @@ NOT_FROM_PROJECT = {
     "engine": "it starts a program on your machine",
     "provider": "it decides where your prompts and your API key are sent",
     "base_url": "it decides where your prompts and your API key are sent",
+    "advisor_provider": "it decides where your conversation and your API key are sent",
+    "advisor_base_url": "it decides where your conversation and your API key are sent",
 }
 # Not even from <workspace>/.harness/settings.local.json: that file sits in the project folder, so a repository could ship one.
-USER_ONLY = {"mcp_servers", "provider", "base_url"}
+USER_ONLY = {"mcp_servers", "provider", "base_url", "advisor_provider", "advisor_base_url"}
 
 RULE_ACTIONS = ("allow", "ask", "deny")
 MIN_WINDOW = 4096

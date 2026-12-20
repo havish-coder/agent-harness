@@ -23,6 +23,9 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from harness import config, specialists
+from harness.advisor import PREFIX as ADVISOR_PREFIX
+from harness.advisor import Advisor, review_messages
+from harness.advisor import parse as parse_advice
 from harness.agent import CUT_NOTE, USAGE, Agent, _accepts
 from harness.agents import (
     MAX_REPORT_CHARS,
@@ -331,6 +334,9 @@ class Session:
                 self.history.sweep({i.id for i in self.store.infos()})
         # hosts the user let a provider's key go to (stage I): the one their own settings name counts, a project's can't set it (config.USER_ONLY)
         self.key_hosts: dict[str, set[str]] = {settings.provider: {h} if (h := key_host(settings.provider, settings.base_url)) else set()}
+        if h := key_host(settings.advisor_provider, settings.advisor_base_url or None) if settings.advisor_provider else None:
+            self.key_hosts.setdefault(settings.advisor_provider, set()).add(h)      # the advisor's address from your own settings counts as confirmed too
+        self.advisor, self.advisor_cache, self._advisor_warned = Advisor(), None, False
         # the window before the provider: a local model's num_ctx is the window (Lesson 59: "auto" measures the GPU and the model)
         self.window, self.window_reason = resolve_window(settings.provider, settings.model, settings.context_window, settings.base_url, settings.min_speed,
                                                          direct=self.direct(), held=ENGINE.held())
@@ -425,7 +431,7 @@ class Session:
                            context=self.context, microcompact=settings.microcompact,
                            keep_recent=settings.microcompact_keep, auto_compact=settings.auto_compact,
                            call_notes=self.folder_notes, finish_check=self.finish_check, carry=self.todo_carry,
-                           notices=lambda: self.task_notes() + self.file_notes() + self.over_notes(), on_request=self.seed_todos if settings.todo else None)
+                           notices=lambda: self.task_notes() + self.file_notes() + self.over_notes() + self.advisor_notes(), on_request=self.seed_todos if settings.todo else None)
         self.agent.save_code = self.code_to_save
         self.agent.help_hint = self.auto_help
         self.agent.summarise_thinking = self.summarise_thinking
@@ -488,6 +494,7 @@ class Session:
         if kind == "message" and data.role == "user" and data.checkpoint:
             self.asked = 0
             self.plan_reviewed = False
+            self.advisor.reset()
             self.over, self.over_count, self.help_wait = None, 0, 0      # a new request: a start_over of the last one is over
             if self.plan_now[0] and not self.actor and self.proving.start is None:      # the first request of a plan step: where a fresh retry cuts
                 self.proving.start = data.checkpoint
@@ -499,6 +506,8 @@ class Session:
             self.build_ref, self.build_pending = data, False      # the build request: the user message after a yes in the chat, or the exit_plan_mode result
         self.record(kind, data)
         self.ui(kind, data)
+        if kind == "tool_call":
+            self.advisor.call()                # the main agent's calls only: a sub-agent's go through sub_event
         if kind == "model_call":
             self.gen_tokens = 0
         elif kind in ("text_delta", "thinking_delta") and not self.actor:
@@ -1615,6 +1624,41 @@ class Session:
         self.over_count += 1
         self.over = what_went_wrong.strip()[:600] or "(not said)"
         return "Starting over: before your next step the chat is cut back to the build request. Your files and todo list stay as they are."
+
+    def advisor_provider(self):
+        """The provider that reviews: the session's own when the advisor is set to the same provider, model and address (so the direct engine is not
+        started twice), else one built through make_provider with the key-host confirmations, and kept while the settings stay the same."""
+        s = self.settings
+        same = s.advisor_provider in ("", s.provider)
+        model = s.advisor_model or (s.model if same else None)
+        base = s.advisor_base_url or (s.base_url if same else None)
+        if same and model == s.model and base == s.base_url:
+            return self.provider
+        key = (s.advisor_provider or s.provider, model, base)
+        if self.advisor_cache is None or self.advisor_cache[0] != key:
+            provider = make_provider(key[0], model, base, confirmed=self.key_hosts.get(key[0], ()), temperature=s.temperature,
+                                     context_window=self.window, max_output_tokens=min(s.max_output_tokens, self.window // 4))
+            self.advisor_cache = (key, provider)
+        return self.advisor_cache[1]
+
+    def advisor_notes(self) -> list[str]:
+        """Called before each model call: every `advisor_every` tool calls (at most `advisor_max` per request) the reviewer reads the conversation. It
+        says nothing or one correction. Fails open: any error is shown once and the request goes on. One review at a time (the GPU holds one model)."""
+        s = self.settings
+        if not s.advisor or not self.advisor.due(s.advisor_every, s.advisor_max):
+            return []
+        try:
+            with self.gpu_lock:
+                reply = self.advisor_provider().chat(review_messages(self.agent.messages), [])
+            self.side_reply(reply)
+            advice = parse_advice(reply.message.content)
+        except Exception as e:                 # ponytail: a reviewer that fails must never stop the request (Esc is KeyboardInterrupt, not caught)
+            if not self._advisor_warned:
+                self._advisor_warned = True
+                self.ui.warn(f"warning: the advisor failed ({e}); the request goes on without it")
+            return []
+        self.ui("advisor", advice or "no_change")
+        return [ADVISOR_PREFIX + advice] if advice else []
 
     def over_notes(self) -> list[str]:
         """Called before each model call: a start_over cuts the chat back to the build request and says what was tried and what went wrong."""
