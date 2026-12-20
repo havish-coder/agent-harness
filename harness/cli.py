@@ -363,6 +363,9 @@ def main(argv=None):
     if argv[:1] == ["mcp-serve"]:                              # H4: `harness mcp-serve`, an MCP server another agent starts; stdout is the protocol
         from harness.mcp_server import main as mcp_serve_main
         sys.exit(mcp_serve_main(argv[1:]))
+    if argv[:1] == ["acp"]:                                    # H3: `harness acp`, an Agent Client Protocol agent an editor starts; stdout is the protocol
+        from harness.acp import main as acp_main
+        sys.exit(acp_main(argv[1:]))
     args = parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
     headless = args.print is not None
