@@ -282,6 +282,7 @@ class Session:
         self.journal = JournalFile(ws.root)
         self.damaged_notes: set = set()
         self.journal_doc: Journal | None = None      # what the journal said when this chat started
+        self.batch_spawns = {"n": 0}      # sub-agents delegate_batch started in this request
         self.turn_changed = False        # did a tool change something in this turn?
         self.unjournaled = False         # changes made since the journal was last updated
         self.journal_declined = False    # the user said "not now" in this chat
@@ -388,7 +389,7 @@ class Session:
             tools = tools + make_skill_tools(lambda: self.skills)
         if settings.subagents:
             self.agents = self.read_agents()
-            tools = tools + make_agent_tools(self.delegate, self.agents)
+            tools = tools + make_agent_tools(self.delegate, self.agents, self.batch_spawns)
         tools = tools + make_plan_tools(self.review_plan, lambda: self.permissions.mode == "plan")
         for t in tools:
             if t.name == "edit_file":
@@ -431,7 +432,7 @@ class Session:
                            context=self.context, microcompact=settings.microcompact,
                            keep_recent=settings.microcompact_keep, auto_compact=settings.auto_compact,
                            call_notes=self.folder_notes, finish_check=self.finish_check, carry=self.todo_carry,
-                           notices=lambda: self.task_notes() + self.file_notes() + self.over_notes() + self.advisor_notes(), on_request=self.seed_todos if settings.todo else None)
+                           notices=lambda: self.task_notes() + self.file_notes() + self.over_notes() + self.advisor_notes(), on_request=self.request_started)
         self.agent.save_code = self.code_to_save
         self.agent.help_hint = self.auto_help
         self.agent.summarise_thinking = self.summarise_thinking
@@ -819,9 +820,9 @@ class Session:
         if not self.settings.subagents:
             return
         self.agents = self.read_agents()
-        tool = self.agent.tools.get("delegate")
-        if tool is not None:
-            tool.description = tool.description.split("\n\nAgents:\n")[0] + "\n\nAgents:\n" + agents_text(self.agents)
+        for tool in (self.agent.tools.get("delegate"), self.agent.tools.get("delegate_batch")):
+            if tool is not None:
+                tool.description = tool.description.split("\n\nAgents:\n")[0] + "\n\nAgents:\n" + agents_text(self.agents)
 
     def subagent_prompt(self, defn: AgentDef) -> str:
         """What a sub-agent is told: its definition, the untrusted-content rule, the project's notes and a short listing of the workspace."""
@@ -1841,6 +1842,11 @@ class Session:
         if not found:
             return None
         return FAIL_NUDGE.format(status=f"exit {found[1]}" if found[1] else "it timed out")
+
+    def request_started(self, request: str) -> str | None:
+        """Runs when a request starts: the batch's sub-agent budget starts over, then the todo list is seeded (when todos are on)."""
+        self.batch_spawns["n"] = 0
+        return self.seed_todos(request) if self.settings.todo else None
 
     def seed_todos(self, request: str) -> str | None:
         """A request with three or more numbered items becomes the todo list, written by the harness (measured: a small model almost never writes one itself).
