@@ -238,7 +238,7 @@ def test_a_cloud_model_gets_its_own_window(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "USER_DIR", tmp_path / "home")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
     s = Session(Settings(provider="anthropic", model="claude-sonnet-5-5"), Workspace(tmp_path), Quiet(), PlainApprover())
-    assert s.context.window == 200_000 and s.status()["context_window"] == 200_000
+    assert s.window == 200_000 and s.context.window == 128_000 and s.status()["context_window"] == 128_000      # planned against 128K of the 200K window
 
 
 def test_the_status_estimate_grows_with_the_conversation(session):

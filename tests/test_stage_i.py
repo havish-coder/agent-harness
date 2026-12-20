@@ -418,7 +418,7 @@ def test_a_missing_key_is_asked_for_hidden_saved_and_the_provider_switched(tmp_p
     assert out.startswith("now: gemini · gemini-3.5-flash-lite · window 1,000,000 (auto: 1,000,000 (the model's window))")
     assert ui.asked == ["GEMINI_API_KEY (typed hidden, saved in ~/.harness/.env; Enter cancels):"]
     assert f"GEMINI_API_KEY={ODD}" in (config.USER_DIR / ".env").read_text(encoding="utf-8") and ODD not in out
-    assert s.provider.model == "gemini-3.5-flash-lite" and s.context.window == 1_000_000 and s.agent.messages[-1].content == "hello"
+    assert s.provider.model == "gemini-3.5-flash-lite" and s.context.window == 128_000 and s.agent.messages[-1].content == "hello"
     log = json.dumps(s.audit_log.tail(50))
     assert ODD not in log and {"kind": "key_set", "provider": "gemini"}.items() <= next(e for e in s.audit_log.tail(50) if e["kind"] == "key_set").items()
     for path in [p for p in config.USER_DIR.rglob("*") if p.is_file() and p.name != ".env"] + list((tmp_path / "proj").rglob("*")):
@@ -491,7 +491,7 @@ def test_switching_provider_keeps_the_chat_drops_the_extra_and_recomputes_everyt
     assert len(s.agent.messages) == before and call.extra == {}                              # the chat stays; Gemini's signature of another provider goes
     assert (s.settings.provider, s.settings.fallback_model, s.settings.plan_model, s.settings.summary_model) == ("gemini", None, None, "")
     assert s.provider.fallback is None and s.model_before_plan is None and s.agent.context is s.context is not old_context
-    assert s.context.window == 1_000_000 and s.context.calibrator.ratio == 1.0 and s.window == 1_000_000
+    assert s.context.window == 128_000 and s.context.calibrator.ratio == 1.0 and s.window == 1_000_000      # planned against 128K of the 1M window
     assert tools_base.SCALE == 4 and s.costs.provider == "gemini" and s.costs.default_model == "gemini-3.5-flash-lite"
     assert {e["kind"] for e in s.audit_log.tail(5)} >= {"provider"} and KEY not in json.dumps(s.audit_log.tail(50))
 
@@ -570,3 +570,43 @@ def test_window_reasons_for_the_known_cloud_models():
     assert resolve_window("gemini", "gemini-3.5-flash-lite", "auto") == (1_000_000, "auto: 1,000,000 (the model's window)")
     assert resolve_window("anthropic", "claude-sonnet-5-5", "auto")[0] == 200_000
     assert resolve_window("gemini", "gemini-3.5-flash-lite", 50_000)[0] == 50_000          # a number you set wins
+
+
+# --- context_budget: what clearing and summarising are planned against ---------------------------------------------------
+
+def test_the_budget_is_the_window_for_a_local_model_and_at_most_128k_for_a_cloud_one():
+    from harness.context.windows import CLOUD_BUDGET, planning_budget
+    assert CLOUD_BUDGET == 128_000
+    assert planning_budget("gemini", 1_000_000)[0] == 128_000 and planning_budget("anthropic", 200_000)[0] == 128_000
+    assert planning_budget("gemini", 32_000) == (32_000, "")                       # a small cloud window is not made smaller
+    for local in ("ollama", "lmstudio", "ollama-openai"):
+        assert planning_budget(local, 1_000_000) == (1_000_000, "")
+    assert planning_budget("gemini", 1_000_000, 50_000)[0] == 50_000                # a number is honoured ...
+    assert planning_budget("gemini", 1_000_000, 2_000_000)[0] == 1_000_000          # ... and capped at the window
+    assert planning_budget("ollama", 32_000, 16_000) == (16_000, "budget 16,000 of a 32,000-token window (context_budget)")
+
+
+def test_the_session_shows_the_budget_and_switch_provider_recomputes_it(tmp_path, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", KEY)
+    s = make_session(tmp_path, context_window=32768)
+    assert s.context.window == 32768 and s.budget_reason == ""
+    assert "budget" not in cmds._context(s, "")
+    s.switch_provider("gemini", "gemini-3.5-flash-lite")
+    assert s.window == 1_000_000 and s.context.window == 128_000
+    line = "budget 128,000 of a 1,000,000-token window (context_budget)"
+    assert line in cmds._context(s, "") and line in cmds._window(s, "")
+    s.switch_provider("ollama")
+    assert s.context.window == s.window and s.budget_reason == ""
+
+
+def test_a_number_for_the_budget_comes_from_the_settings(tmp_path, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", KEY)
+    s = make_session(tmp_path, context_window=32768, context_budget=20_000)
+    assert s.context.window == 20_000
+    s.switch_provider("gemini", "gemini-3.5-flash-lite")
+    assert s.context.window == 20_000 and s.context.reserve <= 5_000
+    from harness.config import ConfigError, load_settings
+    (tmp_path / "w").mkdir()
+    with pytest.raises(ConfigError, match="context_budget"):
+        load_settings(tmp_path / "w", flags={"context_budget": 100}, environ={})
+    assert load_settings(tmp_path / "w", environ={"HARNESS_CONTEXT_BUDGET": "auto"})[0].context_budget == "auto"

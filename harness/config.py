@@ -166,6 +166,7 @@ class Settings:
     microcompact: bool = True                    # replace old tool results by notes when the window fills (Lesson 38)
     microcompact_keep: int = 2                   # ... but always keep the newest this many results
     clear_old_requests: bool = True              # at each new request, replace the tool results of requests before the previous one by notes
+    context_budget: int | str = "auto"           # tokens clearing and summarising are planned against: "auto" = the window, at most 128,000 for a cloud model
     auto_compact: bool = True                    # summarise the older conversation when it nearly fills the window (Lesson 39)
     rolling_summary: bool = True                 # write the summary of a long conversation a little at a time while you are idle (scale S4)
     rolling_threshold: float = 0.6               # ... and start over from it when the conversation uses this share of the room it has
@@ -222,6 +223,7 @@ TYPES: dict[str, tuple] = {
 }
 TYPES["profile"] = (str,)
 TYPES["clear_old_requests"] = (bool,)
+TYPES["context_budget"] = (int, str)
 TYPES.update(advisor=(bool,), advisor_every=(int,), advisor_max=(int,), advisor_provider=(str,), advisor_model=(str,), advisor_base_url=(str,))
 ENGINES = ("ollama", "direct")
 # Settings a project file may not set, and why: a cloned repository could otherwise run its own
@@ -299,6 +301,8 @@ def check_layer(data: dict, where: str) -> list[str]:
         if key == "context_window" and (value != "auto" if isinstance(value, str) else value < MIN_WINDOW):
             raise ConfigError(f"{where}: 'context_window' must be \"auto\" or at least {MIN_WINDOW:,}: the tool definitions and the system prompt alone "
                               "take 2,000 to 3,500 tokens, and a quarter of the window is kept for the reply")
+        if key == "context_budget" and (value != "auto" if isinstance(value, str) else value < MIN_WINDOW):
+            raise ConfigError(f"{where}: 'context_budget' must be \"auto\" or at least {MIN_WINDOW:,} tokens")
         if key == "min_speed" and value <= 0:
             raise ConfigError(f"{where}: 'min_speed' must be above 0 (tokens a second)")
         if key == "engine" and value not in ENGINES:
@@ -402,7 +406,7 @@ def env_layer(environ) -> dict:
             continue
         kinds = TYPES[name]
         try:
-            if name == "context_window" and raw.strip().lower() == "auto":
+            if name in ("context_window", "context_budget") and raw.strip().lower() == "auto":
                 out[name] = "auto"
             elif bool in kinds:
                 out[name] = raw.strip().lower() in ("1", "true", "yes", "on")

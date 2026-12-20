@@ -9,7 +9,10 @@ from urllib.parse import urlsplit
 
 from harness.context import bench
 from harness.context.hardware import FLOOR, auto_window, model_facts, usable_memory
+from harness.usage import LOCAL_PROVIDERS
 
+CLOUD_BUDGET = 128_000               # what a cloud model's conversation is planned against: the cost of a call and a free tier's tokens a minute grow with
+                                     # every token sent again, and caching does not help the free tier's limit
 UNKNOWN_CLOUD_WINDOW = 32_000        # unknown model: assume little, so that we compact early rather than overflow
 
 WINDOWS = [                           # (model name prefix, tokens), most specific first
@@ -24,6 +27,13 @@ WINDOWS = [                           # (model name prefix, tokens), most specif
 def scale(window: int) -> float:
     """How much bigger than the 8K baseline the tools' size limits may be: 1 at 8K, 4 at 32K and above (scale S1)."""
     return min(max(window / 8192, 1), 4)
+
+
+def planning_budget(provider: str, window: int, setting="auto") -> tuple[int, str]:
+    """(budget, why): the size clearing and summarising are planned against. "auto": the whole window for a local provider, at most
+    CLOUD_BUDGET for a cloud one; a number: that, never above the window. The window itself is still what is asked of the provider."""
+    budget = min(window, setting if setting != "auto" else window if provider in LOCAL_PROVIDERS else CLOUD_BUDGET)
+    return budget, f"budget {budget:,} of a {window:,}-token window (context_budget)" if budget < window else ""
 
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}

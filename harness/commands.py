@@ -721,6 +721,8 @@ def _context(session, args):
                      + (f" (our estimate is calibrated by {status.estimated / max(status.raw, 1):.2f}x)"
                         if session.context.calibrator.samples else ""))
     lines.append(f"window: {session.window_reason} · /window changes it")
+    if session.budget_reason:
+        lines.append(f"{session.budget_reason}: clearing and summarising start from it")
     lines.append(f"prompt profile: {session.profile} ({session.profile_why}) · /prompt shows what each section costs")
     lines.append({"ok": "plenty of room", "warn": "getting full: long file reads and command output are what fills it",
                   "critical": "nearly full: the next big result may not fit", "full": "does not fit: /reset to start a new chat"}[status.level])
@@ -734,6 +736,8 @@ def _window(session, args):
     word = args.strip().lower().replace(",", "").replace("_", "")
     if not word:
         lines = [f"context window: {session.window:,} tokens ({session.window_reason})"]
+        if session.budget_reason:
+            lines.append(session.budget_reason)
         facts = model_facts(session.provider.model, session.settings.base_url) if session.settings.provider == "ollama" else None
         if facts is not None:
             lines.append(f"{facts.name}: up to {facts.max_window:,} tokens; {gb(facts.weights)} of weights + "

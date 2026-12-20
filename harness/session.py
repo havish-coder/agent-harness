@@ -69,7 +69,7 @@ from harness.context.prompt import (
 )
 from harness.context.rolling import Rolling
 from harness.context.tokens import ContextBudget, estimate_tokens
-from harness.context.windows import LOCAL_HOSTS, kv_cache_type, resolve_window, scale
+from harness.context.windows import LOCAL_HOSTS, kv_cache_type, planning_budget, resolve_window, scale
 from harness.environment import probe
 from harness.filehistory import FileHistory, clean_name, listing, outcome_text, plan_text
 from harness.hooks import Hooks, from_entries
@@ -422,7 +422,7 @@ class Session:
         month = datetime.date.today().strftime("%Y-%m")
         self.audit_log = AuditLog(config.USER_DIR / "audit" / f"{month}.jsonl", self.session_id) if settings.audit_log else None
         self._audit_warned = False
-        self.context = ContextBudget(self.window, reserve=min(settings.max_output_tokens, self.window // 4))
+        self.context = self.new_budget()
         self.shell = detect_shell(settings.shell)       # the same one run_shell uses, kept for !command (upgrade U14)
         self.shell_name = self.shell.name
         self.machine = probe(settings.base_url, self.provider.model, settings.provider)   # installed tools and models, cached for a day (upgrade U17)
@@ -2318,6 +2318,12 @@ class Session:
                 self._status_error_shown = True
             return None
 
+    def new_budget(self, calibrator=None) -> ContextBudget:
+        """The budget clearing and summarising are planned against (context_budget): the window, or less for a cloud model. Sets `budget_reason`."""
+        budget, self.budget_reason = planning_budget(self.settings.provider, self.window, self.settings.context_budget)
+        reserve = min(self.settings.max_output_tokens, budget // 4)
+        return ContextBudget(budget, reserve, calibrator=calibrator) if calibrator else ContextBudget(budget, reserve)
+
     def set_window(self, value, fresh: bool = False) -> str:
         """Change the context window while the chat goes on (Lesson 59): `value` is a number of tokens or "auto" (`fresh`: measure again,
         scale S2; it takes minutes). The model server is asked
@@ -2330,8 +2336,7 @@ class Session:
         self.provider.inner = self.make_provider(self.provider.model, main=True)
         if self.provider.fallback is not None:
             self.provider.fallback = self.make_provider(s.fallback_model)
-        self.context = self.agent.context = ContextBudget(self.window, reserve=min(s.max_output_tokens, self.window // 4),
-                                                          calibrator=self.context.calibrator)    # same model, same tokens
+        self.context = self.agent.context = self.new_budget(self.context.calibrator)    # same model, same tokens
         self.rebuild_prompt()                     # the prompt's share of the window changed
         self.apply_tool_search()
         self.audit("window", tokens=self.window, why=self.window_reason)
@@ -2413,7 +2418,7 @@ class Session:
             self.costs.owner |= {m: before["provider"] for m in self.costs.models if m not in self.costs.owner}      # what already ran is priced as it was
         self.costs.default_model = new.model
         set_scale(scale(self.window))
-        self.context = self.agent.context = ContextBudget(self.window, reserve=min(s.max_output_tokens, self.window // 4))    # new tokens: a new calibration
+        self.context = self.agent.context = self.new_budget()    # new tokens: a new calibration
         self.rebuild_prompt()
         self.apply_tool_search()
         self.audit("provider", provider=provider, model=new.model, host=urlsplit(s.base_url).hostname if s.base_url else None, window=self.window)
