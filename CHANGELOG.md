@@ -9,6 +9,9 @@ is below 1.0, minor releases may contain breaking changes.
 ## [Unreleased]
 
 ### Added
+- `delegate_batch(jobs)`: up to 6 sub-agent jobs in one call, run one after another, returned as a JSON list. A job with a JSON Schema has
+  its answer checked (stdlib validator: types, required, properties, items, enum) with one retry; a failed job is an error entry and the
+  others are kept. At most 12 sub-agent runs per request. See [sub-agents](docs/user-guide/sub-agents.md#several-jobs-at-once-delegate_batch).
 - `harness mcp-serve`: an MCP server another agent can start, with the tools `run_task(prompt, chat_id?)` and `list_chats()`. The answer comes
   with a footer (model calls, files changed, warnings, the chat id). `harness acp`: an Agent Client Protocol agent for editors. It streams the
   reply, tool calls and the to-do list as session updates and asks permission in the editor. For both, the workspace, mode, trust and model

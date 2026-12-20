@@ -40,6 +40,30 @@ Two come with the harness:
 
 The sub-agent's messages are **not** saved in the chat: the saved chat is the main conversation, with the report in it.
 
+## Several jobs at once: `delegate_batch`
+`delegate_batch(jobs)` gives up to 6 jobs to sub-agents in one call and returns a JSON list, one entry per job in order:
+`{"agent", "ok": true, "result"}` or `{"agent", "ok": false, "error"}`. A job may carry a JSON Schema. The sub-agent is then asked to end
+with only a JSON object that matches it, and the harness checks the object: types, required keys, properties, items and `enum`, nested.
+An answer that doesn't match gets one retry with the error. If the retry doesn't match either, that entry is an error and the others are
+kept.
+
+```text
+delegate_batch(jobs=[{"agent": "explore", "task": "List the functions in shop/cart.py",
+                      "schema": {"type": "object", "required": ["file", "functions"],
+                                 "properties": {"file": {"type": "string"}, "functions": {"type": "array", "items": {"type": "string"}}}}},
+                     {"agent": "explore", "task": "Where is tax applied?"}])
+```
+
+- **One after another, not in parallel.** The jobs run in turn, because a request holds the model for its whole length, a sub-agent's
+  record of the files it read replaces the main agent's while it runs, and the page has one slot for a question. On a 4 GB GPU only one
+  model runs at a time anyway ([ADR 0080](../adr/0080-a-batch-of-sub-agent-jobs-runs-in-turn-and-each-answer-is-checked.md)).
+- **Limits:** at most 6 jobs per call and 12 sub-agent runs per request (a retry counts), with results within 6,000 characters in all.
+  A sub-agent never gets `delegate` or `delegate_batch`.
+- **The same rules as `delegate`:** permissions, hooks, limits and cost. If any job read untrusted content, the whole list is fenced as
+  untrusted.
+- **A valid answer can still be wrong.** The check is of shape, not truth. On 2026-12-20, qwen3:4b-instruct returned schema-valid
+  objects for 2 of 3 jobs in each of two runs, and the function names in them were invented. Check results that matter.
+
 ## Your own agents
 A Markdown file with a short header, in `~/.harness/agents/` (yours) or `<project>/.harness/agents/` (the project's):
 

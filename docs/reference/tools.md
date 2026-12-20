@@ -17,6 +17,7 @@ Tools the model can call. Paths are relative to the workspace root.
 | `remember` | no | no | no | Save a note for later chats in this project (unless `auto_memory` is `off`). |
 | `recall` | yes | yes | yes | Show a saved note, or list them. |
 | `forget` | no | no | no | Delete a saved note. |
+| `delegate_batch` | yes | no | no | Up to 6 sub-agent jobs in one call, run in turn; a job with a JSON Schema gets its answer checked, with one retry. Returns a JSON list ([sub-agents](../user-guide/sub-agents.md#several-jobs-at-once-delegate_batch)). |
 | `delegate` | yes | no | no | Give a job to a sub-agent and get back its report (unless `subagents` is `false`). Read-only for permissions: what the sub-agent does is decided as the parent's calls are ([sub-agents](../user-guide/sub-agents.md)). |
 | `task_output` | yes | yes | yes | The end of a background task's output, and whether it is still running; `wait` waits for it to end. |
 | `task_stop` | no | no | no | Stop a background task and what it started. Deferrable. |
