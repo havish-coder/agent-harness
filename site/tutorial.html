@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harness tutorial</title>
+<meta name="claude:search" content="Step-by-step tutorial for Agent Harness, from install to a first chat, permissions, plan mode, sub-agents, the web page, cloud keys, the advisor and editor servers. Dark neon cyberpunk design with numbered steps, a link row at the top and a Copy button on every command.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&amp;family=Inter:wght@400;600&amp;family=JetBrains+Mono:wght@400;700&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header"><div class="wrap">
+  <a class="logo glitch" href="index.html" data-text="AGENT//HARNESS">AGENT<b>//</b>HARNESS</a>
+  <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">MENU</button>
+  <nav class="nav" id="nav" aria-label="Main">
+    <a href="index.html">Home</a>
+    <a href="tutorial.html" aria-current="page">Tutorial</a>
+    <a href="features.html">Features</a>
+    <a href="inside.html">Inside</a>
+    <a href="limits.html">Limits</a>
+    <a href="faq.html">FAQ</a>
+    <a href="https://github.com/havish-coder/agent-harness">GitHub</a>
+  </nav>
+</div></header>
+
+<main id="main">
+<section class="pagehead"><div class="wrap">
+  <p class="kicker">Tutorial</p>
+  <h1>From install to your first fixed bug</h1>
+  <p class="lede">About 15 minutes, most of it downloading the model. Each step says what to type, what you should see, and one tip.</p>
+  <ul class="toc" aria-label="Sections">
+    <li><a href="#install">Install</a></li><li><a href="#setup">Setup</a></li><li><a href="#doctor">Doctor</a></li><li><a href="#check">Check model</a></li>
+    <li><a href="#chat">First chat</a></li><li><a href="#perms">Permissions</a></li><li><a href="#plan">Plan mode</a></li><li><a href="#todo">Todo</a></li>
+    <li><a href="#sub">Sub-agents</a></li><li><a href="#side">btw, why, continue</a></li><li><a href="#web">Web UI</a></li><li><a href="#cloud">Cloud</a></li>
+    <li><a href="#advisor">Advisor</a></li><li><a href="#serve">MCP and ACP</a></li>
+  </ul>
+</div></section>
+
+<div class="wrap">
+
+<section class="step" id="install"><div class="n">01</div><div>
+  <h2>Install</h2>
+  <p>You need Python 3.10 or newer. Install <a href="https://ollama.com/download">Ollama</a> and start it, then get the code and the default model (about 2.5 GB).</p>
+  <div class="cmd"><pre><code>git clone https://github.com/havish-coder/agent-harness.git
+cd agent-harness
+python -m venv .venv
+.venv\Scripts\activate
+pip install -e ".[tui]"</code></pre><button class="copy" type="button">Copy</button></div>
+  <div class="cmd"><pre><code>ollama pull qwen3:4b-instruct</code></pre><button class="copy" type="button">Copy</button></div>
+  <p class="label">You should see</p>
+  <p>Pip finishes and Ollama downloads the model. Check it answers:</p>
+  <div class="cmd"><pre><code>ollama run qwen3:4b-instruct "Say hello in five words."</code></pre><button class="copy" type="button">Copy</button></div>
+  <p class="tip"><b>Tip</b> On macOS or Linux, activate with <code>source .venv/bin/activate</code>. Using a cloud model? Skip the pull and go to <a href="#cloud">cloud providers</a>.</p>
+</div></section>
+
+<section class="step" id="setup"><div class="n">02</div><div>
+  <h2>Run setup</h2>
+  <div class="cmd"><pre><code>harness setup</code></pre><button class="copy" type="button">Copy</button></div>
+  <p class="label">You should see</p>
+  <p>A few questions: the provider and the model, and for Ollama the slowest speed you accept (default 25 tokens a second). It offers a quantized KV cache, then benchmarks window sizes and saves the largest one that is still fast enough. No agent runs. Answers go to <code>~/.harness/settings.json</code>.</p>
+  <p class="tip"><b>Tip</b> The window is how much of the chat the model sees at once. <code>/window 16k</code> changes it later, in a chat.</p>
+</div></section>
+
+<section class="step" id="doctor"><div class="n">03</div><div>
+  <h2>Run doctor</h2>
+  <div class="cmd"><pre><code>harness doctor</code></pre><button class="copy" type="button">Copy</button></div>
+  <p class="label">You should see</p>
+  <p>One line per check, for example:</p>
+<pre class="out"><span class="ok">ok</span>     settings  every settings layer loads
+<span class="ok">ok</span>     files  trusted-folders.json and plugins.json are readable
+<span class="ok">ok</span>     caches  no damaged caches
+<span class="ok">ok</span>     provider  provider ollama needs no key
+<span class="ok">ok</span>     ollama  Ollama answers and qwen3:4b-instruct is installed
+<span class="ok">ok</span>     git  git is on PATH</pre>
+  <p class="tip"><b>Tip</b> An <code>error</code> makes the command exit with 1. <code>harness doctor --fix</code> only moves damaged caches aside; it never touches settings, chats or keys.</p>
+</div></section>
+
+<section class="step" id="check"><div class="n">04</div><div>
+  <h2>Check the model</h2>
+  <p>Before blaming the harness for bad work, check that the model can use tools.</p>
+  <div class="cmd"><pre><code>harness --check-model qwen3:4b-instruct</code></pre><button class="copy" type="button">Copy</button></div>
+  <p class="label">You should see</p>
+  <p>This is a real run on a 4 GB laptop GPU:</p>
+<pre class="out"><span class="ok">PASS</span>  pong  7.2s  1 call  answered pong
+<span class="bad">FAIL</span>  two-step  14.7s  3 calls  did not read catalog.json and then rec-56.json; calls: list_dir(.), read_file(catalog.json)
+<span class="ok">PASS</span>  edit  12.5s  3 calls  changed greet.py and reported done
+<span class="hl">2 of 3 passed: this model struggles with tool use</span></pre>
+  <p class="tip"><b>Tip</b> A small model varies from run to run. Run the check two or three times before you decide. Nothing is saved, and the exit code is 1 if any check fails.</p>
+</div></section>
+
+<section class="step" id="chat"><div class="n">05</div><div>
+  <h2>First chat in a project folder</h2>
+  <p>The agent works in the folder you start it in and cannot reach files outside it. The repository has a sample folder with a bug to find.</p>
+  <div class="cmd"><pre><code>harness --workspace workspace</code></pre><button class="copy" type="button">Copy</button></div>
+  <p>For your own project, go to it and start there:</p>
+  <div class="cmd"><pre><code>cd my-project
+harness</code></pre><button class="copy" type="button">Copy</button></div>
+  <p>Then type:</p>
+  <div class="cmd"><pre><code>How many TODOs are in my notes?</code></pre><button class="copy" type="button">Copy</button></div>
+  <p class="label">You should see</p>
+<pre class="out">you&gt; How many TODOs are in my notes?
+  <span class="tool">→</span> read_file(path='notes.txt')
+    TODO: buy milk ...
+agent&gt; There are 3 TODOs in your notes.
+  [726 input + 32 output tokens]</pre>
+  <p class="tip"><b>Tip</b> The lines with an arrow are tool calls: the model asked, the harness ran the tool, and the model answered from the result. The first line the harness prints says how big the context window is and why.</p>
+</div></section>
+
+<section class="step" id="perms"><div class="n">06</div><div>
+  <h2>Permissions and modes</h2>
+  <p>Reading runs. Everything else asks first, with a diff for file changes. Ask for a fix:</p>
+  <div class="cmd"><pre><code>The cart subtotal in project/shop/cart.py ignores the quantity. Fix it. Then run the project's tests with run_shell to check.</code></pre><button class="copy" type="button">Copy</button></div>
+  <p class="label">You should see</p>
+<pre class="out">  ? edit_file wants to run
+    --- a/project/shop/cart.py
+    +++ b/project/shop/cart.py
+    -        return sum(price for _, price, qty in self.items)
+    +        return sum(price * qty for _, price, qty in self.items)
+    allow? [y]es / [n]o: y</pre>
+  <ul>
+    <li><code>y</code> runs it once. <code>n</code> or Enter refuses it. <code>n: use the test db</code> tells the model why.</li>
+    <li><code>a</code> remembers the answer until you quit. For a command it means that exact command.</li>
+    <li>If the question says <code>asking because ...</code>, the call touches something protected and <code>a</code> is not offered.</li>
+  </ul>
+  <p>Change the mode any time; the chat is kept:</p>
+  <div class="cmd"><pre><code>/mode accept-edits</code></pre><button class="copy" type="button">Copy</button></div>
+  <p>The modes are <code>default</code>, <code>accept-edits</code> (edits run, commands ask), <code>plan</code> and <code>bypass</code>.</p>
+  <p class="tip"><b>Tip</b> <code>/undo</code> puts the file back. Keep <code>bypass</code> for throwaway folders and containers.</p>
+</div></section>
+
+<section class="step" id="plan"><div class="n">07</div><div>
+  <h2>Plan mode</h2>
+  <p>For a bigger change, have it plan first. Nothing changes until you accept.</p>
+  <div class="cmd"><pre><code>/plan add a usage section to the README and a test for quantity 0</code></pre><button class="copy" type="button">Copy</button></div>
+  <p class="label">You should see</p>
+  <p>The agent reads, then shows a boxed plan with a goal, numbered steps and anything it is unsure about, and asks what to do:</p>
+<pre class="out">What should happen with this plan?
+  [y] Accept and implement (ask before each change) / [a] Accept and implement (accept file edits) / [r] Revise: I'll say what to change / [k] Keep planning:</pre>
+  <p class="tip"><b>Tip</b> <code>/plan off</code> leaves plan mode. Plan mode may look around with <code>ls</code>, <code>cat</code>, <code>head</code>, <code>tail</code>, <code>wc</code> and <code>grep</code>.</p>
+</div></section>
+
+<section class="step" id="todo"><div class="n">08</div><div>
+  <h2>The to-do list</h2>
+  <p>A job with several parts gets a checklist the agent must finish. Number your request with three or more lines and the harness builds the list for you.</p>
+  <div class="cmd"><pre><code>Fix the subtotal bug, add a test for quantity 0, update the README and add a changelog line</code></pre><button class="copy" type="button">Copy</button></div>
+  <p class="label">You should see</p>
+<pre class="out"><span class="tool">●</span> todo_write(todos=[...])
+  └ Todo list updated (0 of 4 done):
+    [~] 1. Fix the subtotal bug in cart.py
+    [ ] 2. Add a test that quantity 0 raises ValueError
+    [ ] 3. Add a Usage section to the README
+    [ ] 4. Add a changelog line</pre>
+  <p class="tip"><b>Tip</b> If the agent tries to finish with items still open, it is sent back to work. The to-do tool never asks for approval; it changes nothing on your computer.</p>
+</div></section>
+
+<section class="step" id="sub"><div class="n">09</div><div>
+  <h2>Sub-agents</h2>
+  <p>A sub-agent reads in a conversation of its own and hands back a few lines, so the main chat stays small. Ask for one by name:</p>
+  <div class="cmd"><pre><code>use the explore agent to find every use of TAX_RATE</code></pre><button class="copy" type="button">Copy</button></div>
+  <p class="label">You should see</p>
+<pre class="out"><span class="tool">●</span> delegate(agent='explore', task='Find every use of TAX_RATE and apply_tax ...')
+  <span class="tool">↳</span> explore: Find every use of TAX_RATE and apply_tax ...
+      · grep(pattern='TAX_RATE|apply_tax')
+      · read_file(path='project/shop/pricing.py')
+      · read_file(path='project/shop/cart.py')
+  <span class="tool">↳</span> explore finished: 3 tool calls, ~2,100 tokens, 19 s</pre>
+  <p>For several jobs in one call there is <code>delegate_batch</code>: up to 6 jobs, a JSON list back, an optional JSON Schema per job. The model calls it; you can ask for it by name.</p>
+  <p class="tip"><b>Tip</b> <code>explore</code> is read-only. Jobs in a batch run one after another. A schema checks the answer's shape, not its truth: <a href="limits.html">see the limits</a>.</p>
+</div></section>
+
+<section class="step" id="side"><div class="n">10</div><div>
+  <h2>/btw, /why and /continue</h2>
+  <div class="cmd"><pre><code>/btw what does apply_tax do again?</code></pre><button class="copy" type="button">Copy</button></div>
+  <p><code>/btw</code> is a side question answered from the chat so far, with no tools. Nothing is kept: not in the chat, the log, the journal or memory.</p>
+  <div class="cmd"><pre><code>/why</code></pre><button class="copy" type="button">Copy</button></div>
+  <p><code>/why</code> lists the last 10 calls that did not run, newest first: who said no (a rule and its file, the mode, the workspace edge, a hook, or you), the reason, and one next step.</p>
+  <div class="cmd"><pre><code>/continue</code></pre><button class="copy" type="button">Copy</button></div>
+  <p>After a crash, resume the chat with <code>harness -c</code> (or <code>/resume</code>). It tells you if the last request never ended. <code>/continue</code> has the agent check the current state, then carry on.</p>
+  <p class="tip"><b>Tip</b> Press Esc to stop the model; your next message goes on from there. On the web page <code>/btw</code> also works while a request runs.</p>
+</div></section>
+
+<section class="step" id="web"><div class="n">11</div><div>
+  <h2>The web UI</h2>
+  <div class="cmd"><pre><code>harness --web --workspace workspace</code></pre><button class="copy" type="button">Copy</button></div>
+  <p class="label">You should see</p>
+  <p>An address with a key in it, printed and opened in your browser. You get the conversation streaming in the middle, a live run graph beside it, commands printing below, and <b>Yes</b> or <b>No</b> under each diff. Messages typed while it works wait in a queue.</p>
+  <p class="tip"><b>Tip</b> The server listens on this computer only and needs the key in the address. Ctrl+C in its terminal stops it. <code>--no-browser</code> prints the address without opening it.</p>
+</div></section>
+
+<section class="step" id="cloud"><div class="n">12</div><div>
+  <h2>Cloud providers and keys</h2>
+  <p>List every provider and whether its key is set:</p>
+  <div class="cmd"><pre><code>/provider</code></pre><button class="copy" type="button">Copy</button></div>
+  <p>Enter a key. You type it hidden, nothing is echoed, and it is saved in <code>~/.harness/.env</code>:</p>
+  <div class="cmd"><pre><code>/key gemini</code></pre><button class="copy" type="button">Copy</button></div>
+  <p>Switch, keeping the chat:</p>
+  <div class="cmd"><pre><code>/provider gemini MODEL</code></pre><button class="copy" type="button">Copy</button></div>
+  <p class="label">You should see</p>
+<pre class="out">  ollama         no key needed
+  anthropic      key ANTHROPIC_API_KEY: missing
+* gemini         key GEMINI_API_KEY: ~/.harness/.env
+now: gemini · gemini-3.5-flash-lite · window 1,000,000</pre>
+  <p class="tip"><b>Tip</b> There is no <code>/key NAME VALUE</code> form on purpose: a key on a command line stays in shell history. Cloud providers need <code>--model</code> or a model in <code>/provider</code>, and the model must support tool calling. Mind your quota: <a href="limits.html">see the limits</a>.</p>
+</div></section>
+
+<section class="step" id="advisor"><div class="n">13</div><div>
+  <h2>The advisor</h2>
+  <p>An optional reviewer that reads the chat every few tool calls and sends one short correction, or nothing. It is off by default.</p>
+  <div class="cmd"><pre><code>/advisor on</code></pre><button class="copy" type="button">Copy</button></div>
+  <p class="label">You should see</p>
+<pre class="out"><span class="hl">advisor:</span> You said the tests pass, but no command ran them. Run python -m pytest -q and report what it prints.</pre>
+  <p>To make it permanent, or to pick another model, use your settings:</p>
+  <div class="cmd"><pre><code>{"advisor": true, "advisor_every": 8, "advisor_max": 3}</code></pre><button class="copy" type="button">Copy</button></div>
+  <p class="tip"><b>Tip</b> Use a stronger model than the one doing the work. A small model reviewing itself mostly adds noise. Your chat goes to the advisor's provider.</p>
+</div></section>
+
+<section class="step" id="serve"><div class="n">14</div><div>
+  <h2>MCP serve and ACP for editors</h2>
+  <p>Two commands let other programs drive the harness over standard input and output. An MCP client (another agent) starts <code>mcp-serve</code>; an editor that speaks the Agent Client Protocol starts <code>acp</code>.</p>
+  <div class="cmd"><pre><code>harness mcp-serve --workspace PATH --mode accept-edits</code></pre><button class="copy" type="button">Copy</button></div>
+  <div class="cmd"><pre><code>harness acp</code></pre><button class="copy" type="button">Copy</button></div>
+  <p>In an MCP client's settings, give the full path to <code>harness</code>, because the client starts it without your virtual environment:</p>
+  <div class="cmd"><pre><code>{"mcpServers": {"agent-harness": {"command": "C:/path/to/agent-harness/.venv/Scripts/harness.exe", "args": ["mcp-serve", "--workspace", "C:/code/my-project", "--mode", "accept-edits"]}}}</code></pre><button class="copy" type="button">Copy</button></div>
+  <p class="tip"><b>Tip</b> The other program cannot change the workspace, mode, trust or model. Nobody can be asked in MCP, so a call that needs approval is refused unless you start with <code>--mode accept-edits</code>. Both were tested only with scripted clients: <a href="limits.html">see the limits</a>.</p>
+</div></section>
+
+<section class="panel cy" style="margin:30px 0 56px">
+  <h3>Go deeper</h3>
+  <p>The <a href="features.html">feature list</a> links to a doc page for every feature. For how the pieces fit, see <a href="inside.html">how it works inside</a>. Full walkthrough: <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/getting-started.md">Getting started</a>.</p>
+</section>
+</div>
+</main>
+
+<footer class="site-footer"><div class="wrap foot">
+  <div><h3>Agent Harness</h3><p>A coding agent you can run on your own computer, and read end to end. v0.9, pre-release. MIT license.</p></div>
+  <div><h3>Site</h3><a href="tutorial.html">Tutorial</a><a href="features.html">Features</a><a href="inside.html">How it works</a><a href="limits.html">Limits</a><a href="faq.html">FAQ</a></div>
+  <div><h3>Project</h3><a href="https://github.com/havish-coder/agent-harness">Repository</a><a href="https://github.com/havish-coder/agent-harness/blob/main/docs/getting-started.md">Getting started</a><a href="https://github.com/havish-coder/agent-harness/blob/main/CHANGELOG.md">Changelog</a><a href="https://github.com/havish-coder/agent-harness/blob/main/docs/adr/README.md">Decision records</a></div>
+</div></footer>
+<script src="site.js"></script>
+</body>
+</html>

@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harness features</title>
+<meta name="claude:search" content="Every Agent Harness feature in groups: any model, plans and builds, careful edits, control and security, memory, terminal and browser, extending, and what is new since v0.9. Dark neon cyberpunk panels with clipped corners, each with a short description and a link to its documentation page.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&amp;family=Inter:wght@400;600&amp;family=JetBrains+Mono:wght@400;700&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header"><div class="wrap">
+  <a class="logo glitch" href="index.html" data-text="AGENT//HARNESS">AGENT<b>//</b>HARNESS</a>
+  <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">MENU</button>
+  <nav class="nav" id="nav" aria-label="Main">
+    <a href="index.html">Home</a>
+    <a href="tutorial.html">Tutorial</a>
+    <a href="features.html" aria-current="page">Features</a>
+    <a href="inside.html">Inside</a>
+    <a href="limits.html">Limits</a>
+    <a href="faq.html">FAQ</a>
+    <a href="https://github.com/havish-coder/agent-harness">GitHub</a>
+  </nav>
+</div></header>
+
+<main id="main">
+<section class="pagehead"><div class="wrap">
+  <p class="kicker">Features</p>
+  <h1>What it can do</h1>
+  <p class="lede">A coding agent is a model in a loop with tools. These are the parts that keep the loop useful and safe. Each card links to its documentation.</p>
+  <ul class="toc" aria-label="Groups">
+    <li><a href="#models">Any model</a></li><li><a href="#plans">Plans and builds</a></li><li><a href="#edits">Careful edits</a></li><li><a href="#control">Control and security</a></li>
+    <li><a href="#memory">Remembers</a></li><li><a href="#surfaces">Terminal and browser</a></li><li><a href="#extend">Extending</a></li><li><a href="#new">New since v0.9</a></li>
+  </ul>
+</div></section>
+
+<div class="wrap">
+
+<section class="fgroup band" id="models">
+  <h2>Works with any model</h2>
+  <div class="flist">
+    <div class="panel"><h3>Local models</h3><p>Ollama on your own GPU, or the direct engine, which keeps part of the model in RAM so long chats fit a small GPU.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/models.md">models.md</a></div>
+    <div class="panel cy"><h3>Cloud models</h3><p>Anthropic (with prompt caching), Gemini, OpenAI, OpenRouter, Groq, LM Studio, or any OpenAI-compatible server. Switch with <code>/provider</code>; the chat carries on.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/providers.md">providers.md</a></div>
+    <div class="panel"><h3>Planning model</h3><p>A thinking model for planning and a fast one for building (<code>plan_model</code>). A thinking reply that runs out of room is summarised so the model goes on.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/plan-mode.md">plan-mode.md</a></div>
+    <div class="panel cy"><h3>Retries and cost</h3><p>Retries wait as long as the server asks. A fallback model, and token and cost tracking per turn.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/audit-and-limits.md">audit-and-limits.md</a></div>
+  </div>
+</section>
+
+<section class="fgroup band" id="plans">
+  <h2>Plans and builds</h2>
+  <div class="flist">
+    <div class="panel"><h3>Plan mode</h3><p>Ends only with your choice: accept and build, edit the plan, ask for changes, or keep planning.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/plan-mode.md">plan-mode.md</a></div>
+    <div class="panel cy"><h3>A to-do list</h3><p>Made from the plan. The agent works through it and is sent back if it stops with items open.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/todo.md">todo.md</a></div>
+    <div class="panel"><h3>Help when stuck</h3><p><code>harness_help</code> lists what fits the problem. <code>search_error</code>, <code>undo_file</code>, <code>start_over</code> and <code>check_command</code> are the ways out. Repeating the same failing call or error is noticed and stopped.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/reference/tools.md">tools.md</a></div>
+    <div class="panel cy"><h3>Sub-agents</h3><p>Helpers with their own conversations, same permissions as the main agent.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/sub-agents.md">sub-agents.md</a></div>
+    <div class="panel"><h3>Background commands</h3><p>A program that keeps running, or opens a window, runs in the background.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/background-tasks.md">background-tasks.md</a></div>
+    <div class="panel cy"><h3>Skills and code map</h3><p>Skills load when a task needs them. A code graph in SQLite answers where things are, so it reads a few line ranges instead of whole files.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/code-graph.md">code-graph.md</a></div>
+  </div>
+</section>
+
+<section class="fgroup band" id="edits">
+  <h2>Edits code carefully</h2>
+  <div class="flist">
+    <div class="panel"><h3>Exact edit tools</h3><p><code>read_file</code>, <code>grep</code>, <code>glob</code>, <code>edit_file</code>, <code>write_file</code>, and <code>write_function</code>, which puts a whole function into a Python file and leaves the rest alone.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/reference/tools.md">tools.md</a></div>
+    <div class="panel cy"><h3>Guards on every edit</h3><p>No edit to a file the agent has not read, or that changed since. An edit that would break a Python file's syntax is refused. An edit that removes a function says so.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/reference/tools.md">tools.md</a></div>
+    <div class="panel"><h3>Undo</h3><p>Every change is saved first, so <code>/undo</code> and <code>/rewind</code> put it back, and never over your own later edits.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/undo.md">undo.md</a></div>
+  </div>
+</section>
+
+<section class="fgroup band" id="control">
+  <h2>Keeps you in control</h2>
+  <div class="flist">
+    <div class="panel"><h3>Permission modes and rules</h3><p><code>default</code>, <code>accept-edits</code>, <code>plan</code>, <code>bypass</code>, plus your own allow, ask and deny rules.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/permissions.md">permissions.md</a></div>
+    <div class="panel cy"><h3>Workspace boundary</h3><p>File tools reach only the folder you started in, however a path is written.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/workspace.md">workspace.md</a></div>
+    <div class="panel"><h3>Commands are read first</h3><p>The risks are named in the question, and your secrets are kept out of the command's environment. An OS sandbox exists on Linux and macOS.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/sandbox.md">sandbox.md</a></div>
+    <div class="panel cy"><h3>Untrusted content</h3><p>Web pages and files from a folder you do not trust are fenced off, and after reading them the agent asks again before acting.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/untrusted-content.md">untrusted-content.md</a></div>
+    <div class="panel"><h3>Keys stay put</h3><p>API keys go only to their own provider's server and are hidden everywhere.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/providers.md">providers.md</a></div>
+    <div class="panel cy"><h3>Hooks, audit log, limits</h3><p>Hooks tighten rules, never loosen them. A hash-chained audit log records what the agent did. Per-chat limits on steps, tokens and cost.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/audit-and-limits.md">audit-and-limits.md</a></div>
+  </div>
+</section>
+
+<section class="fgroup band" id="memory">
+  <h2>Remembers</h2>
+  <div class="flist">
+    <div class="panel"><h3>Saved chats</h3><p><code>-c</code> and <code>/resume</code> carry on. <code>/fork</code> branches off.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/chats.md">chats.md</a></div>
+    <div class="panel cy"><h3>Notes and journal</h3><p>Project notes in <code>HARNESS.md</code>, notes the agent keeps for itself, and a project journal so a new chat starts where the last one stopped.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/journal.md">journal.md</a></div>
+    <div class="panel"><h3>The chat always fits</h3><p>Old tool results are cleared, then the conversation is summarised.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/context.md">context.md</a></div>
+  </div>
+</section>
+
+<section class="fgroup band" id="surfaces">
+  <h2>Terminal and browser</h2>
+  <div class="flist">
+    <div class="panel"><h3>Terminal</h3><p>Markdown while it streams, highlighted diffs, line editing and history, slash commands, your own commands as Markdown files, output styles, a status line.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/terminal.md">terminal.md</a></div>
+    <div class="panel cy"><h3>Web UI</h3><p>The conversation as Markdown, a live run graph, files, terminal output, the to-do list, approvals with diffs, chats, projects, models and settings. It listens on 127.0.0.1 only, with a key per start.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/web-ui.md">web-ui.md</a></div>
+    <div class="panel"><h3>From a script</h3><p><code>harness -p "PROMPT"</code> runs one request and exits, with text or JSON output and a cost limit.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/headless.md">headless.md</a></div>
+  </div>
+</section>
+
+<section class="fgroup band" id="extend">
+  <h2>Extending</h2>
+  <div class="flist">
+    <div class="panel"><h3>MCP servers</h3><p>Connect tools from MCP servers. They start at their first tool call.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/mcp.md">mcp.md</a></div>
+    <div class="panel cy"><h3>Plugins</h3><p>Commands, skills, agents and styles in one step, with options you set. Plugins are text only.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/plugins.md">plugins.md</a></div>
+    <div class="panel"><h3>Git worktrees</h3><p>A worktree per session, removed only if nothing is lost.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/worktrees.md">worktrees.md</a></div>
+  </div>
+</section>
+
+<section class="fgroup band" id="new">
+  <h2>New since v0.9 <span class="tag new">Unreleased</span></h2>
+  <div class="flist">
+    <div class="panel ac"><h3>--check-model</h3><p>Three small tasks in throwaway folders show whether a model can use tools. Each prints PASS or FAIL, its time and its calls.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/models.md#checking-a-model">models.md</a></div>
+    <div class="panel ac"><h3>Loop guard</h3><p>When a reply keeps repeating itself, the harness stops it and tells the model, at most twice a request. The repeated part is not kept in the chat.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/models.md#when-a-reply-repeats-itself">models.md</a></div>
+    <div class="panel ac"><h3>Code-in-commands rule</h3><p>A command that carries code in its command line, such as <code>python -c</code>, is flagged, and an approval for it cannot be remembered with "always".</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/permissions.md">permissions.md</a></div>
+    <div class="panel ac"><h3>/btw</h3><p>A side question answered from the chat so far, with no tools. Nothing is kept.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/commands.md">commands.md</a></div>
+    <div class="panel ac"><h3>Crash resume and /continue</h3><p>The saved chat marks where each request starts and ends. Resuming one that never ended says so, and <code>/continue</code> checks the current state before going on.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/chats.md#a-request-that-never-finished">chats.md</a></div>
+    <div class="panel ac"><h3>/why</h3><p>The last 10 calls that did not run, with who said no, the reason, and one next step.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/commands.md">commands.md</a></div>
+    <div class="panel ac"><h3>utility_model</h3><p>A model for small side jobs. The thinking summary uses it when <code>summary_model</code> is empty.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/configuration.md">configuration.md</a></div>
+    <div class="panel ac"><h3>harness doctor</h3><p>Checks settings, damaged caches, a cloud key (only its name is shown), Ollama, the model's tool support and <code>git</code>. One line per check, with what to do.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/reference/cli.md#harness-doctor">cli.md</a></div>
+    <div class="panel ac"><h3>Small-model profile</h3><p>Setting <code>profile</code>: <code>small</code> gives the system prompt 15% of the window instead of 25%. <code>auto</code> picks it for local models of 8B parameters or fewer. Tools do not change.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/adr/0077-a-small-model-gets-a-smaller-prompt-not-fewer-tools.md">ADR 0077</a></div>
+    <div class="panel ac"><h3>Advisor</h3><p>Reads the conversation every few tool calls and sends one short correction, or nothing. It can use another provider or model.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/advisor.md">advisor.md</a></div>
+    <div class="panel ac"><h3>Better compaction</h3><p>Summaries use fixed headings, including Pending asks and Unverified. Your requests are added word for word. You are told when a summary may have lost detail.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/context.md">context.md</a></div>
+    <div class="panel ac"><h3>delegate_batch</h3><p>Up to 6 sub-agent jobs in one call, run one after another, returned as a JSON list. A job with a JSON Schema has its answer checked, with one retry.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/sub-agents.md#several-jobs-at-once-delegate_batch">sub-agents.md</a></div>
+    <div class="panel ac"><h3>harness mcp-serve</h3><p>An MCP server another agent can start, with the tools <code>run_task</code> and <code>list_chats</code>.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/serving.md">serving.md</a></div>
+    <div class="panel ac"><h3>harness acp</h3><p>An Agent Client Protocol agent for editors. It streams the reply, tool calls and the to-do list, and asks permission in the editor.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/serving.md">serving.md</a></div>
+    <div class="panel ac"><h3>write_file edit-first rule</h3><p><code>write_file</code> refuses to rewrite a file of 80 lines or more when fewer than 30% of its lines change, and lists the <code>edit_file</code> calls to make instead.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/reference/tools.md#write_file">tools.md</a></div>
+    <div class="panel ac"><h3>A window per provider</h3><p>A context window written for one provider is kept only when the provider in effect is the one it was written for. <code>--provider ollama</code> no longer resets your local 32,768.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/context.md">context.md</a></div>
+  </div>
+  <p class="dim" style="margin-top:20px">Full list: the <a href="https://github.com/havish-coder/agent-harness/blob/main/CHANGELOG.md">changelog</a>.</p>
+</section>
+</div>
+</main>
+
+<footer class="site-footer"><div class="wrap foot">
+  <div><h3>Agent Harness</h3><p>A coding agent you can run on your own computer, and read end to end. v0.9, pre-release. MIT license.</p></div>
+  <div><h3>Site</h3><a href="tutorial.html">Tutorial</a><a href="features.html">Features</a><a href="inside.html">How it works</a><a href="limits.html">Limits</a><a href="faq.html">FAQ</a></div>
+  <div><h3>Project</h3><a href="https://github.com/havish-coder/agent-harness">Repository</a><a href="https://github.com/havish-coder/agent-harness/blob/main/docs/getting-started.md">Getting started</a><a href="https://github.com/havish-coder/agent-harness/blob/main/CHANGELOG.md">Changelog</a><a href="https://github.com/havish-coder/agent-harness/blob/main/docs/adr/README.md">Decision records</a></div>
+</div></footer>
+<script src="site.js"></script>
+</body>
+</html>

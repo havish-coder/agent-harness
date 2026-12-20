@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How it works</title>
+<meta name="claude:search" content="How Agent Harness works inside: a layered diagram from the front doors (terminal, web, TUI) down to the agent loop, providers, tools, safety, context, extensions and memory, the steps of the permission check, and links to key decision records. Dark neon cyberpunk diagram drawn in HTML and CSS.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&amp;family=Inter:wght@400;600&amp;family=JetBrains+Mono:wght@400;700&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header"><div class="wrap">
+  <a class="logo glitch" href="index.html" data-text="AGENT//HARNESS">AGENT<b>//</b>HARNESS</a>
+  <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">MENU</button>
+  <nav class="nav" id="nav" aria-label="Main">
+    <a href="index.html">Home</a>
+    <a href="tutorial.html">Tutorial</a>
+    <a href="features.html">Features</a>
+    <a href="inside.html" aria-current="page">Inside</a>
+    <a href="limits.html">Limits</a>
+    <a href="faq.html">FAQ</a>
+    <a href="https://github.com/havish-coder/agent-harness">GitHub</a>
+  </nav>
+</div></header>
+
+<main id="main">
+<section class="pagehead"><div class="wrap">
+  <p class="kicker">Architecture</p>
+  <h1>How it works inside</h1>
+  <p class="lede">The arrows only go one way. The agent loop never prints and never imports the terminal app. Providers never see tools' code. Tools never see messages. That is why one agent can run in a terminal and on a web page.</p>
+</div></section>
+
+<div class="wrap">
+<section class="band">
+  <h2>The layers</h2>
+  <div class="stack" role="group" aria-label="Layer diagram, top to bottom">
+    <div class="layer"><b>Front doors</b>
+      <div class="row"><div class="node">cli<small>terminal app, harness/cli.py</small></div><div class="node">tui<small>rich terminal, harness/tui/</small></div><div class="node">web<small>browser page, harness/web/</small></div><div class="node">headless, mcp-serve, acp<small>other programs</small></div></div></div>
+    <div class="arrow">&darr; same Session, same events &uarr;</div>
+    <div class="layer"><b>Session hub</b>
+      <div class="row"><div class="node p">session.py<small>settings, workspace, provider, tools, agent, costs</small></div></div></div>
+    <div class="arrow">&darr; run &nbsp; | &nbsp; events &uarr;</div>
+    <div class="layer"><b>Agent loop</b>
+      <div class="row"><div class="node p">agent.py<small>call the model, run tools, keep the history</small></div><div class="node">plan, todo, stuck<small>workflow rules</small></div><div class="node">sub-agents<small>same permissions</small></div></div></div>
+    <div class="arrow">&darr; messages + tool schemas &nbsp; | &nbsp; tool calls &darr;</div>
+    <div class="grid" style="gap:10px">
+      <div class="layer"><b>Providers</b><div class="row"><div class="node">Ollama<small>native, direct engine</small></div><div class="node">cloud APIs<small>Anthropic, Gemini, OpenAI, ...</small></div></div></div>
+      <div class="layer"><b>Tools</b><div class="row"><div class="node">files<small>read, edit, write</small></div><div class="node">shell<small>commands</small></div><div class="node">web, graph<small>fetch, search, code map</small></div></div></div>
+    </div>
+    <div class="arrow">&darr; every call passes through &darr;</div>
+    <div class="layer"><b>Safety</b>
+      <div class="row"><div class="node">permissions<small>modes and rules</small></div><div class="node">path jail<small>workspace boundary</small></div><div class="node">untrusted fence<small>taint</small></div><div class="node">hooks, audit<small>hash-chained log</small></div><div class="node">sandbox<small>Linux, macOS</small></div></div></div>
+    <div class="layer"><b>Context</b>
+      <div class="row"><div class="node">window sizing<small>fits your GPU</small></div><div class="node">clear old results<small>first</small></div><div class="node">summaries<small>then compaction</small></div></div></div>
+    <div class="layer"><b>Extending</b>
+      <div class="row"><div class="node">MCP servers</div><div class="node">plugins<small>text only</small></div><div class="node">skills, agents</div><div class="node">worktrees</div></div></div>
+    <div class="layer"><b>Memory</b>
+      <div class="row"><div class="node">chats<small>append-only logs</small></div><div class="node">HARNESS.md notes</div><div class="node">agent notes</div><div class="node">journal</div><div class="node">file history<small>for /undo</small></div></div></div>
+  </div>
+  <p class="dim" style="margin-top:14px">Source of the layer names: <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/architecture.md">architecture.md</a>.</p>
+</section>
+
+<section class="band alt">
+  <h2>The permission check</h2>
+  <p class="lede dim">Before each tool call the harness decides: allow, ask, or deny. The strictest answer cannot be overruled by a looser one.</p>
+  <ol class="pipe">
+    <li>A <b>deny</b> rule refuses the call, in every mode.</li>
+    <li>A <b>protected path</b> or an <b>ask</b> rule asks, in every mode, <code>bypass</code> included.</li>
+    <li>The <b>mode</b> applies. <code>plan</code> refuses what changes the project, <code>bypass</code> runs everything else, <code>accept-edits</code> runs file edits.</li>
+    <li>An <b>allow</b> rule runs the call.</li>
+    <li>Reading runs.</li>
+    <li>Anything else asks you.</li>
+  </ol>
+  <p class="dim" style="margin-top:14px">A command line is split into the commands it would run first. A deny or ask rule matches any one of them; an allow rule must match every one. Details: <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/permissions.md">permissions.md</a>.</p>
+</section>
+
+<section class="band">
+  <h2>The loop in one line</h2>
+  <p class="lede">Call the model, run the tools it asks for, append the results. Repeat until it answers without asking for tools, or the step limit is reached. A tool error is a result, not a crash, and a turn either completes or never happened.</p>
+  <div class="flow">
+    <div><b>Request</b><span>Your message joins the history.</span></div>
+    <div><b>Model</b><span>chat(history, tool schemas).</span></div>
+    <div><b>Permission check</b><span>See the steps above.</span></div>
+    <div><b>Tool</b><span>Runs in the workspace.</span></div>
+    <div><b>Result</b><span>Appended to the history.</span></div>
+    <div><b>Answer</b><span>No tool call: done.</span></div>
+  </div>
+</section>
+
+<section class="band alt">
+  <h2>Decisions, written down</h2>
+  <p class="lede dim">80 architecture decision records say why it is built this way. Thirteen to start with:</p>
+  <div class="adr">
+    <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/adr/0002-no-agent-frameworks.md"><b>0002</b>No agent frameworks</a>
+    <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/adr/0005-approve-every-non-read-only-call.md"><b>0005</b>Approve every non-read-only call</a>
+    <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/adr/0024-deterministic-security-decisions.md"><b>0024</b>Deterministic security decisions</a>
+    <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/adr/0025-path-jail.md"><b>0025</b>Path jail</a>
+    <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/adr/0026-permission-modes-and-rules.md"><b>0026</b>Permission modes and rules</a>
+    <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/adr/0028-fence-and-taint-untrusted-content.md"><b>0028</b>Fence and taint untrusted content</a>
+    <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/adr/0037-chats-as-append-only-logs-of-messages-and-operations.md"><b>0037</b>Chats as append-only logs</a>
+    <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/adr/0043-plan-mode-ends-with-the-users-yes.md"><b>0043</b>Plan mode ends with your yes</a>
+    <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/adr/0045-sub-agents-share-permissions-not-conversations.md"><b>0045</b>Sub-agents share permissions, not conversations</a>
+    <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/adr/0052-the-page-is-plain-html-css-and-javascript.md"><b>0052</b>The page is plain HTML, CSS and JavaScript</a>
+    <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/adr/0060-plugins-are-text-with-options-installed-for-you.md"><b>0060</b>Plugins are text with options</a>
+    <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/adr/0078-an-advisor-reads-the-conversation-and-says-one-thing-or-nothing.md"><b>0078</b>An advisor says one thing or nothing</a>
+    <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/adr/0079-other-programs-drive-the-harness-over-stdio-and-change-none-of-its-rules.md"><b>0079</b>Other programs change none of its rules</a>
+  </div>
+  <p style="margin-top:16px"><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/adr/README.md">All 80 decision records &rarr;</a></p>
+</section>
+</div>
+</main>
+
+<footer class="site-footer"><div class="wrap foot">
+  <div><h3>Agent Harness</h3><p>A coding agent you can run on your own computer, and read end to end. v0.9, pre-release. MIT license.</p></div>
+  <div><h3>Site</h3><a href="tutorial.html">Tutorial</a><a href="features.html">Features</a><a href="inside.html">How it works</a><a href="limits.html">Limits</a><a href="faq.html">FAQ</a></div>
+  <div><h3>Project</h3><a href="https://github.com/havish-coder/agent-harness">Repository</a><a href="https://github.com/havish-coder/agent-harness/blob/main/docs/getting-started.md">Getting started</a><a href="https://github.com/havish-coder/agent-harness/blob/main/CHANGELOG.md">Changelog</a><a href="https://github.com/havish-coder/agent-harness/blob/main/docs/adr/README.md">Decision records</a></div>
+</div></footer>
+<script src="site.js"></script>
+</body>
+</html>

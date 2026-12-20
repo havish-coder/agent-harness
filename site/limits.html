@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harness limits</title>
+<meta name="claude:search" content="Honest shortcomings and measured numbers for Agent Harness: a 4B local model scored 1 of 10 where a cloud model scored 7 of 10, the advisor, sub-agent batches, editor servers, the Windows sandbox gap and quota use. Dark neon cyberpunk page with large yellow numbers and simple bar charts.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&amp;family=Inter:wght@400;600&amp;family=JetBrains+Mono:wght@400;700&amp;display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header"><div class="wrap">
+  <a class="logo glitch" href="index.html" data-text="AGENT//HARNESS">AGENT<b>//</b>HARNESS</a>
+  <button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">MENU</button>
+  <nav class="nav" id="nav" aria-label="Main">
+    <a href="index.html">Home</a>
+    <a href="tutorial.html">Tutorial</a>
+    <a href="features.html">Features</a>
+    <a href="inside.html">Inside</a>
+    <a href="limits.html" aria-current="page">Limits</a>
+    <a href="faq.html">FAQ</a>
+    <a href="https://github.com/havish-coder/agent-harness">GitHub</a>
+  </nav>
+</div></header>
+
+<main id="main">
+<section class="pagehead"><div class="wrap">
+  <p class="kicker">Shortcomings and honest numbers</p>
+  <h1>What does not work yet</h1>
+  <p class="lede">Agent Harness is v0.9, pre-release. These are the limits we have measured or know about. Numbers are from one machine unless it says otherwise.</p>
+</div></section>
+
+<div class="wrap">
+
+<section class="band">
+  <h2>The model is the limit</h2>
+  <p class="lede dim">One fixed task: build a mini GitHub clone, judged by ten checks run with <code>git</code>. Measured on one laptop with an RTX 3050 and 4 GB of GPU memory.</p>
+  <div class="grid wide">
+    <div class="panel">
+      <p class="big">1/10</p>
+      <p><code>qwen3:4b</code> never beat 1 of 10 on this task.</p>
+    </div>
+    <div class="panel cy">
+      <p class="big">7/10</p>
+      <p>The same harness with <code>gemini-3.5-flash-lite</code> scored 7 of 10.</p>
+    </div>
+  </div>
+  <div class="bars" style="margin-top:22px" role="img" aria-label="Bar chart: qwen3:4b local scored 1 of 10, gemini-3.5-flash-lite scored 7 of 10">
+    <div class="bar-row"><div class="lbl"><span>qwen3:4b (local, 4 GB GPU)</span><span class="num">1 / 10</span></div><div class="track"><div class="fill" style="--v:10"></div></div></div>
+    <div class="bar-row"><div class="lbl"><span>gemini-3.5-flash-lite (cloud)</span><span class="num">7 / 10</span></div><div class="track"><div class="fill cy" style="--v:70"></div></div></div>
+  </div>
+  <p class="dim" style="margin-top:14px">One machine, one task. Small local models are good for explaining code, small fixes and short scripts. Whole projects need a bigger or cloud model. See <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/models.md">choosing a model</a>.</p>
+</section>
+
+<section class="band">
+  <h2>Known shortcomings</h2>
+  <div class="grid wide">
+    <div class="panel ac"><h3>The advisor needs a stronger reviewer</h3><p>With the same 4B model as reviewer, the advisor gave useless corrections. In one live run it retold what the agent had done instead of correcting anything. Use a stronger model for review. <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/advisor.md">advisor.md</a></p></div>
+    <div class="panel ac"><h3>Batches run in turn, and can invent</h3><p><code>delegate_batch</code> runs its jobs one after another, not in parallel. On <code>qwen3:4b</code>, 2 of 3 answers had the right shape but invented content: the function names were made up. A schema checks shape, not truth. <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/sub-agents.md#several-jobs-at-once-delegate_batch">sub-agents.md</a></p></div>
+    <div class="panel ac"><h3>Editor servers: scripted tests only</h3><p><code>harness acp</code> and <code>harness mcp-serve</code> were tested only with scripted clients. Zed, Claude Code and Cursor were not tried. <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/serving.md#what-was-tested">serving.md</a></p></div>
+    <div class="panel ac"><h3>The OS sandbox is Linux and macOS only</h3><p>On Windows there is no sandbox. Use WSL 2, a container or a virtual machine. <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/sandbox.md">sandbox.md</a></p></div>
+    <div class="panel ac"><h3>Windows paths in commands</h3><p>On Windows, commands run through Git Bash. A known bug strips backslashes from Windows paths in some commands.</p></div>
+    <div class="panel ac"><h3>No scenario eval pack yet</h3><p>There is a mini-GitHub eval and a model check, but no pack of scenarios that measures the whole agent. It is on the roadmap for v1.0.</p></div>
+  </div>
+</section>
+
+<section class="band alt">
+  <h2>A big window can burn a free quota</h2>
+  <p class="lede dim">A cloud model with a 1,000,000-token window never clears old tool results, so every call re-sends a growing chat.</p>
+  <div class="grid wide">
+    <div class="panel cy"><p class="big">74</p><p>model calls in one real session</p></div>
+    <div class="panel cy"><p class="big">2.1M</p><p>input tokens, about, in 44 minutes</p></div>
+  </div>
+  <p style="margin-top:16px">Long sessions can use up a free API quota fast. Watch <code>/cost</code> and set a <code>--max-cost</code> limit. <code>/window</code> sets a smaller window.</p>
+</section>
+
+<section class="band">
+  <h2>The small-model prompt</h2>
+  <p class="lede dim">The <code>small</code> profile gives the system prompt 15% of the window instead of 25%. Measured on a project with memory and a journal:</p>
+  <div class="bars" role="img" aria-label="Bar chart: prompt of about 2,786 tokens shrinks to about 1,548 tokens">
+    <div class="bar-row"><div class="lbl"><span>full profile</span><span class="num">~2,786 tokens</span></div><div class="track"><div class="fill" style="--v:100"></div></div></div>
+    <div class="bar-row"><div class="lbl"><span>small profile</span><span class="num">~1,548 tokens</span></div><div class="track"><div class="fill cy" style="--v:55.6"></div></div></div>
+  </div>
+  <p class="dim" style="margin-top:14px">Its effect on success is not measured.</p>
+</section>
+
+<section class="band alt">
+  <h2>What it does not do</h2>
+  <ul class="nolist">
+    <li>No code plugins. Plugins are text: commands, skills, agents and styles.</li>
+    <li>No parallel sub-agents. Jobs run one after another.</li>
+    <li>An approved command can do anything you can. Command analysis reads text; it cannot prove a command is harmless.</li>
+    <li>It cannot prove prompt injection is blocked. Fencing is a statistical defense, measured on one model with small numbers.</li>
+    <li>A hostile file in a folder you trust is not noticed.</li>
+    <li>Files changed by <code>run_shell</code> are not copied first, so <code>/undo</code> cannot restore them.</li>
+    <li>The web page is not for the network. It listens on 127.0.0.1 only.</li>
+    <li>Over MCP, one task runs at a time, and a second call is answered "busy".</li>
+    <li>Over ACP, saved chats are not offered to the editor, and images in prompts are not accepted.</li>
+  </ul>
+  <p class="dim" style="margin-top:14px">More in the <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/security.md">threat model</a> and the <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/adr/README.md">decision records</a>.</p>
+</section>
+</div>
+</main>
+
+<footer class="site-footer"><div class="wrap foot">
+  <div><h3>Agent Harness</h3><p>A coding agent you can run on your own computer, and read end to end. v0.9, pre-release. MIT license.</p></div>
+  <div><h3>Site</h3><a href="tutorial.html">Tutorial</a><a href="features.html">Features</a><a href="inside.html">How it works</a><a href="limits.html">Limits</a><a href="faq.html">FAQ</a></div>
+  <div><h3>Project</h3><a href="https://github.com/havish-coder/agent-harness">Repository</a><a href="https://github.com/havish-coder/agent-harness/blob/main/docs/getting-started.md">Getting started</a><a href="https://github.com/havish-coder/agent-harness/blob/main/CHANGELOG.md">Changelog</a><a href="https://github.com/havish-coder/agent-harness/blob/main/docs/adr/README.md">Decision records</a></div>
+</div></footer>
+<script src="site.js"></script>
+</body>
+</html>
