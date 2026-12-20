@@ -439,6 +439,7 @@ class Session:
                            hooks=self.hooks, redact_results=settings.redact_secrets, limit_check=self.limit_reason,
                            context=self.context, microcompact=settings.microcompact,
                            keep_recent=settings.microcompact_keep, auto_compact=settings.auto_compact,
+                           clear_old_requests=settings.clear_old_requests,
                            call_notes=self.folder_notes, finish_check=self.finish_check, carry=self.todo_carry,
                            notices=lambda: self.task_notes() + self.file_notes() + self.over_notes() + self.advisor_notes(), on_request=self.request_started)
         self.agent.save_code = self.code_to_save

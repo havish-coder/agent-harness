@@ -10,6 +10,7 @@ from harness.context.micro import (
     STUB_START,
     TARGET_SHARE,
     MicroResult,
+    clear_old_requests,
     clear_old_results,
     describe_call,
     digested_after,
@@ -439,3 +440,84 @@ def test_a_file_read_again_after_its_result_was_cleared_returns_its_text(tmp_pat
     from harness.context.compact import Compaction
     s.on_event("compact", Compaction("Done: x", 3, 900, 300))
     assert "row 000" in s.agent.tools.invoke(read, {"path": "part0.txt"})
+
+
+# --- the results of finished requests --------------------------------------------------------
+
+def requests(count: int, per: int = 2, tokens: int = 1_200, name: str = "read_file") -> list[Message]:
+    """`count` requests, each a user request (with a checkpoint) and `per` calls, each answered, then a reply."""
+    messages = [Message.system("system")]
+    for r in range(count):
+        messages.append(Message.user(f"request {r}", checkpoint=f"cp{r}"))
+        for n in range(per):
+            messages += exchange(r * 10 + n, name, tokens)
+        messages.append(Message("assistant", f"done {r}"))
+    return messages
+
+
+def test_at_the_third_request_the_first_one_is_cleared_and_the_last_two_are_not():
+    messages = requests(3)
+    result = clear_old_requests(messages, CLEARABLE)
+    assert [c.call_id for c in result.cleared] == ["c0", "c1"] and result.earlier_requests
+    assert [m.tool_call_id for m in messages if is_stub(m)] == ["c0", "c1"]
+    assert "read_file(path='file0.txt')" in messages[3].content and "Call the tool again" in messages[3].content
+
+
+def test_nothing_is_cleared_in_the_first_two_requests_or_under_the_minimum():
+    messages = requests(2)
+    assert not clear_old_requests(messages, CLEARABLE) and not stubs(messages)
+    small = requests(3, tokens=300)                       # 600 tokens before the previous request: under CLEAR_MIN_TOKENS
+    assert not clear_old_requests(small, CLEARABLE) and not stubs(small)
+
+
+def test_only_results_of_clearable_tools_change_and_nothing_else():
+    messages = requests(3)
+    kept = [(m.role, m.content, m.tool_calls) for m in messages if m.role != "tool"]
+    other = requests(3, name="edit_file")
+    assert not clear_old_requests(other, CLEARABLE) and not stubs(other)
+    clear_old_requests(messages, CLEARABLE)
+    assert [(m.role, m.content, m.tool_calls) for m in messages if m.role != "tool"] == kept
+    assert all(any(c.id == m.tool_call_id for a in messages for c in a.tool_calls) for m in messages if m.role == "tool")
+
+
+def test_a_harness_note_is_not_a_request():
+    messages = requests(3)
+    messages.insert(1, Message.user("[Note from the harness: x]"))            # no checkpoint
+    assert [c.call_id for c in clear_old_requests(messages, CLEARABLE).cleared] == ["c0", "c1"]
+
+
+def test_the_agent_clears_at_the_start_of_each_request_and_the_setting_turns_it_off(ws):
+    def run(on):
+        script = [item for r in range(3) for item in (tool_calls(ToolCall(f"a{r}", "read_file", {"path": f"part{r}.txt"})),
+                                                      tool_calls(ToolCall(f"b{r}", "read_file", {"path": f"part{r + 1}.txt"})), text(f"done {r}"))]
+        agent = Agent(ScriptedProvider(script), default_tools(ws), "s", stream=False, clear_old_requests=on)
+        events = []
+        agent.on_event = lambda k, d: events.append(k)
+        for r in range(3):
+            agent.run(f"request {r}")
+        return agent, events
+    agent, events = run(True)
+    results = [m for m in agent.messages if m.role == "tool"]
+    assert [is_stub(m) for m in results] == [True, True, False, False, False, False] and events.count("microcompact") == 1
+    assert agent.cleared_results == 2
+    off, events = run(False)
+    assert not any(is_stub(m) for m in off.messages) and "microcompact" not in events
+
+
+def test_the_chat_log_replays_to_the_same_cleared_conversation(tmp_path, monkeypatch):
+    from harness.chats import replay
+    s = make_session(tmp_path, monkeypatch, context_window=100_000)
+    s.agent.provider = ScriptedProvider([item for r in range(3) for item in (
+        tool_calls(ToolCall(f"a{r}", "read_file", {"path": f"part{r}.txt"})), tool_calls(ToolCall(f"b{r}", "read_file", {"path": f"part{r + 1}.txt"})), text(f"done {r}"))])
+    for r in range(3):
+        s.agent.run(f"request {r}")
+    live = s.agent.messages[1:]
+    assert sum(is_stub(m) for m in live) == 2
+    assert [(m.role, m.content, m.tool_call_id) for m in replay(s.chat.path).messages] == [(m.role, m.content, m.tool_call_id) for m in live]
+
+
+def test_a_sub_agent_is_one_request_and_clears_nothing(tmp_path, monkeypatch):
+    s = make_session(tmp_path, monkeypatch, subagents=True)
+    assert s.agent.clear_old_requests is True
+    messages = requests(1, per=6)
+    assert not clear_old_requests(messages, CLEARABLE)

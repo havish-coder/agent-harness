@@ -26,7 +26,7 @@ from harness.context.compact import (
     split,
     summarise,
 )
-from harness.context.micro import TARGET_SHARE, MicroResult, clear_old_results
+from harness.context.micro import TARGET_SHARE, MicroResult, clear_old_requests, clear_old_results
 from harness.context.rolling import Roll
 from harness.context.tokens import ContextBudget, ContextStatus, message_tokens
 from harness.hooks import Hooks
@@ -148,7 +148,7 @@ class Agent:
                  call_notes: Callable[[ToolCall], str] | None = None,
                  finish_check: Callable[[], str | None] | None = None, carry: Callable[[], str] | None = None,
                  notices: Callable[[], list[str]] | None = None,
-                 on_request: Callable[[str], str | None] | None = None):
+                 on_request: Callable[[str], str | None] | None = None, clear_old_requests: bool = False):
         self.provider = provider
         self.tools = tools if isinstance(tools, ToolRegistry) else ToolRegistry(tools)
         self.system_prompt = system_prompt
@@ -163,6 +163,7 @@ class Agent:
         self.context = context      # measures the conversation against the model's window (Lesson 36)
         self.microcompact = microcompact   # clear old results when the window fills (Lesson 38) ...
         self.keep_recent = max(1, keep_recent)   # ... but not the newest this many (at least the newest one)
+        self.clear_old_requests = clear_old_requests   # at each new request, clear the results of requests before the previous one
         self.auto_compact = auto_compact   # summarise the older conversation when clearing isn't enough (Lesson 39)
         self.call_notes = call_notes       # text to show beside a result: a folder's own notes (Lesson 41)
         self.summarise_thinking: Callable[[str], str] | None = None       # the session's summary of a cut-off reply's reasoning (stage G-e)
@@ -243,6 +244,12 @@ class Agent:
         parts: list[str] = []                    # the text of replies that were cut off, in order (upgrade U3)
         self.changes_started = False     # a call that changes things has begun in this request: an interruption must not forget it (upgrade B2)
         self.add(Message.user(user_input, checkpoint=secrets.token_hex(4)))
+        if self.clear_old_requests:
+            cleared = clear_old_requests(self.messages, self.tools.clearable_names())
+            if cleared:
+                self.cleared_results += len(cleared.cleared)
+                self.cleared_tokens += cleared.saved
+                self.on_event("microcompact", cleared)
         self.stop_reason = None
         seen: dict[str, tuple[str, int]] = {}   # call → (result, times seen), for note_repeats
         failing, in_a_row = None, 0             # the last failure's signature and how many times in a row it came (stuck.py)

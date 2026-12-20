@@ -242,8 +242,8 @@ class RichUI:
         elif kind == "microcompact":
             self.stop_spinner()
             self.stop_live()
-            self.console.print(Text(f"  ↺ the window is filling: cleared {len(data.cleared)} old result"
-                                    f"{'s' if len(data.cleared) != 1 else ''} (~{data.saved:,} tokens)", style=self.dim))
+            why = "cleared {n} tool result{s} from earlier requests" if data.earlier_requests else "the window is filling: cleared {n} old result{s}"
+            self.console.print(Text(f"  ↺ {why.format(n=len(data.cleared), s='s' if len(data.cleared) != 1 else '')} (~{data.saved:,} tokens)", style=self.dim))
         elif kind == "tool_result":
             call, result = data
             lines = result.splitlines() or ["(empty)"]

@@ -156,8 +156,8 @@ class PlainUI:
             print(f"{DIM}  ({describe_roll(data)}){RESET}")
         elif kind == "microcompact":
             self.end_line()
-            print(f"{DIM}  (the window is filling: cleared {len(data.cleared)} old result"
-                  f"{'s' if len(data.cleared) != 1 else ''}, ~{data.saved:,} tokens){RESET}")
+            why = "cleared {n} tool result{s} from earlier requests" if data.earlier_requests else "the window is filling: cleared {n} old result{s}"
+            print(f"{DIM}  ({why.format(n=len(data.cleared), s='s' if len(data.cleared) != 1 else '')}, ~{data.saved:,} tokens){RESET}")
         elif kind == "tool_result":
             call, result = data
             preview = result if len(result) <= 300 or call.name == "todo_write" else result[:300] + " …"

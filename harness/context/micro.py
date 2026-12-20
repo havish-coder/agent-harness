@@ -23,6 +23,8 @@ from harness.messages import Message, ToolCall
 STUB_START = "[cleared to save space:"
 MIN_TOKENS = 150            # a result must cost at least this to be worth replacing (the note costs about 50)
 TARGET_SHARE = 0.5          # clearing, once started, goes on until the conversation is this share of its limit
+CLEAR_MIN_TOKENS = 2_000    # clearing earlier requests' results waits until they add up to this much: each clear changes the start of the
+                            # conversation, which breaks a provider's prompt cache and a local server's reuse, so it is one batch per request
 ARGUMENT_CHARS = 60         # each argument is shortened to this many characters in the note
 
 
@@ -38,6 +40,7 @@ class Cleared:
 @dataclass
 class MicroResult:
     cleared: list[Cleared] = field(default_factory=list)
+    earlier_requests: bool = False      # cleared because the requests they belong to are finished, not because the window filled
 
     @property
     def saved(self) -> int:
@@ -88,15 +91,16 @@ def digested_after(messages: list[Message], is_action: Callable[[ToolCall], bool
 
 def clear_old_results(messages: list[Message], clearable: Container[str], keep_recent: int = 2,
                       need: int | None = None, min_tokens: int = MIN_TOKENS,
-                      is_action: Callable[[ToolCall], bool] | None = None) -> MicroResult:
+                      is_action: Callable[[ToolCall], bool] | None = None, before: int | None = None) -> MicroResult:
     """Replace old results of `clearable` tools with notes, oldest first, in place in `messages`.
 
     keep_recent: the newest this many results of clearable tools that are big enough to be worth a note are never touched.
     need: stop once this many tokens are freed; None clears everything that may be cleared.
     is_action: when given, only results the model has used since (see `digested_after`) are cleared.
+    before: when given, only messages at a lower index are looked at.
     """
     calls = {c.id: c for m in messages for c in m.tool_calls}
-    positions = [i for i, m in enumerate(messages) if m.role == "tool" and m.tool_name in clearable]
+    positions = [i for i, m in enumerate(messages[:before]) if m.role == "tool" and m.tool_name in clearable]
     # "the newest results" are the ones worth clearing: a small result (or a note) is no use to protect, and counting it would
     # leave a big, older one unprotectable by the same rule (a one-line command result between two file reads)
     weighty = [i for i in positions if not is_stub(messages[i]) and estimate_tokens(messages[i].content) >= min_tokens]
@@ -116,4 +120,22 @@ def clear_old_results(messages: list[Message], clearable: Container[str], keep_r
             continue
         messages[i] = Message("tool", stub, tool_call_id=message.tool_call_id, tool_name=message.tool_name)
         result.cleared.append(Cleared(message.tool_call_id or "", message.tool_name or "tool", before, saved))
+    return result
+
+
+def clear_old_requests(messages: list[Message], clearable: Container[str], min_total: int = CLEAR_MIN_TOKENS) -> MicroResult:
+    """At the start of a request: replace the results of requests older than the previous one, in place.
+
+    The current request (the last user message with a checkpoint) and the one before it are never touched: a follow-up such
+    as "resume" or "fix the bug you just made" needs what they read. Nothing happens unless the results to clear add up to
+    `min_total` tokens. Only results of `clearable` tools change; user messages, replies and call arguments never do."""
+    starts = [i for i, m in enumerate(messages) if m.role == "user" and m.checkpoint]
+    if len(starts) < 3:
+        return MicroResult(earlier_requests=True)
+    end = starts[-2]
+    total = sum(estimate_tokens(m.content) for m in messages[:end] if m.role == "tool" and m.tool_name in clearable and not is_stub(m))
+    if total < min_total:
+        return MicroResult(earlier_requests=True)
+    result = clear_old_results(messages, clearable, keep_recent=0, before=end)
+    result.earlier_requests = True
     return result

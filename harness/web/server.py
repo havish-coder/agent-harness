@@ -129,7 +129,7 @@ NOTES = {                  # events the page shows as one line
     + (f"; the summary may have lost detail: {c.why}" if c.degraded else ""),
     "compact_failed": lambda why: f"couldn't summarise: {why}",
     "rolling": describe_roll,
-    "microcompact": lambda m: f"cleared {len(m.cleared)} old tool results (~{m.saved:,} tokens)",
+    "microcompact": lambda m: f"cleared {len(m.cleared)} tool results" + (" from earlier requests" if m.earlier_requests else "") + f" (~{m.saved:,} tokens)",
     "nudge": lambda note: f"{note_line(note)} — asking the agent to carry on",
     "not_run": lambda line: line,
     "notice": lambda text: text,
