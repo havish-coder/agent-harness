@@ -138,6 +138,9 @@ is below 1.0, minor releases may contain breaking changes.
   `qwen3:4b-instruct`: "make a python file that prints the first 10 prime numbers and run it" now writes the file and runs it.
 
 ### Changed
+- `write_file` refuses to rewrite a file of 80 lines or more when fewer than 30% of its lines change, and tells the model to
+  use `edit_file` (or `write_function`), listing the changes as `old_string` / `new_string` pairs. A model had rewritten a 760-line
+  file three times for two small fixes. See [tools](docs/reference/tools.md#write_file).
 - Compaction summaries use fixed headings, including *Pending asks*, *Exact identifiers* and *Unverified*. Your requests are numbered for
   the summariser, and the ones it cites are added word for word under *Your requests, as written:*, within a quarter of the summary's
   budget. A summary with a wrong citation is asked for once more, then kept with the bad citation removed. You are told when a summary
@@ -184,6 +187,13 @@ is below 1.0, minor releases may contain breaking changes.
   without asking.
 
 ### Fixed
+- A sub-agent's approval question is no longer hidden behind the terminal's "Thinking…" spinner. A question now stops the
+  spinner before it is printed; before, a sub-agent's call restarted it and the harness waited for an answer you couldn't see.
+- A context window saved for one provider no longer applies to another. With `"provider": "ollama", "context_window": 32768` in
+  your settings (as `harness setup` writes), starting on Gemini or opening another project on the web page after switching to it gave
+  32,768 instead of 1,000,000. The number is kept when the provider is the one it was written for, or when it came from
+  `--context-window`. `/config` now shows a window reset by `/provider` as changed by the command, not by your settings. The web
+  page's Connect with an empty model field for a provider that has no default model says so instead of failing half-way.
 - Every program the harness starts (git, icacls, the engine's checks, a killed task's `taskkill` and others) now gets an empty
   standard input instead of the harness's own, so none can read what the user or a client types next.
 - A reply that repeats itself no longer stays in the chat. The repeated part is replaced by `[repetitive output stopped by the harness]`,

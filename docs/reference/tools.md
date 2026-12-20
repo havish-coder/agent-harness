@@ -166,6 +166,13 @@ Creating a file needs no prior read. Overwriting an existing file requires that 
 and hasn't changed since, and is marked **destructive** in the approval prompt. Result:
 `Created <path> (N lines).` or `Overwrote <path> (N lines, was M).` plus a diff.
 
+**A large file is edited, not rewritten.** When the file exists, has 80 lines or more, and the new content changes fewer than 30% of
+its lines, the call is refused before you are asked. The model is told to use `edit_file` (or `write_function` for a Python
+function), and the refusal lists the first three changes as `old_string` / `new_string` pairs, copied from the file, so the model can
+make them as edits. A new file, a file under 80 lines, and a rewrite of most of a file are allowed. Why: in a real run a model
+rewrote a 760-line file three times to fix two small syntax errors; each rewrite cost about 8,000 output tokens and stayed in the
+conversation.
+
 ## `run_shell`
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
