@@ -163,7 +163,9 @@ most 60 lines). The approval prompt shows the same diff.
 | `content` | string | yes | The complete new contents. |
 
 Creating a file needs no prior read. Overwriting an existing file requires that it was read
-and hasn't changed since, and is marked **destructive** in the approval prompt. Result:
+and hasn't changed since, and is marked **destructive** in the approval prompt. If the file was read only in part (with
+`offset` or `limit`), the call is refused and names the lines the model hasn't seen: a whole-file rewrite would drop them. Each
+refusal starts with `Error: write_file was NOT run:` and points to `edit_file` before it shows any of the file. Result:
 `Created <path> (N lines).` or `Overwrote <path> (N lines, was M).` plus a diff.
 
 **A large file is edited, not rewritten.** When the file exists, has 80 lines or more, and the new content changes fewer than 30% of

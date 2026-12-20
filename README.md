@@ -24,7 +24,7 @@ It is written from scratch in Python, with no agent frameworks: the core is the 
 [architecture decision record](docs/adr/). If you want to know how a coding agent like Claude Code works inside, this is
 one you can read.
 
-> **Status: v0.9, pre-release.** Used and tested every day (about 3,000 tests), but not 1.0 yet. See the
+> **Status: v0.10, pre-release.** Used and tested every day (about 3,000 tests), but not 1.0 yet. See the
 > [changelog](CHANGELOG.md) for what changed.
 
 ![The agent fixing a bug: it reads the file, proposes a diff, runs the tests](docs/images/demo.svg)
@@ -241,7 +241,7 @@ The harness works with both: the bigger the model, the more you can ask of it. S
 | v0.7 ✅ | Workflows: todo list, plan mode, sub-agents, background tasks, skills, tool search, MCP, worktrees |
 | v0.8 ✅ | Web UI: streaming, a run graph, approvals with diffs, chats, projects, models |
 | v0.9 ✅ | Any task in any language, plan choices, the window for your GPU, plugins |
-| on `main` | Cloud providers in both UIs, help when stuck, `--check-model`, `doctor`, the small-model profile, the advisor, `delegate_batch`, `mcp-serve`, `acp` |
+| v0.10 ✅ | Cloud providers in both UIs, help when stuck, `--check-model`, `doctor`, the small-model profile, the advisor, `delegate_batch`, `mcp-serve`, `acp`, fewer tokens per call |
 | v1.0 | Evals, tracing, packaging, CI |
 
 ## Development

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Harness features</title>
-<meta name="claude:search" content="Every Agent Harness feature in groups: any model, plans and builds, careful edits, control and security, memory, terminal and browser, extending, and what is new since v0.9. Dark neon cyberpunk panels with clipped corners, each with a short description and a link to its documentation page.">
+<meta name="claude:search" content="Every Agent Harness feature in groups: any model, plans and builds, careful edits, control and security, memory, terminal and browser, extending, and what is new in v0.10. Dark neon cyberpunk panels with clipped corners, each with a short description and a link to its documentation page.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&amp;family=Inter:wght@400;600&amp;family=JetBrains+Mono:wght@400;700&amp;display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -31,7 +31,7 @@
   <p class="lede">A coding agent is a model in a loop with tools. These are the parts that keep the loop useful and safe. Each card links to its documentation.</p>
   <ul class="toc" aria-label="Groups">
     <li><a href="#models">Any model</a></li><li><a href="#plans">Plans and builds</a></li><li><a href="#edits">Careful edits</a></li><li><a href="#control">Control and security</a></li>
-    <li><a href="#memory">Remembers</a></li><li><a href="#surfaces">Terminal and browser</a></li><li><a href="#extend">Extending</a></li><li><a href="#new">New since v0.9</a></li>
+    <li><a href="#memory">Remembers</a></li><li><a href="#surfaces">Terminal and browser</a></li><li><a href="#extend">Extending</a></li><li><a href="#new">New in v0.10</a></li>
   </ul>
 </div></section>
 
@@ -108,7 +108,7 @@
 </section>
 
 <section class="fgroup band" id="new">
-  <h2>New since v0.9 <span class="tag new">Unreleased</span></h2>
+  <h2>New in v0.10 <span class="tag new">Released</span></h2>
   <div class="flist">
     <div class="panel ac"><h3>--check-model</h3><p>Three small tasks in throwaway folders show whether a model can use tools. Each prints PASS or FAIL, its time and its calls.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/models.md#checking-a-model">models.md</a></div>
     <div class="panel ac"><h3>Loop guard</h3><p>When a reply keeps repeating itself, the harness stops it and tells the model, at most twice a request. The repeated part is not kept in the chat.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/models.md#when-a-reply-repeats-itself">models.md</a></div>
@@ -126,6 +126,8 @@
     <div class="panel ac"><h3>harness acp</h3><p>An Agent Client Protocol agent for editors. It streams the reply, tool calls and the to-do list, and asks permission in the editor.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/serving.md">serving.md</a></div>
     <div class="panel ac"><h3>write_file edit-first rule</h3><p><code>write_file</code> refuses to rewrite a file of 80 lines or more when fewer than 30% of its lines change, and lists the <code>edit_file</code> calls to make instead.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/reference/tools.md#write_file">tools.md</a></div>
     <div class="panel ac"><h3>A window per provider</h3><p>A context window written for one provider is kept only when the provider in effect is the one it was written for. <code>--provider ollama</code> no longer resets your local 32,768.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/context.md">context.md</a></div>
+    <div class="panel ac"><h3>Fewer tokens per call</h3><p>Tool results of requests before the previous one become short notes. On a real 58-call Gemini session: 21.7% fewer input tokens, with every request, answer and tool call kept.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/context.md#clearing-the-results-of-earlier-requests">context.md</a></div>
+    <div class="panel ac"><h3>Partial-read guard</h3><p><code>write_file</code> will not replace a file the model has read only in part. It names the unseen lines and points to <code>edit_file</code>.</p><a class="more" href="https://github.com/havish-coder/agent-harness/blob/main/docs/reference/tools.md#write_file">tools.md</a></div>
   </div>
   <p class="dim" style="margin-top:20px">Full list: the <a href="https://github.com/havish-coder/agent-harness/blob/main/CHANGELOG.md">changelog</a>.</p>
 </section>
@@ -133,7 +135,7 @@
 </main>
 
 <footer class="site-footer"><div class="wrap foot">
-  <div><h3>Agent Harness</h3><p>A coding agent you can run on your own computer, and read end to end. v0.9, pre-release. MIT license.</p></div>
+  <div><h3>Agent Harness</h3><p>A coding agent you can run on your own computer, and read end to end. v0.10, pre-release. MIT license.</p></div>
   <div><h3>Site</h3><a href="tutorial.html">Tutorial</a><a href="features.html">Features</a><a href="inside.html">How it works</a><a href="limits.html">Limits</a><a href="faq.html">FAQ</a></div>
   <div><h3>Project</h3><a href="https://github.com/havish-coder/agent-harness">Repository</a><a href="https://github.com/havish-coder/agent-harness/blob/main/docs/getting-started.md">Getting started</a><a href="https://github.com/havish-coder/agent-harness/blob/main/CHANGELOG.md">Changelog</a><a href="https://github.com/havish-coder/agent-harness/blob/main/docs/adr/README.md">Decision records</a></div>
 </div></footer>

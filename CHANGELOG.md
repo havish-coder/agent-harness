@@ -8,6 +8,8 @@ is below 1.0, minor releases may contain breaking changes.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-20
+
 ### Added
 - Fewer tokens per call, measured on a real 58-call Gemini session. At the start of each request the tool results of
   requests before the previous one are replaced by short notes (`clear_old_requests`, on by default; at most once per
@@ -151,6 +153,10 @@ is below 1.0, minor releases may contain breaking changes.
 - `write_file` refuses to rewrite a file of 80 lines or more when fewer than 30% of its lines change, and tells the model to
   use `edit_file` (or `write_function`), listing the changes as `old_string` / `new_string` pairs. A model had rewritten a 760-line
   file three times for two small fixes. See [tools](docs/reference/tools.md#write_file).
+- `write_file` refuses to replace a whole file the model has read only in part (with `offset` or `limit`), naming the lines it
+  hasn't seen, and points to `edit_file`. A small model had read lines 1-50 of a 244-line file and replaced it with 11 lines.
+  The refusal for a file that wasn't read, or changed since, now starts with "write_file was NOT run" and names `edit_file`
+  before it shows the file.
 - Compaction summaries use fixed headings, including *Pending asks*, *Exact identifiers* and *Unverified*. Your requests are numbered for
   the summariser, and the ones it cites are added word for word under *Your requests, as written:*, within a quarter of the summary's
   budget. A summary with a wrong citation is asked for once more, then kept with the bad citation removed. You are told when a summary
@@ -734,7 +740,8 @@ Start with [the security model](docs/security.md).
   the system prompt.
 - Terminal chat (`harness`) with tool-call display, `/reset`, `/bye` and per-turn token counts.
 
-[Unreleased]: https://github.com/havish-coder/agent-harness/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/havish-coder/agent-harness/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/havish-coder/agent-harness/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/havish-coder/agent-harness/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/havish-coder/agent-harness/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/havish-coder/agent-harness/compare/v0.6.0...v0.7.0
