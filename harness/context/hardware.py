@@ -52,7 +52,7 @@ def gb(n: float) -> str:
 
 def run(*command: str) -> str:
     try:
-        done = subprocess.run([programs.need(command[0]), *command[1:]], capture_output=True, text=True, timeout=5)
+        done = subprocess.run([programs.need(command[0]), *command[1:]], capture_output=True, stdin=subprocess.DEVNULL, text=True, timeout=5)
         return done.stdout if done.returncode == 0 else ""
     except (OSError, subprocess.TimeoutExpired):
         return ""

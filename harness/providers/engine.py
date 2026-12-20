@@ -160,7 +160,7 @@ def find_program() -> Path:
     if program is None:
         raise EngineError("Ollama's llama-server wasn't found")
     try:
-        told = subprocess.run([str(program), "--help"], capture_output=True, text=True, errors="replace", timeout=30, cwd=program.parent).stdout
+        told = subprocess.run([str(program), "--help"], capture_output=True, stdin=subprocess.DEVNULL, text=True, errors="replace", timeout=30, cwd=program.parent).stdout
     except (OSError, subprocess.TimeoutExpired) as e:
         raise EngineError(f"llama-server doesn't start ({e})") from None
     if missing := [s for s in SWITCHES if s not in told]:

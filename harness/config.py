@@ -548,7 +548,7 @@ def restrict_to_owner(path: Path) -> None:
     if os.name == "nt":
         try:
             subprocess.run([programs.need("icacls.exe"), str(path), "/inheritance:r", "/grant:r", f"{os.environ.get('USERNAME', '')}:F"],
-                           capture_output=True, timeout=10, check=False)       # (a full path from PATH: a program of that name in the current folder doesn't run)
+                           capture_output=True, stdin=subprocess.DEVNULL, timeout=10, check=False)       # (a full path from PATH: a program of that name in the current folder doesn't run)
         except (OSError, subprocess.TimeoutExpired):
             pass
 
@@ -617,11 +617,11 @@ def ignored_by_git(repo: Path, path: Path) -> bool:
     """True if git ignores `path`, or if this isn't a git repository (nothing to commit it to)."""
     try:
         inside = subprocess.run(programs.git("rev-parse", "--is-inside-work-tree"), cwd=repo,
-                                capture_output=True, text=True, timeout=10)
+                                capture_output=True, stdin=subprocess.DEVNULL, text=True, timeout=10)
         if inside.returncode != 0:
             return True
         return subprocess.run(programs.git("check-ignore", "-q", str(path)), cwd=repo,
-                              capture_output=True, timeout=10).returncode == 0
+                              capture_output=True, stdin=subprocess.DEVNULL, timeout=10).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return True
 
@@ -630,7 +630,7 @@ def tracked_by_git(repo: Path, path: Path) -> bool:
     """True if git tracks `path`, so it came with the repository (or was committed) rather than only from you."""
     try:
         return subprocess.run(programs.git("ls-files", "--error-unmatch", str(path)), cwd=repo,
-                              capture_output=True, timeout=10).returncode == 0
+                              capture_output=True, stdin=subprocess.DEVNULL, timeout=10).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return False
 

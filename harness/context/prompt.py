@@ -171,7 +171,7 @@ def git_summary(root: Path, timeout: float = 2.0) -> str | None:
     """`branch main, 3 changed files`, or None when this isn't a git work tree (or git isn't there)."""
     try:
         # one call: the first line names the branch (also in a repository with no commits yet), the rest are changes
-        status = subprocess.run(programs.git("status", "--porcelain", "--branch"), cwd=root, capture_output=True, text=True,
+        status = subprocess.run(programs.git("status", "--porcelain", "--branch"), cwd=root, capture_output=True, stdin=subprocess.DEVNULL, text=True,
                                 timeout=timeout)
     except (OSError, subprocess.TimeoutExpired):
         return None

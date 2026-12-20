@@ -39,7 +39,7 @@ class Worktree:
 
 def git(cwd: Path, *args: str, check: bool = True) -> str:
     try:
-        done = subprocess.run(programs.git(*args), cwd=cwd, capture_output=True, text=True, timeout=60)
+        done = subprocess.run(programs.git(*args), cwd=cwd, capture_output=True, stdin=subprocess.DEVNULL, text=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired) as e:
         raise WorktreeError(f"git {args[0]}: {e}") from None
     if check and done.returncode != 0:

@@ -102,7 +102,7 @@ def export(markdown: str, fmt: str, target: Path) -> Path:
 
 
 def run(argv, timeout: int = 120) -> None:
-    done = subprocess.run([str(a) for a in argv], capture_output=True, text=True, timeout=timeout)
+    done = subprocess.run([str(a) for a in argv], capture_output=True, stdin=subprocess.DEVNULL, text=True, timeout=timeout)
     if done.returncode != 0:
         detail = (done.stderr or done.stdout).strip().splitlines()[-3:]
         raise ExportError(f"{Path(str(argv[0])).stem} failed: " + " / ".join(detail))

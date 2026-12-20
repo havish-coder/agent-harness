@@ -33,7 +33,7 @@ def gpu_stats() -> tuple[int, int, int] | None:
     """(utilisation %, bytes used, bytes total) of the first NVIDIA GPU; None when there is none (Apple silicon too: it has no such counter)."""
     try:
         out = subprocess.run([programs.need("nvidia-smi"), "--query-gpu=utilization.gpu,memory.used,memory.total", "--format=csv,noheader,nounits"],
-                             capture_output=True, text=True, timeout=1).stdout
+                             capture_output=True, stdin=subprocess.DEVNULL, text=True, timeout=1).stdout
         util, used, total = (int(x) for x in out.splitlines()[0].split(","))
         return util, used * 2**20, total * 2**20
     except (OSError, subprocess.TimeoutExpired, ValueError, IndexError):

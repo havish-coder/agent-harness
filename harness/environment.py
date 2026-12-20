@@ -28,7 +28,7 @@ def version(name: str) -> str | None:
     if not found:
         return None
     try:
-        done = subprocess.run([found, "--version"], capture_output=True, text=True, timeout=3)
+        done = subprocess.run([found, "--version"], capture_output=True, stdin=subprocess.DEVNULL, text=True, timeout=3)
         found = VERSION.search(done.stdout + done.stderr)
         return found[0] if found else "installed"
     except Exception:

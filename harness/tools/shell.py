@@ -99,7 +99,7 @@ def child_env(keep=()) -> dict:
 def kill_tree(proc: subprocess.Popen) -> None:
     """Stop the command AND everything it started (a test runner's workers, a dev server...)."""
     if os.name == "nt":
-        subprocess.run([programs.find("taskkill") or os.path.expandvars(r"%SystemRoot%\System32\taskkill.exe"), "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
+        subprocess.run([programs.find("taskkill") or os.path.expandvars(r"%SystemRoot%\System32\taskkill.exe"), "/F", "/T", "/PID", str(proc.pid)], capture_output=True, stdin=subprocess.DEVNULL)
     else:
         try:
             os.killpg(proc.pid, signal.SIGKILL)
