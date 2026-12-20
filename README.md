@@ -12,8 +12,11 @@ It is written from scratch in Python, without agent frameworks: the core is the 
 [architecture decision record](docs/adr/). If you want to know how a coding agent like Claude Code works inside,
 you can read this one.
 
-> **Status: v0.9, pre-release.** It is used and tested every day (about 2,700 tests), but it isn't 1.0 yet. See the
+> **Status: v0.9, pre-release.** It is used and tested every day (about 3,000 tests), but it isn't 1.0 yet. See the
 > [changelog](CHANGELOG.md) for what changed.
+
+**Website: [havish-coder.github.io/agent-harness](https://havish-coder.github.io/agent-harness/)**, with a step-by-step
+tutorial, every feature, the honest limits with measured numbers, and how it works inside.
 
 ![The agent fixing a bug: it reads the file, proposes a diff, runs the tests](docs/images/demo.svg)
 
