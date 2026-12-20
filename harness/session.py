@@ -18,6 +18,7 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, nullcontext
+from dataclasses import replace
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -48,7 +49,21 @@ from harness.audit import AuditLog
 from harness.automemory import AutoMemory, Note, index_text, make_memory_tools
 from harness.chats import Chat, ChatInfo, ChatStore, Replay, incomplete_tail, replay, title_from
 from harness.config import ConfigError, Settings, write_local_setting
-from harness.context.prompt import PROMPT_SHARE, Assembly, Section, assemble, environment_text
+from harness.context.prompt import (
+    CHARS_PER_TOKEN,
+    PROMPT_SHARE,
+    PROMPT_SHARE_SMALL,
+    SMALL_JOURNAL_CHARS,
+    SMALL_MEMORY_CHARS,
+    SMALL_NOTES_CHARS,
+    SMALL_SKILLS_CHARS,
+    Assembly,
+    Section,
+    assemble,
+    cap_chars,
+    choose_profile,
+    environment_text,
+)
 from harness.context.rolling import Rolling
 from harness.context.tokens import ContextBudget, estimate_tokens
 from harness.context.windows import LOCAL_HOSTS, kv_cache_type, resolve_window, scale
@@ -2053,6 +2068,9 @@ class Session:
     def build_prompt(self) -> Assembly:
         """The system prompt from its sections, most stable first, within a share of the window (Lesson 37)."""
         ws = self.ws
+        s = self.settings
+        self.profile, self.profile_why = choose_profile(s.profile, s.provider, self.provider.model, s.base_url)    # of the model in use now
+        small = self.profile == "small"
         files = f"{WORKSPACE_HEADER}\n{capped_snapshot(ws, SNAPSHOT_TOKENS)}"
 
         def listing(max_tokens: int) -> str:
@@ -2070,7 +2088,8 @@ class Session:
             held = [t for t in agent.tools if t.name in agent.tools.deferred and t.is_enabled()]
             sections.append(Section("more tools", catalog_text(held), 1, required=False, priority=2))
         if self.skills and listing_text(self.skills):
-            sections.append(Section("skills", listing_text(self.skills), 1, required=False, priority=1,
+            sections.append(Section("skills", listing_text(self.skills, SMALL_SKILLS_CHARS // CHARS_PER_TOKEN) if small else listing_text(self.skills),
+                                    1, required=False, priority=1,
                                     shrink=lambda tokens: listing_text(self.skills, max(80, tokens))))
         if self.can_ask() and ASK_RULE:
             sections.append(Section("ask rule", ASK_RULE, 1, required=False, priority=2))
@@ -2081,21 +2100,23 @@ class Session:
 
             def shrink_memory(max_tokens: int) -> str:
                 return section_text(self.memory, fenced, max(MIN_FILE_TOKENS, max_tokens // len(self.memory)))
-            sections.append(Section("project memory", section_text(self.memory, fenced), 1, required=False, shrink=shrink_memory,
-                                    priority=1))
+            first = shrink_memory(SMALL_MEMORY_CHARS // CHARS_PER_TOKEN) if small else section_text(self.memory, fenced)
+            sections.append(Section("project memory", first, 1, required=False, shrink=shrink_memory, priority=1))
         if self.journal_doc is not None:
-            sections.append(Section("progress journal", journal_section(self.journal_doc, self.journal_fenced()), 2, required=False, priority=1))
+            doc = replace(self.journal_doc, body=cap_chars(self.journal_doc.body, SMALL_JOURNAL_CHARS)) if small else self.journal_doc
+            sections.append(Section("progress journal", journal_section(doc, self.journal_fenced()), 2, required=False, priority=1))
         if self.automemory is not None:
             sections.append(Section("notes rule", NOTES_SHORT, 1, required=False, priority=1))
             if self.notes:
-                sections.append(Section("saved notes", index_text(self.notes, self.settings.fence_untrusted), 1, required=False, priority=1,
+                sections.append(Section("saved notes", index_text(self.notes, self.settings.fence_untrusted, SMALL_NOTES_CHARS // CHARS_PER_TOKEN)
+                                        if small else index_text(self.notes, self.settings.fence_untrusted), 1, required=False, priority=1,
                                         shrink=lambda tokens: index_text(self.notes, self.settings.fence_untrusted, max(120, tokens))))
         if self.style.prompt:
             sections.append(Section("output style", f"# Output style: {self.style.name}\n{self.style.prompt}", 1, required=False))
         sections.append(Section("environment", (environment_text(ws.root, self.shell_name, trusted=self.permissions.taint.trusted) + "\n" + self.machine).strip(), 2, required=False))
         sections.append(Section("workspace files", files, 2, required=False, shrink=listing))
         sections.append(Section("last word", LAST_WORD, 2))
-        return assemble(sections, budget=max(600, int(self.context.window * PROMPT_SHARE)))
+        return assemble(sections, budget=max(600, int(self.context.window * (PROMPT_SHARE_SMALL if small else PROMPT_SHARE))))
 
     # --- project memory (Lesson 41) -------------------------------------------------------------
     def load_memory(self) -> None:
@@ -2278,6 +2299,7 @@ class Session:
         self.settings.model = model
         self.settings.sources["model"] = "command"
         self.model_before_plan = None                  # the user chose: leaving plan mode must not switch back over it
+        self.rebuild_prompt()                          # the profile follows the model
 
     def switch_provider(self, provider: str, model: str | None = None, base_url: str | None = None) -> str:
         """Keep the conversation, change the provider (and model, and address): the one place that does it, for /provider and the page. The
@@ -2343,6 +2365,8 @@ class Session:
         except Exception as e:                         # ponytail: any failure means "stay where you are"; the provider is replaced only after it was built
             self.ui.warn(f"couldn't switch to {model} ({e}): staying on {self.provider.model}")
             return False
+        if getattr(self, "agent", None) is not None:       # (not yet while the session is being built)
+            self.rebuild_prompt()                          # the profile follows the model
         return True
 
     def reset(self) -> None:

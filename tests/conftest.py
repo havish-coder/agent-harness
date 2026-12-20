@@ -15,6 +15,17 @@ def no_hardware_probe(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_model_size_probe(monkeypatch):
+    """No test asks a real Ollama how big the model is (the prompt's profile, "auto"): the size is unknown, so the profile is full. Tests of
+    the profile fake the answer."""
+    from harness.context import prompt
+    prompt._sizes.clear()
+    monkeypatch.setattr(prompt, "ollama", lambda *a, **k: {})
+    yield
+    prompt._sizes.clear()
+
+
+@pytest.fixture(autouse=True)
 def no_engine(monkeypatch):
     """No test may start the direct engine: it would load gigabytes on this machine's GPU (ADR 0066). tests/test_engine.py fakes the program."""
     def refuse(*a, **k):

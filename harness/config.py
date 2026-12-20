@@ -174,7 +174,8 @@ class Settings:
     auto_memory: str = "ask"                     # notes the agent saves for itself: ask (each one), on (without asking), off (Lesson 42)
     journal: str = "ask"                         # the project's progress journal: ask (offer it when useful), on, off (Lesson 42b)
     tool_search: str = "auto"                    # hold back rarely used tools until the model asks: auto (when their definitions take too much of the window), on, off (Lesson 50)
-    skills: bool = True                          # skills: instructions the agent loads when a task matches (Lesson 49)
+    profile: str = "auto"                        # how much optional material the system prompt carries: auto (small for a local model of 8B or less), small, full
+    skills: bool = True                          # skills:instructions the agent loads when a task matches (Lesson 49)
     background_tasks: bool = True                # let commands run in the background (`run_shell` with background=true, task_output, task_stop) (Lesson 48)
     subagents: bool = True                       # give the agent `delegate`, to hand jobs to sub-agents with conversations of their own (Lesson 47)
     subagent_approval: str = "user"              # who answers a sub-agent's routine permission questions: user, or parent (the main model reviews them)
@@ -212,6 +213,7 @@ TYPES: dict[str, tuple] = {
     "limits": (dict,), "web_allow_local": (list,), "microcompact": (bool,), "microcompact_keep": (int,), "auto_compact": (bool,), "rolling_summary": (bool,), "rolling_threshold": (int, float), "rolling_share": (int, float), "save_chats": (bool,), "memory": (bool,), "auto_memory": (str,), "journal": (str,), "file_history": (bool,), "todo": (bool,), "graph": (bool,), "subagents": (bool,), "plan_steps": (bool,), "specialists": (bool,), "subagent_approval": (str,), "background_tasks": (bool,), "skills": (bool,), "tool_search": (str,), "chat_retention_days": (int,),
     "mcp_servers": (dict,),
 }
+TYPES["profile"] = (str,)
 ENGINES = ("ollama", "direct")
 # Settings a project file may not set, and why: a cloned repository could otherwise run its own
 # code on your machine, or give the agent access to your other folders, just by being opened.
@@ -245,6 +247,7 @@ USER_ONLY = {"mcp_servers", "provider", "base_url"}
 RULE_ACTIONS = ("allow", "ask", "deny")
 MIN_WINDOW = 4096
 TOOL_SEARCH_MODES = ("auto", "on", "off")
+PROFILES = ("auto", "small", "full")
 THEMES = ("hud", "classic")
 AUTO_MEMORY_MODES = ("ask", "on", "off")
 SUBAGENT_APPROVAL_MODES = ("user", "parent")
@@ -291,6 +294,8 @@ def check_layer(data: dict, where: str) -> list[str]:
             raise ConfigError(f"{where}: 'engine' must be one of {', '.join(ENGINES)}")
         if key == "tool_search" and value not in TOOL_SEARCH_MODES:
             raise ConfigError(f"{where}: 'tool_search' must be one of {', '.join(TOOL_SEARCH_MODES)}")
+        if key == "profile" and value not in PROFILES:
+            raise ConfigError(f"{where}: 'profile' must be one of {', '.join(PROFILES)}")
         if key == "theme" and value not in THEMES:
             raise ConfigError(f"{where}: 'theme' must be one of {', '.join(THEMES)}")
         if key == "journal" and value not in AUTO_MEMORY_MODES:

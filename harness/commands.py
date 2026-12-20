@@ -709,6 +709,7 @@ def _context(session, args):
                      + (f" (our estimate is calibrated by {status.estimated / max(status.raw, 1):.2f}x)"
                         if session.context.calibrator.samples else ""))
     lines.append(f"window: {session.window_reason} · /window changes it")
+    lines.append(f"prompt profile: {session.profile} ({session.profile_why}) · /prompt shows what each section costs")
     lines.append({"ok": "plenty of room", "warn": "getting full: long file reads and command output are what fills it",
                   "critical": "nearly full: the next big result may not fit", "full": "does not fit: /reset to start a new chat"}[status.level])
     return "\n".join(lines)
@@ -813,13 +814,14 @@ def _compact(session, args):
 
 def _prompt(session, args):
     """/prompt · /prompt full: the system prompt's sections, what each costs, and what was shrunk or dropped."""
-    from harness.context.prompt import PROMPT_SHARE, STABILITY_NAMES
+    from harness.context.prompt import PROMPT_SHARE, PROMPT_SHARE_SMALL, STABILITY_NAMES
     built = session.prompt
     if args == "full":
         return built.text
     budget = f"{built.budget:,}" if built.budget else "no limit"
     lines = [f"system prompt: ~{built.tokens:,} tokens of a {budget} budget "
-             f"({session.context.window:,}-token window, {int(PROMPT_SHARE * 100)}% allowed)"]
+             f"({session.context.window:,}-token window, {int((PROMPT_SHARE_SMALL if session.profile == 'small' else PROMPT_SHARE) * 100)}% allowed)",
+             f"profile: {session.profile} ({session.profile_why})"]
     for part in built.parts:
         lines.append((f"  {part.name:<18} {part.tokens:>6,}  changes: {STABILITY_NAMES.get(part.stability, part.stability):<16}"
                       + (f"  [{part.note}]" if part.note else "")).rstrip())

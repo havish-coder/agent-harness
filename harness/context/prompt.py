@@ -22,12 +22,61 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from harness import programs
+from harness.context.hardware import ollama
 from harness.context.tokens import estimate_tokens
 
 SEPARATOR = "\n\n"
 PROMPT_SHARE = 0.25                # the system prompt may use this share of the context window
 STABILITY_NAMES = {0: "never", 1: "with a setting", 2: "per session"}
 MIN_TRIM = 40                      # a section is not shrunk below this many tokens: drop it instead
+
+# The "small" profile (setting `profile`): a small model reads a long prompt worse and has a small window, so the optional material
+# gets less room. The role, the rules (how you work) and the last word are NOT touched: an earlier experiment showed that prompt text
+# that differs by profile made a 4B model stop using tools. The tools offered don't change either, and tool_search isn't turned on for
+# small: a model told only a tool's name didn't search for it (Session.apply_tool_search).
+PROMPT_SHARE_SMALL = 0.15          # of the window, against 0.25: a 4B model on a 8K-32K window keeps more room for the conversation
+SMALL_MEMORY_CHARS = 2_000         # HARNESS.md files together (the full profile allows 1,500 tokens each); a file keeps at least 150 tokens, so many files can pass it
+SMALL_JOURNAL_CHARS = 1_500        # the progress journal's body (it has no limit in the full profile)
+SMALL_NOTES_CHARS = 1_000          # the index of saved notes (full: 800 tokens)
+SMALL_SKILLS_CHARS = 800           # the list of skills (full: 600 tokens)
+CHARS_PER_TOKEN = 4                # to hand a character cap to the token-based shrinking that memory, notes and skills already have
+SMALL_MODEL_BILLIONS = 8           # "auto" is small up to this many parameters; openclaw uses 20B, ours targets 4B GPUs
+_sizes: dict[tuple, float | None] = {}
+
+
+def cap_chars(text: str, limit: int) -> str:
+    """`text` cut to `limit` characters, with a line saying how much was left out."""
+    if len(text) <= limit:
+        return text
+    return text[:limit].rstrip() + f"\n(cut: {len(text) - limit:,} characters; read the file for the rest)"
+
+
+def parameter_billions(base_url: str | None, model: str) -> float | None:
+    """The model's size in billions of parameters from Ollama's /api/show ("4.0B", "500M"), or None when it doesn't say. Asked once per process."""
+    key = (base_url, model)
+    if key not in _sizes:
+        text = str((ollama(base_url, "/api/show", {"model": model}).get("details") or {}).get("parameter_size", "")).strip().upper()
+        unit = {"B": 1, "M": 0.001, "T": 1000}.get(text[-1:])
+        try:
+            _sizes[key] = float(text[:-1]) * unit if unit else None
+        except ValueError:
+            _sizes[key] = None
+    return _sizes[key]
+
+
+def choose_profile(setting: str, provider: str, model: str, base_url: str | None) -> tuple[str, str]:
+    """("small" or "full", why) for the model in use now. "auto" is small for a local Ollama model of SMALL_MODEL_BILLIONS or fewer; a
+    cloud provider, an unknown size or any error is full."""
+    if setting != "auto":
+        return setting, f"the profile setting is {setting}"
+    if provider != "ollama":
+        return "full", f"{provider} is a cloud provider"
+    size = parameter_billions(base_url, model)
+    if size is None:
+        return "full", f"the size of {model} is unknown"
+    if size <= SMALL_MODEL_BILLIONS:
+        return "small", f"{model} is {size:.1f}B"
+    return "full", f"{model} is {size:.1f}B, over {SMALL_MODEL_BILLIONS}B"
 
 
 @dataclass
