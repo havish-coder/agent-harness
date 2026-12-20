@@ -16,12 +16,19 @@ from harness.messages import Message, Reply
 
 # What servers say when the prompt doesn't fit the window (upgrade U2): the agent makes room and asks again.
 OVERFLOW = re.compile(r"prompt is too long|context length|context_length_exceeded|maximum context|too many tokens|context window|available context size", re.I)
+# What servers say when a quota or rate limit is used up (a 429, or a 400/403 with one of these words in the body)
+QUOTA = re.compile(r"RESOURCE_EXHAUSTED|quota|rate.?limit|insufficient_quota|billing", re.I)
 LOOP_MARK = "[repetitive output stopped by the harness]"      # what stays in the history in place of a loop
 
 
 def is_overflow(status: int, text: str) -> bool:
     """Only a 400/413 is a too-long prompt; a 429 "too many tokens per minute" just needs a wait."""
     return status in (400, 413) and bool(OVERFLOW.search(text))
+
+
+def is_quota(status: int, text: str) -> bool:
+    """A quota or rate limit that is used up: any 429, or a 400/403 whose body says so (a too-long prompt is not one)."""
+    return status == 429 or (status in (400, 403) and bool(QUOTA.search(text)) and not is_overflow(status, text))
 
 
 def looping(text: str) -> bool:
@@ -45,7 +52,7 @@ class ProviderError(Exception):
     """The model backend failed: unreachable, unknown model, bad request, timeout..."""
 
     def __init__(self, message: str, status: int | None = None, retryable: bool = False,
-                 retry_after: float | None = None, overflow: bool = False):
+                 retry_after: float | None = None, overflow: bool = False, quota: bool = False):
         # redacted here, not at each caller: the text may carry what a server echoed back, a key included (stage I)
         from harness.security.redact import redacted
         super().__init__(redacted(message))
@@ -53,6 +60,7 @@ class ProviderError(Exception):
         self.retryable = retryable      # worth trying again? (Lesson 19)
         self.retry_after = retry_after  # seconds the server asked us to wait, if it said
         self.overflow = overflow        # the prompt was too long for the window (upgrade U2)
+        self.quota = quota              # the provider's quota or rate limit is used up
 
 
 @dataclass

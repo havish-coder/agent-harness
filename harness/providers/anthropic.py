@@ -21,6 +21,7 @@ from harness.providers.base import (
     TextDelta,
     ThinkingDelta,
     is_overflow,
+    is_quota,
     loop_stop,
     looping,
 )
@@ -174,7 +175,7 @@ def http_error(r: httpx.Response) -> ProviderError:
     retry_after = r.headers.get("retry-after")
     return ProviderError(f"Anthropic HTTP {r.status_code}{hint}: {detail[:300]}", status=r.status_code,
                          retryable=r.status_code in (408, 409, 429) or r.status_code >= 500 or kind == "overloaded_error",
-                         overflow=is_overflow(r.status_code, detail),    # (upgrade U2)
+                         overflow=is_overflow(r.status_code, detail), quota=is_quota(r.status_code, r.text),    # (upgrade U2)
                          retry_after=float(retry_after) if retry_after and retry_after.replace(".", "").isdigit() else None)
 
 

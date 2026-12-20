@@ -24,6 +24,7 @@ from harness.providers.base import (
     TextDelta,
     ThinkingDelta,
     is_overflow,
+    is_quota,
     loop_stop,
     looping,
 )
@@ -173,7 +174,7 @@ def http_error(r: httpx.Response) -> ProviderError:
     return ProviderError(f"HTTP {r.status_code}{hint}: {str(detail)[:300]}", status=r.status_code,
                          retryable=r.status_code in (408, 409, 429) or r.status_code >= 500,
                          overflow=is_overflow(r.status_code, r.text),       # the whole body: some servers put it in `code`, not `message` (upgrade U2)
-                         retry_after=server_wait(r))
+                         retry_after=server_wait(r), quota=is_quota(r.status_code, r.text))
 
 
 def server_wait(r: httpx.Response) -> float | None:

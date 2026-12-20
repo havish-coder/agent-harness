@@ -12,6 +12,8 @@ Rules:
 - A stream is only retried if it failed before producing any text: once words are on the
   screen, silently starting over would show the user two different answers.
 - After the retries are used up, an optional fallback provider gets one chance.
+- Every error is written to the audit log (`audit`): kind, status, whether it was a quota, and what happened next. When a request
+  ends on a used-up quota or rate limit, the error's text becomes one clear message for the user (`quota_message`).
 """
 import random
 import time
@@ -20,6 +22,13 @@ from dataclasses import dataclass
 
 from harness.messages import Message, Reply
 from harness.providers.base import Provider, ProviderError, StreamingProvider, StreamItem
+
+
+def quota_message(name: str, e: ProviderError) -> str:
+    """What to tell the user when `name`'s quota or rate limit is used up. Built from the status and the wait only, never the server's text."""
+    wait = f"wait about {e.retry_after:.0f} s (the server's Retry-After)" if e.retry_after else "wait a minute"
+    return (f"{name}'s quota or rate limit is used up ({e.status}): {wait} and try again, switch model with /provider, "
+            f"or use another key with /key {name}. Free tiers count every token sent per minute.")
 
 
 @dataclass
@@ -35,7 +44,10 @@ class RetryingProvider:
     def __init__(self, inner: Provider, max_retries: int = 4, base_delay: float = 0.5, max_delay: float = 20.0,
                  budget: float = 90.0, fallback: Provider | None = None,
                  on_retry: Callable[[RetryNotice], None] | None = None,
-                 sleep: Callable[[float], None] = time.sleep, rng: random.Random | None = None):
+                 sleep: Callable[[float], None] = time.sleep, rng: random.Random | None = None,
+                 name: str = "the provider", audit: Callable[..., None] | None = None):
+        self.name = name                  # the provider's name, for the message when its quota is used up
+        self.audit = audit or (lambda kind, **fields: None)     # Session.audit: one line per provider error
         self.inner = inner
         self.max_retries = max_retries
         self.base_delay = base_delay
@@ -61,6 +73,13 @@ class RetryingProvider:
         base = min(cap, start * 2 ** (attempt - 1))
         return base * (0.75 + 0.5 * self.rng.random())     # ±25%, so clients don't retry in lockstep
 
+    def _note(self, e: ProviderError, outcome: str, model: str) -> ProviderError:
+        """Audit one error (outcome: retried, fell_back or ended); an ending quota error gets the clear message. Returns it."""
+        self.audit("provider_error", provider=self.name, model=model, status=e.status, retry_after=e.retry_after, quota=e.quota, outcome=outcome)
+        if e.quota and outcome == "ended":
+            e.args = (quota_message(self.name, e),)
+        return e
+
     def _attempts(self, call: Callable[[Provider], object]):
         """Run `call(provider)` with retries; the shared logic of chat() and stream()."""
         waited = 0.0
@@ -70,6 +89,7 @@ class RetryingProvider:
                 return call(self.inner)
             except ProviderError as e:
                 if not e.retryable:
+                    self._note(e, "ended", self.inner.model)
                     raise
                 last = e
                 if attempt > self.max_retries:
@@ -77,13 +97,19 @@ class RetryingProvider:
                 wait = self.delay(attempt, e)
                 if waited + wait > self.budget:
                     break
+                self._note(e, "retried", self.inner.model)
                 self.on_retry(RetryNotice(attempt, wait, e))
                 self.sleep(wait)
                 waited += wait
-        if self.fallback is not None:
-            self.on_retry(RetryNotice(self.max_retries + 1, 0.0, last, fallback=True))
+        if self.fallback is None:
+            raise self._note(last, "ended", self.inner.model)
+        self._note(last, "fell_back", self.inner.model)
+        self.on_retry(RetryNotice(self.max_retries + 1, 0.0, last, fallback=True))
+        try:
             return call(self.fallback)
-        raise last
+        except ProviderError as e:
+            self._note(e, "ended", self.fallback.model)
+            raise
 
     def chat(self, messages: list[Message], tools: list[dict]) -> Reply:
         return self._attempts(lambda p: p.chat(messages, tools))

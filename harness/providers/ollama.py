@@ -17,6 +17,7 @@ from harness.providers.base import (
     TextDelta,
     ThinkingDelta,
     is_overflow,
+    is_quota,
     loop_stop,
     looping,
 )
@@ -121,7 +122,7 @@ class OllamaProvider:
 def http_error(status: int, text: str) -> ProviderError:
     # 5xx: the server had a problem (e.g. the GPU runner crashed); trying again may work.
     return ProviderError(f"Ollama returned HTTP {status}: {text}", status=status, retryable=status >= 500,
-                         overflow=is_overflow(status, text))     # it usually truncates silently instead (upgrade U2)
+                         overflow=is_overflow(status, text), quota=is_quota(status, text))     # it usually truncates silently instead (upgrade U2)
 
 
 def to_ollama(m: Message) -> dict:

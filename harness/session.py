@@ -353,7 +353,7 @@ class Session:
         self.provider = RetryingProvider(self.make_provider(settings.model, main=True), max_retries=settings.max_retries,
                                          fallback=self.make_provider(settings.fallback_model)
                                          if settings.fallback_model else None,
-                                         on_retry=ui.retry)
+                                         on_retry=ui.retry, name=settings.provider, audit=self.audit)
         if settings.permission_mode == "plan" and settings.plan_model and settings.plan_model != settings.model and self.use_model(settings.plan_model):
             self.model_before_plan = settings.model      # started in plan mode (--mode plan): plan with plan_model too, as /plan would
         self.costs = CostTracker(settings.provider, self.provider.model, settings.prices)
@@ -859,7 +859,7 @@ class Session:
         task = task[:MAX_TASK_CHARS]
         tools = self.subagent_tools(defn)
         provider = self.provider if defn.model == "inherit" else RetryingProvider(self.make_provider(defn.model), max_retries=self.settings.max_retries,
-                                                                                  on_retry=self.ui.retry)
+                                                                                  on_retry=self.ui.retry, name=self.settings.provider, audit=self.audit)
         window = self.context.window
         agent = Agent(provider, tools, self.subagent_prompt(defn), max_steps=defn.max_steps, on_event=self.sub_event(defn.name),
                       approve=self.parent_approver(defn.name, task) if self.settings.subagent_approval == "parent" else self.agent.approve,
