@@ -5,12 +5,12 @@ then `session/prompt` for each request; while it runs we send `session/update` n
 and their results, the todo list as a plan) and, when the permissions say "ask", the request `session/request_permission`. `session/cancel`
 stops the request. Everything else the protocol offers (loading sessions, images, the editor's own files and terminals) we don't claim.
 
-What the agent may do is decided by you: `--mode`, `--trust` and the provider come from this command line and your settings, never from the
+What the agent may do is decided by you: `--mode` and the provider come from this command line and your settings, never from the
 editor. Two choices follow from that:
 
   * the `mcpServers` of `session/new` are ignored: the MCP servers a session uses come only from your own settings (ADR 0049), because
     a server is a program that runs as you;
-  * the editor's folder is never trusted by being opened (ADR 0072): it is trusted only if you started with `--trust` or already trusted it.
+  * the editor's folder is never trusted by being opened (ADR 0072): it is trusted only if you already trusted it (`/trust` in a terminal there); `--trust` is refused, and a home folder or drive root is refused.
 
 A request's text comes from its text blocks; a resource_link or embedded resource becomes a line that names it, and the agent reads the
 file through its own tools, inside the workspace jail. No terminal pieces are used (no key watcher, no prompt_toolkit, no input()).
@@ -173,10 +173,12 @@ class Acp:
                 "agentInfo": {"name": "agent-harness", "title": "Agent Harness", "version": __version__}, "authMethods": []}
 
     def new_session(self, params: dict) -> dict:
-        from harness.cli import open_session  # not at the top: cli dispatches here, lazily
+        from harness.cli import open_session, too_broad  # not at the top: cli dispatches here, lazily
         cwd = params.get("cwd")
         if not isinstance(cwd, str) or not Path(cwd).is_absolute() or not Path(cwd).is_dir():
             raise RpcError(INVALID_PARAMS, "cwd must be the absolute path of an existing folder")
+        if too_broad(Path(cwd)):                # in the terminal this is a warning on stderr; here nobody would see it
+            raise RpcError(INVALID_PARAMS, f"{cwd} is your home folder or a drive root: too much to hand an agent. Open a project folder.")
         # params["mcpServers"] is ignored on purpose: see the module docstring
         sid = "sess_" + uuid.uuid4().hex[:16]
         ui = AcpUI(self.rpc, sid)
@@ -232,9 +234,14 @@ class Acp:
 
 
 def main(argv: list[str]) -> int:
-    inp, out = claim_stdio()                    # before anything can print: one stray line would corrupt the client's first read
     from harness.cli import parse_args
-    acp = Acp(parse_args(argv))
+    args = parse_args(argv)
+    if args.trust:                              # the editor's folder isn't the one you named here: ADR 0072, ADR 0079
+        print("harness acp: --trust is not accepted: the folder comes from the editor, so it would trust every repository the editor opens. "
+              "Run /trust once in a terminal in that folder instead.", file=sys.stderr)
+        return 2
+    inp, out = claim_stdio()                    # before anything can print: one stray line would corrupt the client's first read
+    acp = Acp(args)
     acp.rpc = Rpc(acp.handlers(), inp, out, threaded=("session/prompt",))
     acp.rpc.serve()
     for session, _, _ in acp.sessions.values():

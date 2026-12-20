@@ -284,7 +284,21 @@ def test_mcp_servers_from_the_editor_are_ignored(start):
     assert not bomb.exists()
 
 
-def test_the_editors_folder_is_not_trusted_unless_the_command_line_says_so(tmp_path, monkeypatch):
+def test_trust_flag_is_rejected(tmp_path):
+    done = subprocess.run([sys.executable, LAUNCHER, "acp", "--trust"], capture_output=True, text=True, timeout=60, cwd=ROOT,
+                          env=os.environ | {"HARNESS_HOME": str(tmp_path)}, input="")
+    assert done.returncode == 2 and "/trust" in done.stderr and done.stdout == ""
+
+
+def test_home_and_drive_root_are_refused(start, tmp_path):
+    client, _ = start([final("x")])
+    (tmp_path / "home").mkdir(exist_ok=True)
+    for folder in (tmp_path / "home", Path(sys.executable).anchor):
+        error = client.request("session/new", {"cwd": str(folder), "mcpServers": []})["error"]
+        assert error["code"] == -32602 and "home folder or a drive root" in error["message"]
+
+
+def test_the_editors_folder_is_trusted_only_when_the_user_already_trusted_it(tmp_path, monkeypatch):
     from harness import config
     from harness.cli import open_session, parse_args
     from harness.security.trust import set_trusted
@@ -297,5 +311,4 @@ def test_the_editors_folder_is_not_trusted_unless_the_command_line_says_so(tmp_p
     ui = AcpUI(Recorder(), "s")
     trusted = lambda *flags, folder=ws: open_session(parse_args(list(flags)), ui, None, "acp", folder).permissions.taint.trusted  # noqa: E731
     assert trusted() is False
-    assert trusted("--trust") is True
     assert trusted(folder=known) is True              # already trusted by the user: stays so
