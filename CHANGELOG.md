@@ -15,7 +15,7 @@ is below 1.0, minor releases may contain breaking changes.
 - `harness mcp-serve`: an MCP server another agent can start, with the tools `run_task(prompt, chat_id?)` and `list_chats()`. The answer comes
   with a footer (model calls, files changed, warnings, the chat id). `harness acp`: an Agent Client Protocol agent for editors. It streams the
   reply, tool calls and the to-do list as session updates and asks permission in the editor. For both, the workspace, mode, trust and model
-  come only from the command line and your settings; an editor's MCP servers are ignored and its folder isn't trusted. See
+  come only from the command line and your settings; an editor's MCP servers are ignored and its folder isn't trusted (`acp` has no `--trust`; a home folder or drive root is refused). See
   [serving](docs/user-guide/serving.md) and [ADR 0079](docs/adr/0079-other-programs-drive-the-harness-over-stdio-and-change-none-of-its-rules.md).
 - An optional advisor (`advisor`, `/advisor on`) reads the conversation every `advisor_every` tool calls (default 8, at most
   `advisor_max` 3 times a request) and sends the agent one short correction, or nothing. It looks for repeated actions, results the

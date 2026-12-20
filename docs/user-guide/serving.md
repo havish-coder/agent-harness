@@ -32,16 +32,16 @@ change files, start the server with `--mode accept-edits` or write allow rules i
 asking, so use it only in a throwaway folder. One task runs at a time; a second call while one runs is answered "busy". A task can take
 minutes, and many MCP clients give up on a tool call after about a minute, so raise the client's timeout or keep tasks small.
 
-For example, in a client's MCP settings:
+For example, in a client's MCP settings. Give the full path to `harness`: the client starts it without your virtual environment.
 
 ```json
-{"mcpServers": {"agent-harness": {"command": "harness", "args": ["mcp-serve", "--workspace", "C:/code/my-project", "--mode", "accept-edits"]}}}
+{"mcpServers": {"agent-harness": {"command": "C:/path/to/agent-harness/.venv/Scripts/harness.exe", "args": ["mcp-serve", "--workspace", "C:/code/my-project", "--mode", "accept-edits"]}}}
 ```
 
 ## `harness acp`
 
 ```text
-harness acp [--trust] [--mode MODE] [--provider NAME] [--model MODEL] [--base-url URL]
+harness acp [--mode MODE] [--provider NAME] [--model MODEL] [--base-url URL]
 ```
 
 The editor starts this command, opens a session in its project folder and sends your prompts. What it gets back:
@@ -55,15 +55,16 @@ The editor starts this command, opens a session in its project folder and sends 
 | a warning that a change was only claimed, or why the request stopped | a message chunk |
 
 Stopping in the editor stops the request at the next event: within a fraction of a second while the model is writing, or after a
-running command finishes. The editor's folder is **not trusted** just because the editor opened it: trust comes from `--trust` or from
-`/trust` in a terminal ([untrusted content](untrusted-content.md)). Saved chats are not offered to the editor yet (`loadSession` is
+running command finishes. The editor's folder is **not trusted** just because the editor opened it. `harness acp` has no `--trust`: it would trust every folder
+the editor ever opens, a freshly cloned repository included. To trust a project, run `/trust` once in a terminal in that folder
+([untrusted content](untrusted-content.md)). A home folder or a drive root is refused as a session folder. Saved chats are not offered to the editor yet (`loadSession` is
 false), and images in prompts aren't accepted.
 
 For Zed, an entry like this in its `settings.json` should work. Check it against Zed's own documentation for external agents, because
 it wasn't tested in Zed itself:
 
 ```json
-{"agent_servers": {"Agent Harness": {"type": "custom", "command": "harness", "args": ["acp"], "env": {}}}}
+{"agent_servers": {"Agent Harness": {"type": "custom", "command": "C:/path/to/agent-harness/.venv/Scripts/harness.exe", "args": ["acp"], "env": {}}}}
 ```
 
 ## What was tested

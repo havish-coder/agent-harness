@@ -32,7 +32,8 @@ Option 2, with the client allowed to change nothing about the rules.
 - **`harness acp`:**
   - Events become `session/update` notifications. A question becomes `session/request_permission`, and "always" is offered only where
     the terminal would offer it. Cancel uses the web page's stop mechanism.
-  - The editor's `mcpServers` are ignored, and its `cwd` is not trusted.
+  - The editor's `mcpServers` are ignored, and its `cwd` is not trusted. `harness acp` has no `--trust`, because the folder comes from the
+    editor, so a flag in the editor's config would trust every repository it opens. A home folder or a drive root is refused as a cwd.
   - `loadSession` is false and all prompt capabilities are false in v1.
 - **What only the command line and the user's own settings decide:** the workspace, the mode, trust, the provider and the model.
 

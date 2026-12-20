@@ -80,10 +80,10 @@ warn   workspace  C:\Desktop\Agent Harness is the harness's own repository
 
 ```text
 harness mcp-serve [--workspace PATH] [--mode MODE] [--trust] [--provider NAME] [--model MODEL] [--base-url URL]
-harness acp [--trust] [--mode MODE] [--provider NAME] [--model MODEL] [--base-url URL]
+harness acp [--mode MODE] [--provider NAME] [--model MODEL] [--base-url URL]
 ```
 
-Started by another program, not by you: `mcp-serve` by an MCP client (another agent), `acp` by an editor that speaks the Agent Client Protocol. Both talk JSON-RPC over standard input and output, and print their own messages on standard error. The workspace, mode, trust and model come only from these arguments and your settings. See [serving](../user-guide/serving.md).
+Started by another program, not by you: `mcp-serve` by an MCP client (another agent), `acp` by an editor that speaks the Agent Client Protocol. Both talk JSON-RPC over standard input and output, and print their own messages on standard error. The workspace, mode, trust and model come only from these arguments and your settings. `acp` has no `--trust`, since its folder is chosen by the editor: trust a project once with `/trust` in a terminal. See [serving](../user-guide/serving.md).
 
 ## `harness graph`
 
