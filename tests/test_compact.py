@@ -152,7 +152,7 @@ def test_the_summary_budget_never_exceeds_what_the_model_can_write():
 
 def test_a_summary_cut_off_at_the_output_limit_is_clipped_and_marked():
     cut = Reply(Message("assistant", "Request: x\nDone: read a.py and then re"), "max_tokens", Usage())
-    out, _ = summarise(ScriptedProvider([cut]), conversation(3)[1:], 6_144)
+    out, _, _ = summarise(ScriptedProvider([cut]), conversation(3)[1:], 6_144)
     assert out == "Request: x\n[summary cut off at the output limit]"
     agent, _, _ = make_agent([cut], conversation(8))
     assert agent.compact().cut and "[summary cut off" in agent.messages[1].content
@@ -162,10 +162,10 @@ def test_a_summary_cut_off_at_the_output_limit_is_clipped_and_marked():
 
 def test_a_cut_summary_is_never_only_the_marker_and_never_loses_it():
     one_line = Reply(Message("assistant", "Done: read a.py and b.py and then re"), "max_tokens", Usage())
-    out, _ = summarise(ScriptedProvider([one_line]), conversation(3)[1:], 6_144)
+    out, _, _ = summarise(ScriptedProvider([one_line]), conversation(3)[1:], 6_144)
     assert out == "Done: read a.py and b.py and then\n[summary cut off at the output limit]"
     long = Reply(Message("assistant", "\n".join(f"line {i} of the summary with some words" for i in range(200))), "max_tokens", Usage())
-    out, _ = summarise(ScriptedProvider([long]), conversation(3)[1:], 6_144)
+    out, _, _ = summarise(ScriptedProvider([long]), conversation(3)[1:], 6_144)
     assert out.endswith("[summary cut off at the output limit]") and out.startswith("line 0")
 
 
@@ -611,3 +611,108 @@ def test_an_overflow_whose_summary_also_fails_raises_the_original_error():
     with pytest.raises(ProviderError, match="too long") as e:
         agent.run("go")
     assert e.value.overflow and agent.compact_failures == 1 and agent.compactions == 0
+
+
+# --- numbered requests, citations, degraded summaries (M5) ---------------------------------
+
+def asked(*requests: str) -> list[Message]:
+    """A head where each request is a real one (it has a checkpoint) with a harness note and a result between them."""
+    out = []
+    for n, r in enumerate(requests):
+        out += [Message.user(r, checkpoint=f"cp{n}"), Message.user("[Note from the harness: keep going]"), *exchange(n, 50)]
+    return out
+
+
+def test_the_prompt_has_the_headings_in_order():
+    prompt = build_prompt("USER: x", cap_tokens=900)
+    spots = [prompt.index(h + ":") for h in ("Request", "Pending asks", "Done", "Decisions", "Exact identifiers", "Open", "Unverified")]
+    assert spots == sorted(spots) and "[m:N]" in prompt and '"(none)"' in prompt
+
+
+def test_only_real_requests_are_numbered():
+    shown, _ = render(asked("fix the cart", "now the tests"), budget=2_000)
+    assert "USER [m:1]: fix the cart" in shown and "USER [m:2]: now the tests" in shown
+    assert shown.count("[m:") == 2 and "USER: [Note from the harness" in shown          # the note and the results have no number
+    assert "USER: fix the cart" in render(conversation(2)[1:], budget=2_000)[0]          # no checkpoint, no number
+
+
+def test_the_numbers_stay_when_the_oldest_messages_are_left_out():
+    shown, omitted = render(asked("one", "two", "three") + conversation(30, 400)[2:], budget=300)
+    assert omitted and "[m:1]" not in shown
+
+
+def test_cited_requests_are_appended_word_for_word_within_the_budget():
+    head = asked("fix the cart total", "x" * 5_000)
+    good = "Request: carts.\nPending asks: [m:1] and [m:2]\nDone: nothing."
+    out, _, why = summarise(ScriptedProvider([text(good)]), head, 2_000)
+    assert why == "" and out.startswith(good) and "\n\nYour requests, as written:\n[m:1] fix the cart total" in out
+    assert "[m:2] " + "x" * 600 + " ..." not in out                       # a 2_000 window: the second one doesn't fit the quote budget
+    big, _, _ = summarise(ScriptedProvider([text(good)]), head, 60_000)
+    assert "[m:2] " + "x" * 600 + " ..." in big and "x" * 601 not in big     # a bigger window has room, each one still capped
+
+
+def test_the_quote_budget_scales_with_the_window():
+    head = asked(*["y" * 500] * 8)
+    cite = "Pending asks: " + " ".join(f"[m:{n}]" for n in range(1, 9))
+    small = summarise(ScriptedProvider([text(cite)]), head, 6_144)[0].count("yyyy")
+    large = summarise(ScriptedProvider([text(cite)]), head, 60_000)[0].count("yyyy")
+    assert 0 < small < large
+
+
+def test_a_wrong_citation_is_asked_about_once_and_then_the_fixed_summary_is_used():
+    provider = ScriptedProvider([text("Pending asks: [m:9]"), text("Pending asks: [m:1]\nDone: x")])
+    out, reply, why = summarise(provider, asked("fix the cart"), 6_144)
+    assert why == "" and "[m:9]" not in out and "[m:1] fix the cart" in out and len(provider.requests) == 2
+    retry = provider.requests[1][0]
+    assert retry[-2].content == "Pending asks: [m:9]" and "[m:9]" in retry[-1].content and "[m:1] to [m:1]" in retry[-1].content
+
+
+def test_a_citation_still_wrong_after_the_retry_is_stripped_and_degraded():
+    provider = ScriptedProvider([text("Pending asks: [m:9]"), text("Pending asks: [m:7] and [m:1]")])
+    out, _, why = summarise(provider, asked("fix the cart"), 6_144)
+    assert why and "[m:7]" not in out and "[m:9]" not in out and "[m:1] fix the cart" in out and len(provider.requests) == 2
+
+
+def test_a_summary_without_headings_is_asked_again_then_kept_as_degraded():
+    provider = ScriptedProvider([text("it went fine"), text("still fine")])
+    out, _, why = summarise(provider, asked("fix the cart"), 6_144)
+    assert out == "still fine" and "headings" in why and len(provider.requests) == 2
+
+
+def test_a_failed_retry_keeps_the_first_summary():
+    provider = ScriptedProvider([text("Pending asks: [m:5]")])          # the second call runs out of replies
+    out, _, why = summarise(provider, asked("fix the cart"), 6_144)
+    assert out == "Pending asks: " and why
+
+
+def test_a_clipped_summary_is_degraded_and_is_not_asked_again():
+    provider = ScriptedProvider([Reply(Message("assistant", "Request: x\nDone: read a.py and then re"), "max_tokens", Usage())])
+    _, _, why = summarise(provider, conversation(3)[1:], 6_144)
+    assert "cut off" in why and len(provider.requests) == 1
+    agent, _, events = make_agent([Reply(Message("assistant", "Request: x\nDone: read a.py and then re"), "max_tokens", Usage())], conversation(8))
+    done = agent.compact()
+    assert done.cut and done.degraded and "cut off" in done.why
+
+
+def test_a_good_summary_is_not_degraded_and_the_retry_is_counted():
+    agent, _, _ = make_agent([text("Request: x\nDone: y")], conversation(8))
+    done = agent.compact()
+    assert not done.degraded and done.why == ""
+    agent, provider, _ = make_agent([text("Pending asks: [m:3]"), text("Pending asks: (none)")], conversation(8))
+    assert not agent.compact().degraded and len(provider.requests) == 2
+
+
+def test_both_terminals_and_the_web_say_when_a_summary_may_have_lost_detail(capsys):
+    done = Compaction("Done: x", 12, 6_200, 2_100, degraded=True, why="a wrong citation was left out")
+    PlainUI()("compact", done)
+    assert "the summary may have lost detail: a wrong citation was left out" in capsys.readouterr().out
+    console = Console(file=io.StringIO(), record=True, force_terminal=True, width=120, color_system=None, legacy_windows=False)
+    RichUI(console, spinner=False)("compact", done)
+    assert "the summary may have lost detail: a wrong citation was left out" in console.export_text()
+    from harness.web.server import event_json
+    note = event_json("compact", done)
+    assert note["warn"] and "may have lost detail: a wrong citation" in note["text"]
+    assert not event_json("compact", Compaction("Done: x", 12, 6_200, 2_100))["warn"]
+    capsys.readouterr()
+    PlainUI()("compact", Compaction("Done: x", 12, 6_200, 2_100))
+    assert "lost detail" not in capsys.readouterr().out

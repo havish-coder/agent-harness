@@ -182,6 +182,8 @@ class RichUI:
         elif kind == "compact":
             self.stop_spinner()
             self.console.print(Text(f"  ↺ summarised {data.removed} messages (~{data.before:,} -> ~{data.after:,} tokens)", style=self.dim))
+            if data.degraded:
+                self.console.print(Text(f"  ! the summary may have lost detail: {data.why}", style=self.pick("hud.warn", "yellow")))
         elif kind == "compact_failed":
             self.stop_spinner()
             self.console.print(Text(f"  ! couldn't summarise: {data}", style=self.pick("hud.warn", "yellow")))

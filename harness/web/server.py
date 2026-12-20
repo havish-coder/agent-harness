@@ -125,7 +125,8 @@ RENDER_EVERY = 0.2   # seconds between rendered streams of the reply (at most ~5
 
 NOTES = {                  # events the page shows as one line
     "compacting": lambda n: f"the window is nearly full: summarising {n} older messages",
-    "compact": lambda c: f"summarised {c.removed} messages (~{c.before:,} -> ~{c.after:,} tokens)",
+    "compact": lambda c: f"summarised {c.removed} messages (~{c.before:,} -> ~{c.after:,} tokens)"
+    + (f"; the summary may have lost detail: {c.why}" if c.degraded else ""),
     "compact_failed": lambda why: f"couldn't summarise: {why}",
     "rolling": describe_roll,
     "microcompact": lambda m: f"cleared {len(m.cleared)} old tool results (~{m.saved:,} tokens)",
@@ -179,7 +180,7 @@ def event_json(kind: str, data) -> dict | None:
     if kind == "rolled_back":
         return {"type": kind}
     if kind in NOTES:
-        return {"type": "note", "text": NOTES[kind](data), "warn": kind == "not_run"}
+        return {"type": "note", "text": NOTES[kind](data), "warn": kind == "not_run" or bool(getattr(data, "degraded", False))}
     return None
 
 

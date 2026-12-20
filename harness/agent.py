@@ -562,7 +562,7 @@ class Agent:
             return None
         self.on_event("compacting", len(head))
         try:
-            summary, reply = summarise(self.provider, head, limit, focus, self.context.reserve if self.context else 0)
+            summary, reply, why = summarise(self.provider, head, limit, focus, self.context.reserve if self.context else 0)
         except ProviderError as e:
             self.compact_failures += 1
             self.compact_error = str(e)
@@ -576,7 +576,7 @@ class Agent:
             self.on_event("compact_failed", self.compact_error)
             return None
         self.compact_failures = 0
-        return self.replace_head(head, tail, summary, current_request(head, tail), reply.stop_reason == "max_tokens")
+        return self.replace_head(head, tail, summary, current_request(head, tail), reply.stop_reason == "max_tokens", why)
 
     def roll_over(self) -> Compaction | None:
         """The rolling summary is ready (scale S4): replace everything before the last exchange by the digests, without a model call.
@@ -588,7 +588,7 @@ class Agent:
         self.on_event("rolling", Roll("rolled", done.after, self.rolling.tokens(), self.rolling.cap()))
         return done
 
-    def replace_head(self, head: list[Message], tail: list[Message], summary: str, request: str | None, cut: bool = False) -> Compaction:
+    def replace_head(self, head: list[Message], tail: list[Message], summary: str, request: str | None, cut: bool = False, why: str = "") -> Compaction:
         """Put `summary` in place of `head` (what compact() and roll_over() share): rebuild, bookkeeping, and the `compact` event."""
         taint = getattr(self.permissions, "taint", None)
         untrusted = bool(self.fence_untrusted and taint is not None and taint.active)
@@ -604,7 +604,7 @@ class Agent:
         self.calls_since_compact = 0
         if self.rolling:
             self.rolling.reset(rebuilt[1], summary)      # the digests are used up; what they said lives on in the summary
-        done = Compaction(summary, len(head), before, sum(message_tokens(m) for m in rebuilt), head, untrusted, cut)
+        done = Compaction(summary, len(head), before, sum(message_tokens(m) for m in rebuilt), head, untrusted, cut, bool(why), why)
         self.on_event("compact", done)
         return done
 

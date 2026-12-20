@@ -114,6 +114,8 @@ class PlainUI:
             print(f"{DIM}  (the window is nearly full: summarising {data} older messages ...){RESET}")
         elif kind == "compact":
             print(f"{DIM}  (summarised {data.removed} messages: ~{data.before:,} -> ~{data.after:,} tokens){RESET}")
+            if data.degraded:
+                print(f"{YELLOW}  (the summary may have lost detail: {data.why}){RESET}")
         elif kind == "compact_failed":
             print(f"{YELLOW}  (couldn't summarise: {data}){RESET}")
         elif kind == "task":
