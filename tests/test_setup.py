@@ -99,8 +99,15 @@ def test_you_pick_by_size_or_row_number_and_a_bad_answer_asks_again():
     assert setup.pick_window(scripted("32768"), said.append, TABLE, 20, 8192) == 32_768
     assert setup.pick_window(scripted("16,384"), said.append, TABLE, 20, 8192) == 16_384
     assert setup.pick_window(scripted("3"), said.append, TABLE, 20, 8192) == 32_768             # row 3
-    assert setup.pick_window(scripted("9", "65536", "2"), said.append, TABLE, 20, 8192) == 16_384
-    assert said.count("  a window size or a row number from the table") == 2
+    assert setup.pick_window(scripted("9", "abc", "2"), said.append, TABLE, 20, 8192) == 16_384
+    assert said.count("  a row number, or a window size of at least 4,096") == 2
+
+
+def test_a_size_that_wasnt_measured_is_taken_with_a_warning():
+    said = []
+    assert setup.pick_window(scripted("65536"), said.append, TABLE, 20, 8192) == 65_536
+    assert setup.pick_window(scripted("16000"), said.append, TABLE[:1], 20, 8192) == 16_000      # only 8,192 measured
+    assert said[-1] == "  16,000 wasn't measured: it may be slower than the table shows, or not fit in memory. Change it later with `/window N`."
 
 
 def test_the_wizard_saves_your_pick_and_the_cache_remembers_it(tmp_path, monkeypatch):

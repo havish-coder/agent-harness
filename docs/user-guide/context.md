@@ -96,10 +96,11 @@ window and accept a slower model, say how slow is too slow: the `min_speed` sett
 1. It loads the model at 8,192, 16,384, 32,768, 65,536 ... (doubling, up to the model's own limit, which may be past 131,072) and, at
    each, reads a prompt filling 40% of the window, then generates 64 tokens and reads Ollama's own timings. That is the speed you get
    once the chat has filled up, not the speed of an empty chat. Sizes that could never fit in GPU memory plus free RAM (leaving 3 GB
-   for the system) are skipped. It stops early at the first size that fails to load, writes under 5 tokens a second, or starts after
+   for the system) are skipped, and it says from which size on. It stops early at the first size that fails to load, writes under 5 tokens a second, or starts after
    30 minutes of measuring; 8,192 is always measured.
 2. `/window auto` takes the largest size at or above `min_speed`. `harness setup` shows the table (size, speed when 40% full, share
-   of the model on the GPU) with that size marked as the default, and you type a size or a row number. If none reached `min_speed`
+   of the model on the GPU) with that size marked as the default, and you type a row number or a size. A size that wasn't measured is taken with a
+   warning that it may be slower or not fit in memory. If none reached `min_speed`
    it says so and marks the largest size at 60% of it or better, or else the fastest.
 3. It saves the answer in `~/.harness/cache/hardware.json`, keyed by Ollama's version, the model's digest, your GPU's size and
    `min_speed`. Later starts use it without measuring. Update Ollama, pull a new version of the model, change GPU or `min_speed` and

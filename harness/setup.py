@@ -127,7 +127,8 @@ def ollama_settings(ask, say) -> dict | None:
 
 
 def pick_window(ask, say, probes: list, min_speed: float, default: int) -> int:
-    """Show what was measured and ask for a window: a size from the table or its row number; Enter takes `default`, the one `choose` marked."""
+    """Show what was measured and ask for a window: a row number or any size (one not in the table is taken with a warning);
+    Enter takes `default`, the one `choose` marked."""
     rows = [w for w, p in probes if p.ok]
     if not rows:
         say("nothing could be measured" + "".join(f" ({p.error})" for _, p in probes))
@@ -146,7 +147,11 @@ def pick_window(ask, say, probes: list, min_speed: float, default: int) -> int:
             return int(answer)
         if answer.isdigit() and 1 <= int(answer) <= len(rows):
             return rows[int(answer) - 1]
-        say("  a window size or a row number from the table")
+        if answer.isdigit() and int(answer) >= MIN_WINDOW:
+            say(f"  {int(answer):,} wasn't measured: it may be slower than the table shows, or not fit in memory. "
+                "Change it later with `/window N`.")
+            return int(answer)
+        say(f"  a row number, or a window size of at least {MIN_WINDOW:,}")
 
 
 def cloud_settings(provider: str, ask, say) -> dict:

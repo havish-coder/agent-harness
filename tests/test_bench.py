@@ -66,6 +66,15 @@ def test_search_respects_the_ram_guard():
     assert search("m", None, None, None, 25, "f16", fast_up_to(10**9)) == (8192, "auto: 8,192 (the model's size isn't known: Ollama didn't say)", [])
 
 
+def test_search_says_which_sizes_the_ram_guard_skipped():
+    said = []
+    search("m", FACTS, (3 * GIB, 4 * GIB), 6 * GIB, 25, "f16", fast_up_to(10**9), said.append)
+    assert "  32,768 and up skipped: they wouldn't fit in GPU memory plus free RAM (keeping 3 GB for the system)" in said
+    said.clear()
+    search("m", FACTS, (3 * GIB, 4 * GIB), 12 * GIB, 25, "f16", fast_up_to(10**9), said.append)
+    assert not any("skipped" in line for line in said)                                  # everything up to the model's limit fits
+
+
 def test_the_floor_is_always_measured_even_when_slow_or_over_budget(monkeypatch):
     seen = []
     assert search("m", FACTS, (3 * GIB, 4 * GIB), 12 * GIB, 25, "f16", fast_up_to(0, seen))[0] == 8192

@@ -8,6 +8,11 @@ is below 1.0, minor releases may contain breaking changes.
 
 ## [Unreleased]
 
+### Changed
+- `harness setup` takes a window size it didn't measure (any size of at least 4,096), with a warning that it may be slower or
+  not fit in memory; before, only sizes in the table were accepted. The measurement says from which size on it skipped sizes that
+  wouldn't fit in GPU memory plus free RAM, so a table with one row is explained.
+
 ## [0.10.0] - 2026-12-20
 
 ### Added

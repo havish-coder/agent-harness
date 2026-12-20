@@ -96,8 +96,11 @@ def search(model, facts, memory, ram, min_speed, cache_type, measure=measure, sa
     floor = min(FLOOR, facts.max_window)
     # ponytail: on Apple silicon the GPU and RAM are one pool, so this counts it twice; the benchmark still decides
     room = (memory[0] if memory else 0) + (ram or 0) - RAM_RESERVE
-    ladder = [w for w in (FLOOR << n for n in range(1, 10)) if w <= facts.max_window      # may go past hardware.CEILING
-              and facts.weights + w * facts.per_token(cache_type) + BUFFERS <= room]
+    sizes = [w for w in (FLOOR << n for n in range(1, 10)) if w <= facts.max_window]      # may go past hardware.CEILING
+    ladder = [w for w in sizes if facts.weights + w * facts.per_token(cache_type) + BUFFERS <= room]
+    if say and len(ladder) < len(sizes):
+        say(f"  {sizes[len(ladder)]:,} and up skipped: they wouldn't fit in GPU memory plus free RAM "
+            f"(keeping {RAM_RESERVE // 2**30} GB for the system)")
     probes, start = [], time.monotonic()
     for window in [floor] + ladder:
         if probes and time.monotonic() - start > BUDGET:
