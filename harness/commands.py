@@ -145,6 +145,11 @@ def _help(session, args):
     return session.commands.help()
 
 
+def _doctor(session, args):
+    from harness import doctor
+    return doctor.run(session.ws.root)[0]
+
+
 def _reset(session, args):
     kept = session.chat is not None and session.chat.path.exists()
     session.reset()
@@ -985,6 +990,7 @@ Read the code first; quote line numbers."""
 def builtin_commands() -> list[Command]:
     return [
         Command("help", "list the commands", run=_help),
+        Command("doctor", "check the installation: settings, keys, Ollama, locks (`harness doctor --fix` repairs what is safe)", run=_doctor),
         Command("reset", "start a new chat (the old one stays saved)", run=_reset, aliases=("clear", "new")),
         Command("chats", "the saved chats of this project", run=_chats),
         Command("resume", "go back to a saved chat", run=_resume, argument_hint="NUMBER|WORDS"),

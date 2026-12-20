@@ -334,6 +334,9 @@ def main(argv=None):
     if argv[:1] == ["setup"]:                                  # scale S2: `harness setup`, a few questions, no agent involved
         from harness.setup import main as setup_main
         sys.exit(setup_main())
+    if argv[:1] == ["doctor"]:                                 # M11: `harness doctor [--fix]`, checks the installation, no agent involved
+        from harness.doctor import main as doctor_main
+        sys.exit(doctor_main(argv[1:]))
     args = parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
     headless = args.print is not None
