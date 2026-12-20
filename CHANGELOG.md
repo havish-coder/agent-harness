@@ -9,6 +9,16 @@ is below 1.0, minor releases may contain breaking changes.
 ## [Unreleased]
 
 ### Added
+- Fewer tokens per call, measured on a real 58-call Gemini session. At the start of each request the tool results of
+  requests before the previous one are replaced by short notes (`clear_old_requests`, on by default; at most once per
+  request, once 2,000 tokens can go): 1.85M to 1.45M input tokens (21.7%), with every request, answer and tool call
+  kept. For a cloud provider, clearing and summarising are planned against at most 128,000 tokens (`context_budget`),
+  so they start on a 1,000,000-token window too. See [context](docs/user-guide/context.md#clearing-the-results-of-earlier-requests).
+- A used-up quota or rate limit is said plainly: the provider, the status, how long to wait (the server's Retry-After), and
+  what to do (`/provider`, `/key`). Every provider error that is retried, falls back or ends a request is written to the
+  audit log (`provider_error`: provider, model, status, retry-after, quota or not, outcome), without the server's text.
+- On Windows with Git Bash, `run_shell` tells the model to write Windows paths with forward slashes, and a failed command
+  that had a backslash path gets a hint saying why (Bash treats `\` as an escape character).
 - `delegate_batch(jobs)`: up to 6 sub-agent jobs in one call, run one after another, returned as a JSON list. A job with a JSON Schema has
   its answer checked (stdlib validator: types, required, properties, items, enum) with one retry; a failed job is an error entry and the
   others are kept. At most 12 sub-agent runs per request. See [sub-agents](docs/user-guide/sub-agents.md#several-jobs-at-once-delegate_batch).

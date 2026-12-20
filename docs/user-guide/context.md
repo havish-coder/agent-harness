@@ -309,6 +309,35 @@ measured to work for small models, and a small model told only a tool's name doe
 `tool_search` ([ADR 0077](../adr/0077-a-small-model-gets-a-smaller-prompt-not-fewer-tools.md)). With a 6,000-character `HARNESS.md`
 and a journal, at a 32K window, the prompt drops from about 2,786 tokens to about 1,548.
 
+## Clearing the results of earlier requests
+Each model call re-sends the whole conversation. Most of it is tool results, and the results of a request you finished
+two requests ago rarely matter now. So at the start of each new request the harness replaces the tool results of
+**requests before the previous one** with the same short notes as below, and says so once:
+
+```text
+  ↺ cleared 9 tool results from earlier requests (~10,400 tokens)
+```
+
+- **What is kept:** the current request and the one before it, untouched, so a follow-up such as "resume" or "fix the
+  bug you just made" still has its context. Every request you typed, every answer, and every tool call (what was read,
+  run or written) stays; only the old output goes, and the note says how to get it back.
+- **Which results:** only those of tools that can be asked again (`read_file`, `grep`, `glob`, `list_dir`,
+  `run_shell`).
+- **In one batch:** it happens only when at least 2,000 tokens can be cleared. Each clear changes the start of the
+  conversation, which makes a provider's prompt cache (or a local model server's reuse) start again, so it is done at
+  most once per request.
+- **Measured:** on a real 58-call session with Gemini, it cut the input tokens the session sent by 21.7% (1.85M to
+  1.45M), with nothing the model needed lost. Together with `write_file` refusing to rewrite a large file for a small
+  change, about a third less.
+- `"clear_old_requests": false` turns it off. The chat log records each clear, so a resumed chat is the same.
+
+**A working budget for cloud models.** Clearing and summarising (below) start at shares of the window. A cloud model's
+window can be 1,000,000 tokens, where they would never start, while every call re-sends the whole conversation and a
+free tier counts every token sent per minute (prompt caching lowers the price, not that count). So for a cloud provider
+the harness plans against at most 128,000 tokens (`context_budget`, default `"auto"`); the model is still told its full
+window. A local model's budget is its window. `/context` and `/window` show it:
+`budget 128,000 of a 1,000,000-token window (context_budget)`. Set a number to choose another budget.
+
 ## When the window fills: clearing old results
 Most of a long conversation is tool results: whole files, search hits, test output. A result matters while
 the agent works on it and rarely afterwards, and for a read or a search the agent can simply ask again. So when the

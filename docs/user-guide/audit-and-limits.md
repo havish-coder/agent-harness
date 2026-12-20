@@ -46,7 +46,7 @@ Every chat leaves a record of what the agent did, in your own settings folder, o
 
 It records: the session start (folder, model, mode, whether the folder is trusted, the tools), every permission
 decision and the reason, your answers to questions (`approved`, `user_denied`), results (size and whether they
-failed, never the text), hooks, secrets that were hidden, model calls with token counts, mode and trust changes,
+failed, never the text), hooks, secrets that were hidden, model calls with token counts, provider errors (`provider_error`: provider, model, status, the server's Retry-After, whether it was a quota or rate limit, and whether it was retried, fell back or ended the request; never the server's text), mode and trust changes,
 limits reached, old tool results cleared to make room (which tools, how many tokens), conversation summaries (how many messages, tokens before and after), and the end of the chat with totals. Values are redacted and cut to 500 characters.
 
 **Tamper-evident, not tamper-proof.** Each line carries a hash of the line before it, so `/audit verify` finds a
