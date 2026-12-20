@@ -30,6 +30,10 @@ OUTPUT_BUDGET = 7_000      # characters of output returned to the model (times t
 KEEP_BYTES = OUTPUT_BUDGET * 4   # bytes read back from the start and from the end of a command's output; the middle is never loaded
 DROPPED = "... [{:,} bytes of output not read] ..."
 HEAD_SHARE = 0.3           # keep 30% from the start, 70% from the end (summaries are at the end)
+# Git Bash on Windows: a backslash in an unquoted path is an escape character, so C:\x\y reaches the program as C:xy
+BASH_PATHS = "This shell is Git Bash: write Windows paths with forward slashes (C:/Users/me/x.py) or in single quotes; a backslash is an escape character here."
+BACKSLASH_PATH = re.compile(r"[A-Za-z]:\\")      # a drive letter, a colon and a backslash
+BACKSLASH_HINT = "Note: bash treats \\ as an escape character, so C:\\x\\y became C:xy. Write the path with forward slashes: C:/x/y."
 
 
 @dataclass
@@ -47,6 +51,11 @@ class Shell:
     def dialect(self) -> str:
         """How permission rules should read commands for this shell: "posix" or "powershell"."""
         return "powershell" if self.prefix else "posix"
+
+    @property
+    def git_bash(self) -> bool:
+        """bash on Windows (the only POSIX shell there): where a backslash in a path is swallowed."""
+        return sys.platform == "win32" and self.dialect == "posix"
 
 
 # PowerShell: UTF-8 in and out (otherwise symbols come back as '?'), and a real exit code.
@@ -206,10 +215,12 @@ def make_shell_tools(ws: Workspace, shell: Shell | None = None, env_keep=(), san
             parts.append("--- stderr ---\n" + clip(err, scaled(OUTPUT_BUDGET) if not out else scaled(OUTPUT_BUDGET) // 3))
         if not out and not err:
             parts.append("(no output)")
+        if shell.git_bash and code and BACKSLASH_PATH.search(command):
+            parts.append(BACKSLASH_HINT)
         return "\n".join(parts)
 
     run_shell.dialect = shell.dialect
-    run_shell.description += f"\n\nShell: {shell.name}. {shell.hint}"
+    run_shell.description += f"\n\nShell: {shell.name}. {shell.hint}" + (" " + BASH_PATHS if shell.git_bash else "")
     if sandbox is not None:
         run_shell.description += "\n\n" + sandbox.describe(sandbox_network).capitalize() + "."
     if tasks is None:
