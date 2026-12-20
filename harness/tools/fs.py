@@ -154,6 +154,10 @@ def read_lines(ws: Workspace, path: str, offset: int = 1, limit: int | None = No
         out.append(row)
         used += len(row) + 1
         last = n
+    if last < offset + limit - 1 and last < base + len(lines) - 1:      # the character budget cut the page short: only these lines were seen
+        stamp = ws.reads[p]
+        stamp.ranges.discard((offset, limit))
+        stamp.ranges.add((offset, last - offset + 1))
     header = f"{name}: lines {offset}-{last} of " + (f"a {size / 1e6:.1f} MB file" if big else str(len(lines))) + note
     if last < base + len(lines) - 1:
         header += f". More below: read_file(path={name!r}, offset={last + 1})"

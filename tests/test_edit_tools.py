@@ -138,6 +138,40 @@ def test_a_small_change_to_a_large_file_must_use_edit_file(ws, t):
     assert (ws.root / "server.js").read_text(encoding="utf-8") == old      # nothing written
 
 
+def test_writing_a_whole_file_read_only_in_part_is_refused(ws, t):
+    big(ws, "inv.py", 244)
+    old = (ws.root / "inv.py").read_text(encoding="utf-8")
+    t["read_file"].fn(path="inv.py", offset=1, limit=50)
+    error = t["write_file"].check(path="inv.py", content="x = 1\n")
+    assert error.startswith("Error: you have read only lines 1-50 of inv.py (244 lines)")
+    assert "read_file(path='inv.py', offset=51)" in error and "write_function" in error
+    with pytest.raises(EditError):
+        t["write_file"].fn(path="inv.py", content="x = 1\n")
+    assert (ws.root / "inv.py").read_text(encoding="utf-8") == old          # nothing written
+    t["read_file"].fn(path="inv.py", offset=51, limit=100)
+    assert "lines 1-150, " not in t["write_file"].check(path="inv.py", content="x = 1\n")
+    assert "offset=151" in t["write_file"].check(path="inv.py", content="x = 1\n")
+    t["read_file"].fn(path="inv.py", offset=151)
+    assert t["write_file"].check(path="inv.py", content="x = 1\n") is None   # every line seen, in three reads
+
+
+def test_a_gap_in_the_reads_is_named(ws, t):
+    big(ws, "gap.txt", 100)
+    t["read_file"].fn(path="gap.txt", offset=1, limit=10)
+    t["read_file"].fn(path="gap.txt", offset=50, limit=51)
+    error = t["write_file"].check(path="gap.txt", content="x\n")
+    assert "lines 1-10, 50-100 of gap.txt (100 lines)" in error and "offset=11" in error
+
+
+def test_whole_reads_own_writes_and_new_files_are_not_partial(ws, t):
+    big(ws, "full.txt", 30)
+    read(t, "full.txt")
+    assert t["write_file"].check(path="full.txt", content="x\n") is None
+    assert t["write_file"].check(path="brand_new.txt", content="x\n") is None
+    t["write_file"].fn(path="mine.txt", content="".join(f"new {i}\n" for i in range(300)))
+    assert t["write_file"].check(path="mine.txt", content="again\n") is None   # its own write counts as seen
+
+
 def test_a_python_file_is_pointed_at_write_function(ws, t):
     big(ws, "app.py")
     (ws.root / "app.py").write_text("".join(f"x{i} = {i}\n" for i in range(100)), encoding="utf-8")

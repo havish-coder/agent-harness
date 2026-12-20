@@ -279,8 +279,16 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
                 keeps_working(p, ws.display(p), p.read_bytes(), content.encode("utf-8"))
             except EditError as e:
                 return f"Error: {e}"
-            # The harness's own writes (saving shown code, the specialists) only make new files, so this rule meets the model's calls alone.
-            return small_rewrite(ws.display(p), p.read_text(encoding="utf-8", errors="replace"), content, p.suffix == ".py")
+            # The harness's own writes (saving shown code, the specialists) only make new files, so these rules meet the model's calls alone.
+            text = p.read_text(encoding="utf-8", errors="replace")
+            stamp = ws.reads.get(p)
+            if stamp and (partial := unread_from(stamp.ranges, len(text.splitlines()))):
+                seen, first, total = partial
+                name = ws.display(p)
+                return (f"Error: you have read only lines {seen} of {name} ({total} lines), so writing the whole file would delete what you "
+                        f"haven't seen. Read the rest first (read_file(path={name!r}, offset={first})), or change only what you need "
+                        f"with edit_file{' (write_function for a Python function)' if p.suffix == '.py' else ''}.")
+            return small_rewrite(ws.display(p), text, content, p.suffix == ".py")
         return None
 
     def preview_write(path: str, content: str) -> str:
@@ -332,6 +340,25 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
 
 def capped(lines: list[str]) -> str:
     return "\n".join(lines[:HUNK_LINES]) + (f"\n... ({len(lines) - HUNK_LINES} more lines)" if len(lines) > HUNK_LINES else "")
+
+
+def unread_from(ranges: set, total: int) -> tuple[str, int, int] | None:
+    """For a file of `total` lines and the (offset, limit) reads recorded for it: None when the model has seen every line
+    (or has no read recorded: the harness's own write or a cleared context, which read_file/edit_file already handle), else
+    (the lines it saw as '1-50' or '1-50, 100-120', the first line it hasn't seen, total). An offset of None is line 1; a limit of None is to the end."""
+    spans = sorted((o or 1, min((o or 1) + n - 1 if n else total, total)) for o, n in ranges)
+    merged: list[list[int]] = []
+    for start, end in spans:
+        if start > end:                                   # past the end of the file: saw nothing
+            continue
+        if merged and start <= merged[-1][1] + 1:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    if not ranges or merged == [[1, total]] or total == 0:
+        return None
+    first = 1 if not merged or merged[0][0] > 1 else merged[0][1] + 1
+    return ", ".join(f"{a}-{b}" for a, b in merged) or "none", first, total
 
 
 def small_rewrite(name: str, before: str, after: str, py: bool) -> str | None:
