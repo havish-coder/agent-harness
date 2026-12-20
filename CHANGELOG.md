@@ -9,6 +9,11 @@ is below 1.0, minor releases may contain breaking changes.
 ## [Unreleased]
 
 ### Added
+- An optional advisor (`advisor`, `/advisor on`) reads the conversation every `advisor_every` tool calls (default 8, at most
+  `advisor_max` 3 times a request) and sends the agent one short correction, or nothing. It looks for repeated actions, results the
+  tool results don't show, questions the agent could answer itself, scope creep and ignored constraints. It can use another provider
+  or model (`advisor_provider` and `advisor_base_url` are user-only); it fails open and its calls count in `/cost`. See
+  [advisor](docs/user-guide/advisor.md) and [ADR 0078](docs/adr/0078-an-advisor-reads-the-conversation-and-says-one-thing-or-nothing.md).
 - `harness doctor [--fix]` and `/doctor` check settings, damaged files and caches, a cloud provider's key (only its name is shown),
   Ollama and the model's tool support, `git`, and whether the folder is the harness's own repository. Each check prints one line with
   what to do, and the command exits with 1 on any error. `--fix` only moves damaged caches aside. See

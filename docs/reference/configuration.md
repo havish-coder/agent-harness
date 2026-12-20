@@ -33,6 +33,12 @@ variable `HARNESS_<NAME>` (upper case) and most as a flag. How the layers combin
 | `subagent_approval` | string | `"user"` | | Who answers a sub-agent's routine permission questions ([sub-agents](../user-guide/sub-agents.md#letting-the-main-agent-approve)): `user` asks you (today's behaviour), `parent` lets the main agent's model review them. Protected paths, ask rules and anything after untrusted content still ask you. Not accepted from project settings. |
 | `background_tasks` | boolean | `true` | | Let commands run in the background: the `background` parameter of `run_shell`, `task_output` and `task_stop` ([background tasks](../user-guide/background-tasks.md)). A project may set it. |
 | `skills` | boolean | `true` | | Read skills: their list in the prompt, `use_skill`, and the commands ([skills](../user-guide/skills.md)). A project may set it. |
+| `advisor` | boolean | `false` | | An optional reviewer reads the conversation every `advisor_every` tool calls and sends one correction or nothing ([advisor](../user-guide/advisor.md)). |
+| `advisor_every` | integer | `8` | | Tool calls of the main agent between reviews. |
+| `advisor_max` | integer | `3` | | Reviews per request at most. |
+| `advisor_provider` | string | `""` | | The reviewer's provider; empty: the session's. Not accepted from project settings or `settings.local.json`. |
+| `advisor_model` | string | `""` | | The reviewer's model; empty: the session's model on the same provider, else that provider's default. |
+| `advisor_base_url` | string | `""` | | The reviewer's server address. Not accepted from project settings or `settings.local.json`. |
 | `profile` | string | `"auto"` | | How much of the window the system prompt may use: `small` (15%, with optional sections capped), `full` (25%), or `auto` (`small` for a local Ollama model of 8B parameters or fewer, else `full`). See [context](../user-guide/context.md#the-system-prompt). |
 | `tool_search` | string | `"auto"` | | Hold back the definitions of rarely used tools until the model finds them with `tool_search`: `auto` (when the definitions take more than 15% of the window; an MCP server's tools when they alone take more than 15%), `on`, `off` ([tool search](../user-guide/tool-search.md)). A project may set it. |
 | `todo` | boolean | `true` | | Give the agent the `todo_write` tool, the prompt sentence that says when to use it, and the nudge when it tries to finish with items open ([todo](../user-guide/todo.md)). A project may set it. |
