@@ -293,6 +293,22 @@ sections, the most volatile first. `/prompt` marks them, for example `workspace 
 The role and the untrusted-content rule are never dropped. If a listing is cut, ask the agent to use `glob` or
 `list_dir` to see the rest, or raise `context_window`.
 
+**A smaller prompt for a small model.** The setting `profile` (`auto`, `small` or `full`) decides how much of the window the prompt may
+use. In `small` the prompt gets 15% instead of 25%, and the optional sections are capped: project memory at 2,000 characters, the
+journal at 1,500, the saved-notes index at 1,000 and the skills list at 800. A cut says how much was left out. `auto` (the default)
+picks `small` for a local Ollama model of 8B parameters or fewer, as Ollama reports them, and `full` for anything else or when the size
+is unknown. The profile follows the model in use, so `/model` and plan mode's `plan_model` can change it. `/prompt` and `/context` say
+which profile is in use and why:
+
+```text
+profile: small (qwen3:4b-instruct is 4.0B)
+```
+
+The role, the "how you work" text, the last word and the tools offered are the same in both profiles. A short, direct prompt was
+measured to work for small models, and a small model told only a tool's name doesn't search for it, so nothing is hidden behind
+`tool_search` ([ADR 0077](../adr/0077-a-small-model-gets-a-smaller-prompt-not-fewer-tools.md)). With a 6,000-character `HARNESS.md`
+and a journal, at a 32K window, the prompt drops from about 2,786 tokens to about 1,548.
+
 ## When the window fills: clearing old results
 Most of a long conversation is tool results: whole files, search hits, test output. A result matters while
 the agent works on it and rarely afterwards, and for a read or a search the agent can simply ask again. So when the
@@ -336,9 +352,37 @@ model, once and without tools, to **summarise the older part of the conversation
 ```
 
 What the conversation looks like afterwards: your system prompt, **one message holding the summary**, and the most recent
-messages exactly as they were. The summary has three headings: *Request*, *Done* (files read or changed, commands run, what was
-found, with the exact names and values that matter) and *Open* (what is left, what failed). Your **current request is kept word for
-word** in that message, because a summary can drop a requirement.
+messages exactly as they were. The summary has these headings, in this order. A heading with nothing under it is left out, or says
+"(none)".
+- *Request*: what you asked for.
+- *Pending asks*: everything you asked that isn't done yet.
+- *Done*: files read or changed, commands run, and what was found.
+- *Decisions*: what was decided, and why.
+- *Exact identifiers*: names, commands and values to keep exactly as written.
+- *Open*: what is left, and what failed.
+- *Unverified*: claims no tool result has checked yet.
+
+Your **current request is kept word for word** in that message, because a summary can drop a requirement.
+
+**Your earlier requests are numbered.** The summariser sees each of your requests as `[m:1]`, `[m:2]` and so on, and cites a request
+by its number instead of rewording it. The harness then adds the cited requests under *Your requests, as written:* word for word. Each
+is cut at 600 characters, and all of them together get a quarter of the summary's own budget, so they grow with the window. This keeps a
+small model's paraphrase from becoming the only record of what you asked. Notes from the harness and tool results are not numbered.
+
+**When a summary may have lost detail**, you are told:
+
+```text
+  ↺ summarised 14 messages (~6,200 -> ~2,100 tokens)
+  the summary may have lost detail: a wrong citation was left out
+```
+
+This happens in three cases:
+- The summary cited a request that doesn't exist, or used none of the headings. The model is asked once more; if it is still wrong, the
+  bad citations are taken out and the summary is kept.
+- The summary was cut off at the output limit.
+- The retry call failed. The first summary is then kept.
+
+A compaction never fails because of its citations.
 
 - **Kept as they were.** About the newest 30% of the window's budget, and always the last exchange (the newest tool call and its
   result), because the model is about to act on it. The cut never falls between a call and its results.

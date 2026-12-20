@@ -21,6 +21,7 @@ send a ready-made request to the model.
 | `/undo [show\|force]` | put back the files the last request changed; a file you edited since is left alone unless `force` ([undo](undo.md)) |
 | `/rewind [N [code\|chat\|both] [show\|force]]` | list this chat's requests, or go back to before request N: its files, the conversation, or both ([undo](undo.md)) |
 | `/continue` | carry on with a request that was cut off when the harness closed: the agent first checks the current state of what it was changing ([chats](chats.md#a-request-that-never-finished)) |
+| `/doctor` | check the installation: settings, damaged files, the provider's key (never shown), Ollama and the model, git; the same as `harness doctor` without `--fix` ([CLI](../reference/cli.md#harness-doctor)) |
 | `/btw QUESTION` | a side question: the model answers from the conversation so far, with no tools, and neither the question nor the answer is kept. On the web page it also works while a request runs |
 | `/why` | the last 10 calls that didn't run, newest first: who said no (a rule and its file, the mode, the workspace edge, a hook, or you), why, and what to change |
 | `/chats` | the saved chats of this project |

@@ -8,15 +8,15 @@ is below 1.0, minor releases may contain breaking changes.
 
 ## [Unreleased]
 
-### Fixed
-- A reply that repeats itself no longer stays in the chat. The repeated part is replaced by `[repetitive output stopped by the harness]`,
-  so later replies don't copy it. Before, the first 600 characters were kept.
-- The Anthropic provider and replies that weren't streamed now check for loops too. Before, only streamed Ollama and OpenAI-compatible
-  replies were checked, and a non-streamed loop that reached the output limit was "continued".
-- A tool call whose arguments repeat themselves in a non-streamed OpenAI-compatible reply is dropped instead of run.
-- Stage J: a file that can't be read or parsed is an error, never "empty", and is never written over: settings, `hardware.json`, `trusted-folders.json`, `plugins.json`, the progress journal and saved notes stop with `<path> is damaged (...): fix it or move it away; nothing was written to it` (one `error:` line, no traceback; a locked file says so after three retries). Rebuildable caches (environment, MCP tool cache, `engine.json`) are moved to `.damaged` and rebuilt with a note; a journal without the harness's headings is copied to `progress.md.bak` once. Files others may read are now written whole-or-not-at-all (`config.atomic_write`, retried on Windows sharing errors), and `engine.json` problems no longer read as "another window".
-
 ### Added
+- `harness doctor [--fix]` and `/doctor` check settings, damaged files and caches, a cloud provider's key (only its name is shown),
+  Ollama and the model's tool support, `git`, and whether the folder is the harness's own repository. Each check prints one line with
+  what to do, and the command exits with 1 on any error. `--fix` only moves damaged caches aside. See
+  [CLI](docs/reference/cli.md#harness-doctor).
+- Setting `profile` (`auto`, `small` or `full`). `small` gives the system prompt 15% of the window instead of 25%, and caps project
+  memory, the journal, the notes index and the skills list. `auto` picks it for local Ollama models of 8B parameters or fewer. The role,
+  the instructions and the tools don't change. Measured: about 2,786 to 1,548 prompt tokens on a project with memory and a journal.
+  `/prompt` and `/context` name the profile. See [ADR 0077](docs/adr/0077-a-small-model-gets-a-smaller-prompt-not-fewer-tools.md).
 - `harness --check-model [MODEL]` runs three small tasks in throwaway folders. `pong` is one reply with no tools. `two-step` asks for a
   value that is new on each run and can only be found by reading one file and then the file it names, with any tool (two
   decoy records beside it catch a model that skips the first file). `edit` is a
@@ -65,82 +65,7 @@ is below 1.0, minor releases may contain breaking changes.
   don't both fit on the GPU, keeps only the feed-forward weights of as few layers as needed in RAM instead of whole layers. Same model, same answers: on a
   4 GB GPU with `qwen3:4b-instruct` and a 32K window, 22 tokens a second instead of 10 with 13,600 tokens in the chat, and a 64K window becomes usable (11). Tool
   calls arrive whole: Ollama drops one the model got slightly wrong without an error. Nothing to download; Ollama takes over when it can't be used.
-
-### Changed
-- Commands that carry code written into the command line now carry the note `runs code written into the command`, and an approval for
-  them can't be remembered with "always": `python -c`, `python -`, `node -e/-p`, `deno eval`, `perl -e`, `ruby -e`, `php -r`,
-  `powershell`/`pwsh` without `-File`, `cmd /c`, `bun -e` and awk programs, also behind a runner (`uv run`, `poetry run`,
-  `pipenv run`, `conda run`, `npx`, `pnpm exec/dlx`, `bunx`). Allow rules in settings and `bypass` mode work as before.
-- An approved plan is built in one request, not split into steps (setting `plan_steps`, default off; `true` brings back the step-by-step build with the harness's proofs, retries and table). The plan's points become the model's todo list, the request gets 80 steps, and the harness no longer splits, proves or retries for it.
-- A plan step's retry doesn't ramble: a cut-off reply with no tool call gets one "call a tool now" note instead of being continued, and a second cut-off ends the request. The repeat note escalates on the third identical call (the next one ends the request), and errors that give no advice (missing file, unknown tool, bad arguments, command not found, syntax error in write_function) get a "Next: ..." line.
-- A plan step gets two retries, not one; when a try fails the same way as the one before, the retry is fresh: the step's earlier tries are cut out of the chat, its files are put back, and the model is told what was tried and to use a different approach.
-- A model is "stuck" when the same error comes back, not only when the same call does: the second same error in a request (a failed tool, a syntax error in a write, a failed command) adds a note telling it to change approach, the fourth ends the request as `stuck`; a plan step's proof that fails the same way twice is marked `stuck` in the audit log.
-- When every step's proof passes, the plan ends without the model's last check for every model, even if part of the request is in no step; that part is named under the table instead.
-- The split of a plan into steps runs on `model`, not on `plan_model` (a thinking model took about 8 minutes on that formatting job, an instruct one 1-2); a revision or keep-planning answer puts the plan model back.
-- Plan mode refuses what changes the project and nothing else (ADR 0070). `ls`, `cat`, `head`, `tail`, `wc` and `grep` on files in the workspace run, in plan mode and without a question in the others (bash only);
-  saving or deleting a note and stopping a background task ask instead of being refused.
-- The web page has a new layout: the conversation with its message box in the middle and the terminal under it; Control Center, Plan, Run Graph (with Expand) and Event Log in a right column; an explorer with project-wide search; a context bar split into instructions, tools, you, agent and tool results; tool calls as cards; GPU memory, speed and git branch (new `GET /api/find` and `GET /api/machine`; `parts` on the `context` event and `status`, `tok_s` on `model_reply`).
-- Folder trust is asked once. The first time you start in a folder you haven't answered about (terminal, or the web page's first load), the harness asks "Is <folder> your own project?" and remembers both answers in `trusted-folders.json` (a new `untrusted` list; older files still load). Yes means reading files there no longer taints the chat, so bypass, accept-edits and "always" work as set; the home folder or a drive root warns and defaults to no. `/trust` and `/untrust` still change it. `-p` never asks: its refusal now says to run `/trust` in the folder or use the new `--trust` (this run only, nothing saved).
-- The system prompt is rewritten around one short coding loop (look → write the file → run it → read the error, fix and re-run, up to 3 tries → report), with `web_search` only for what isn't on this machine or in the project. At a 32K window it is 670 tokens instead of 1,440. The workspace listing shows folders with file counts (130 tokens instead of 795).
-- A new Environment section tells the model the installed Python, Node, git and Ollama versions and the Ollama models, marking the one it runs on. It is probed in parallel and cached for 24 hours in `~/.harness/cache/environment.json`.
-- Tool descriptions say when to use each tool, not how it works: 2,166 tokens for the 23 tools instead of 3,216.
-- Nudges: one whose last command failed and that changed nothing is sent back to fix it and run it again; after 3 web searches in one request it is told to act on what it found or check this machine.
-
-- `max_output_tokens` is 8,192 by default instead of 4,096 (a long `write_file` was cut in half), and never more than a quarter of the window, the room already kept for the reply: 2,048 at 8K.
-- The "asking the agent to carry on" line says the real reason. Before, it always said the todo list had open items.
-
-### Security
-- Esc, Ctrl+C or the page's Stop while a plan is split or proved now ends the plan and its "accept file edits" (it stayed on, and Ctrl+C ended the terminal session). An unexpected error does too.
-- Opening a project can no longer run its programs before you trust it (ADR 0072). `git status`, which runs what `.git/config` names, and `--worktree` wait for trust; `git`, `bash`, `ollama` and the others are
-  found by full path, never in the folder you started in; MCP servers start outside an untrusted project.
-- A path such as `//server/share/x` is refused before it is looked up: looking contacted that computer, without a question.
-- `for` loops, `printf %n`, `{NAME}>file` and any redirection of `echo`, `printf`, `cd` and the like no longer count as "reads only". `echo x < /dev/tcp/HOST/PORT` opened a connection without asking.
-- `/reset` no longer forgets that untrusted text is still in the prompt. "Accept file edits" for a plan ends with the plan. `@file` in a plan's step or an untrusted project's command attaches nothing; attached files
-  have their secrets hidden; a project's command can't replace yours. A link at `.harness` that leads out of the workspace isn't used: start-up deleted old files behind it.
-- A project's `.env` can set only the providers' API keys (ADR 0069). Before, it could set any variable, so a cloned project could switch approvals off (`HARNESS_PERMISSION_MODE=bypass`) or run a script
-  before every command (`BASH_ENV`), and with file edits accepted the agent could write that file itself. Ignored names are listed at start; put them in `~/.harness/.env`. Writing a `.env` now always asks.
-- Shell commands that hide another command no longer count as "reads only" or match an allow pattern: arithmetic and `${...}` expansions, `$` before a line break, carriage returns, `printf -v`, a variable set
-  earlier in the line, and in PowerShell mixed quotes, comments and curly quotes. PowerShell's `*>` counts as writing a file. Such a command now asks.
-- `./echo hi` no longer counts as `echo`: a program given by its path is a file in the project, and it ran without a question, in plan mode too. `echo ../*`, which lists names outside the workspace, asks.
-
-### Fixed
-- The web page's Settings can switch the model again: the Model box no longer starts filled in, which made the browser list only the current model. Left empty, Connect keeps the current one.
-- A syntax error now shows the line it is on, and for an f-string that reuses its own quote inside `{}` (allowed only from Python 3.12) it says so and shows the fix. Before, a small model resent the same broken code 7 times.
-- `write_file` no longer replaces a working Python file with one that has a syntax error, and says which functions and classes a new version lacks. `edit_file`, given part of a class, keeps the methods that weren't sent.
-- `edit_file` accepts a change whose old text isn't copied exactly when it is clear what is meant (the same lines with other indentation, or the whole new version of a Python function), and no longer
-  applies one that would leave a working Python file with a syntax error. It and `write_file` say whether a Python file parses.
-- A model that repeats itself is stopped after about a thousand tokens instead of running to the output limit, and the same call with the same result four times ends the request.
-- Plan mode (ADR 0067): `web_search` and `web_fetch` ask, as in the default mode, instead of being refused; for something new the agent is told to plan it, not to search this
-  project for it; a statement without numbered steps is no longer offered as a plan, and the model is asked once for a real one. Steps are recognised however they are numbered.
-- A connection to a model that drops in the middle (`ReadError`, a server that closes) is retried like any temporary failure, for every provider. Before, it ended the request.
-- The size of an 8-bit or 4-bit KV cache was counted 6 to 12% too small (the scales stored beside the numbers were left out), so `auto` could pick a window that didn't quite fit.
-- The checks that a changed file was run, and that a failed command was dealt with, read a command's result inside its `<untrusted>` tags. Before, a run that worked was reported to the model as never made, and a failed one was never sent back.
-- A model that types a tool call as text (`write_file("a.html", ...)` in a code block) and then says the file exists no longer gets away with it: it is told to make a real call, at most twice per request, also when the typed call is in the first part of a continued reply. If it still only typed it, a warning after the answer says no file was written.
-- A tool call the model types as text now runs for real, through the same permission check as any call, when it can be read: like a shell command
-  (`write_file trie.cpp "..."`) or Python in a code block, or JSON on its own line. Before, only a reply that was nothing but one JSON object was. Whatever
-  the reply said after the call was a guess about its result (a search that "found nothing", a program that "ran"), so it is dropped from the conversation,
-  where the model would copy it in its next reply.
-- A reply that says a file was saved (`README.md` has been saved to ...) when nothing was written in the request is sent back to save it, and reported if it isn't.
-- A model that shows the code of a file you asked for, instead of saving it, no longer costs you minutes and leaves no file: the harness asks you
-  once and saves it (`dijkstra.cpp`, the name found in the code, your request or the answer; never over a file of yours it hasn't read), and the request
-  ends there. Before, the model was told to save it, which `qwen3:4b-instruct` did 0 times in 4: it pasted the file again and said "saved".
-- "Fix app.py" answered with pasted code no longer makes a second file (`app-2.py`) beside the broken one: the model is sent back to edit the file.
-- A shell command that only appears in a reply is never run: it may be a quote from a web page. (A reply that is nothing but the call still is.)
-- "Give me the code for ..." is no longer taken for a request to save a file, which pushed a small model into pretending it had. The file name
-  suggested for C++, C, Java, Rust, Go, TypeScript, CSS and Markdown has the right extension instead of `.txt`.
-- A summary of a long chat lists the files really written or edited, taken from tool results, so it can't repeat a false "files created".
-- The project journal no longer invents work. Starting it in a chat where nothing has happened writes an empty outline without asking the model, an update with no new work asks nothing, and an empty outline doesn't mark the session as having read untrusted content.
-- Web page: the permission card shows Yes, Always (when available) and No, plus a "No, do this instead" box whose text reaches the model; an open file closes with a × button or Esc.
-
-### Added
 - `harness graph view` and `/graph`: an interactive, offline HTML map of the project's files (coloured by folder, import links, search, a side panel with each file's symbols and neighbours; tests hidden by default), written to `.harness/graph/map.html` and opened in the browser.
-
-### Fixed
-- LaTeX math no longer shows as raw code: an unfinished `$$` / `\[` block (mid-stream, or an answer that was cut off) is rendered to the end of the
-  text; the terminal waits for a multi-line `$$ ... $$` block to close before rendering it; and the web page now shows the Unicode math while the
-  reply streams (rendered by the server at most 5 times a second) and keeps it when a turn is stopped or fails.
-
-### Added
 - `subagent_approval` setting: `"parent"` lets the main agent's model approve or refuse a sub-agent's routine permission questions (one call at a time, never "always"; protected paths, ask rules and anything after untrusted content still ask you), with the reason sent back to the sub-agent and every decision audited. Default `"user"`.
 - A sci-fi HUD look for the terminal app (`theme` setting, `"hud"` by default, `"classic"` for the old look): a start-up dashboard under the
   title A·G·E  O·F  A·G·E·N·T·S (model, window, KV cache, GPU and RAM, a context ring, a clock), a status bar under the prompt, restyled tool
@@ -200,6 +125,32 @@ is below 1.0, minor releases may contain breaking changes.
   `qwen3:4b-instruct`: "make a python file that prints the first 10 prime numbers and run it" now writes the file and runs it.
 
 ### Changed
+- Compaction summaries use fixed headings, including *Pending asks*, *Exact identifiers* and *Unverified*. Your requests are numbered for
+  the summariser, and the ones it cites are added word for word under *Your requests, as written:*, within a quarter of the summary's
+  budget. A summary with a wrong citation is asked for once more, then kept with the bad citation removed. You are told when a summary
+  may have lost detail: a wrong citation, no headings, or a cut-off summary.
+- `/model` and the switch to `plan_model` now rebuild the system prompt, so it fits the model in use.
+- Commands that carry code written into the command line now carry the note `runs code written into the command`, and an approval for
+  them can't be remembered with "always": `python -c`, `python -`, `node -e/-p`, `deno eval`, `perl -e`, `ruby -e`, `php -r`,
+  `powershell`/`pwsh` without `-File`, `cmd /c`, `bun -e` and awk programs, also behind a runner (`uv run`, `poetry run`,
+  `pipenv run`, `conda run`, `npx`, `pnpm exec/dlx`, `bunx`). Allow rules in settings and `bypass` mode work as before.
+- An approved plan is built in one request, not split into steps (setting `plan_steps`, default off; `true` brings back the step-by-step build with the harness's proofs, retries and table). The plan's points become the model's todo list, the request gets 80 steps, and the harness no longer splits, proves or retries for it.
+- A plan step's retry doesn't ramble: a cut-off reply with no tool call gets one "call a tool now" note instead of being continued, and a second cut-off ends the request. The repeat note escalates on the third identical call (the next one ends the request), and errors that give no advice (missing file, unknown tool, bad arguments, command not found, syntax error in write_function) get a "Next: ..." line.
+- A plan step gets two retries, not one; when a try fails the same way as the one before, the retry is fresh: the step's earlier tries are cut out of the chat, its files are put back, and the model is told what was tried and to use a different approach.
+- A model is "stuck" when the same error comes back, not only when the same call does: the second same error in a request (a failed tool, a syntax error in a write, a failed command) adds a note telling it to change approach, the fourth ends the request as `stuck`; a plan step's proof that fails the same way twice is marked `stuck` in the audit log.
+- When every step's proof passes, the plan ends without the model's last check for every model, even if part of the request is in no step; that part is named under the table instead.
+- The split of a plan into steps runs on `model`, not on `plan_model` (a thinking model took about 8 minutes on that formatting job, an instruct one 1-2); a revision or keep-planning answer puts the plan model back.
+- Plan mode refuses what changes the project and nothing else (ADR 0070). `ls`, `cat`, `head`, `tail`, `wc` and `grep` on files in the workspace run, in plan mode and without a question in the others (bash only);
+  saving or deleting a note and stopping a background task ask instead of being refused.
+- The web page has a new layout: the conversation with its message box in the middle and the terminal under it; Control Center, Plan, Run Graph (with Expand) and Event Log in a right column; an explorer with project-wide search; a context bar split into instructions, tools, you, agent and tool results; tool calls as cards; GPU memory, speed and git branch (new `GET /api/find` and `GET /api/machine`; `parts` on the `context` event and `status`, `tok_s` on `model_reply`).
+- Folder trust is asked once. The first time you start in a folder you haven't answered about (terminal, or the web page's first load), the harness asks "Is <folder> your own project?" and remembers both answers in `trusted-folders.json` (a new `untrusted` list; older files still load). Yes means reading files there no longer taints the chat, so bypass, accept-edits and "always" work as set; the home folder or a drive root warns and defaults to no. `/trust` and `/untrust` still change it. `-p` never asks: its refusal now says to run `/trust` in the folder or use the new `--trust` (this run only, nothing saved).
+- The system prompt is rewritten around one short coding loop (look → write the file → run it → read the error, fix and re-run, up to 3 tries → report), with `web_search` only for what isn't on this machine or in the project. At a 32K window it is 670 tokens instead of 1,440. The workspace listing shows folders with file counts (130 tokens instead of 795).
+- A new Environment section tells the model the installed Python, Node, git and Ollama versions and the Ollama models, marking the one it runs on. It is probed in parallel and cached for 24 hours in `~/.harness/cache/environment.json`.
+- Tool descriptions say when to use each tool, not how it works: 2,166 tokens for the 23 tools instead of 3,216.
+- Nudges: one whose last command failed and that changed nothing is sent back to fix it and run it again; after 3 web searches in one request it is told to act on what it found or check this machine.
+
+- `max_output_tokens` is 8,192 by default instead of 4,096 (a long `write_file` was cut in half), and never more than a quarter of the window, the room already kept for the reply: 2,048 at 8K.
+- The "asking the agent to carry on" line says the real reason. Before, it always said the todo list had open items.
 - `web_fetch` is always shown to the model, also in small windows where other tools wait for `tool_search`.
   Before, a small model saw only its name and had to find it with `tool_search` first.
 - `web_fetch` leaves out menus, banners, footers and sidebars (`nav`, page-level `header`, `footer`, `aside`), so the character
@@ -220,6 +171,42 @@ is below 1.0, minor releases may contain breaking changes.
   without asking.
 
 ### Fixed
+- A reply that repeats itself no longer stays in the chat. The repeated part is replaced by `[repetitive output stopped by the harness]`,
+  so later replies don't copy it. Before, the first 600 characters were kept.
+- The Anthropic provider and replies that weren't streamed now check for loops too. Before, only streamed Ollama and OpenAI-compatible
+  replies were checked, and a non-streamed loop that reached the output limit was "continued".
+- A tool call whose arguments repeat themselves in a non-streamed OpenAI-compatible reply is dropped instead of run.
+- Stage J: a file that can't be read or parsed is an error, never "empty", and is never written over: settings, `hardware.json`, `trusted-folders.json`, `plugins.json`, the progress journal and saved notes stop with `<path> is damaged (...): fix it or move it away; nothing was written to it` (one `error:` line, no traceback; a locked file says so after three retries). Rebuildable caches (environment, MCP tool cache, `engine.json`) are moved to `.damaged` and rebuilt with a note; a journal without the harness's headings is copied to `progress.md.bak` once. Files others may read are now written whole-or-not-at-all (`config.atomic_write`, retried on Windows sharing errors), and `engine.json` problems no longer read as "another window".
+- The web page's Settings can switch the model again: the Model box no longer starts filled in, which made the browser list only the current model. Left empty, Connect keeps the current one.
+- A syntax error now shows the line it is on, and for an f-string that reuses its own quote inside `{}` (allowed only from Python 3.12) it says so and shows the fix. Before, a small model resent the same broken code 7 times.
+- `write_file` no longer replaces a working Python file with one that has a syntax error, and says which functions and classes a new version lacks. `edit_file`, given part of a class, keeps the methods that weren't sent.
+- `edit_file` accepts a change whose old text isn't copied exactly when it is clear what is meant (the same lines with other indentation, or the whole new version of a Python function), and no longer
+  applies one that would leave a working Python file with a syntax error. It and `write_file` say whether a Python file parses.
+- A model that repeats itself is stopped after about a thousand tokens instead of running to the output limit, and the same call with the same result four times ends the request.
+- Plan mode (ADR 0067): `web_search` and `web_fetch` ask, as in the default mode, instead of being refused; for something new the agent is told to plan it, not to search this
+  project for it; a statement without numbered steps is no longer offered as a plan, and the model is asked once for a real one. Steps are recognised however they are numbered.
+- A connection to a model that drops in the middle (`ReadError`, a server that closes) is retried like any temporary failure, for every provider. Before, it ended the request.
+- The size of an 8-bit or 4-bit KV cache was counted 6 to 12% too small (the scales stored beside the numbers were left out), so `auto` could pick a window that didn't quite fit.
+- The checks that a changed file was run, and that a failed command was dealt with, read a command's result inside its `<untrusted>` tags. Before, a run that worked was reported to the model as never made, and a failed one was never sent back.
+- A model that types a tool call as text (`write_file("a.html", ...)` in a code block) and then says the file exists no longer gets away with it: it is told to make a real call, at most twice per request, also when the typed call is in the first part of a continued reply. If it still only typed it, a warning after the answer says no file was written.
+- A tool call the model types as text now runs for real, through the same permission check as any call, when it can be read: like a shell command
+  (`write_file trie.cpp "..."`) or Python in a code block, or JSON on its own line. Before, only a reply that was nothing but one JSON object was. Whatever
+  the reply said after the call was a guess about its result (a search that "found nothing", a program that "ran"), so it is dropped from the conversation,
+  where the model would copy it in its next reply.
+- A reply that says a file was saved (`README.md` has been saved to ...) when nothing was written in the request is sent back to save it, and reported if it isn't.
+- A model that shows the code of a file you asked for, instead of saving it, no longer costs you minutes and leaves no file: the harness asks you
+  once and saves it (`dijkstra.cpp`, the name found in the code, your request or the answer; never over a file of yours it hasn't read), and the request
+  ends there. Before, the model was told to save it, which `qwen3:4b-instruct` did 0 times in 4: it pasted the file again and said "saved".
+- "Fix app.py" answered with pasted code no longer makes a second file (`app-2.py`) beside the broken one: the model is sent back to edit the file.
+- A shell command that only appears in a reply is never run: it may be a quote from a web page. (A reply that is nothing but the call still is.)
+- "Give me the code for ..." is no longer taken for a request to save a file, which pushed a small model into pretending it had. The file name
+  suggested for C++, C, Java, Rust, Go, TypeScript, CSS and Markdown has the right extension instead of `.txt`.
+- A summary of a long chat lists the files really written or edited, taken from tool results, so it can't repeat a false "files created".
+- The project journal no longer invents work. Starting it in a chat where nothing has happened writes an empty outline without asking the model, an update with no new work asks nothing, and an empty outline doesn't mark the session as having read untrusted content.
+- Web page: the permission card shows Yes, Always (when available) and No, plus a "No, do this instead" box whose text reaches the model; an open file closes with a × button or Esc.
+- LaTeX math no longer shows as raw code: an unfinished `$$` / `\[` block (mid-stream, or an answer that was cut off) is rendered to the end of the
+  text; the terminal waits for a multi-line `$$ ... $$` block to close before rendering it; and the web page now shows the Unicode math while the
+  reply streams (rendered by the server at most 5 times a second) and keeps it when a turn is stopped or fails.
 - A `plugin.json` or `~/.harness/plugins.json` that is valid JSON of the wrong shape (`[]`, a list for `options` or `choices`, an entry
   that isn't an object) crashed the harness at start and broke Settings; now the plugin is skipped with a warning, or your values for it
   read as unset.
@@ -256,6 +243,20 @@ is below 1.0, minor releases may contain breaking changes.
   shown, and the whole answer is printed once when it ends.
 - The web page briefly counted a new run as not busy (between creating its thread and starting it), so a message queued in that moment
   could be handled out of order.
+
+### Security
+- Esc, Ctrl+C or the page's Stop while a plan is split or proved now ends the plan and its "accept file edits" (it stayed on, and Ctrl+C ended the terminal session). An unexpected error does too.
+- Opening a project can no longer run its programs before you trust it (ADR 0072). `git status`, which runs what `.git/config` names, and `--worktree` wait for trust; `git`, `bash`, `ollama` and the others are
+  found by full path, never in the folder you started in; MCP servers start outside an untrusted project.
+- A path such as `//server/share/x` is refused before it is looked up: looking contacted that computer, without a question.
+- `for` loops, `printf %n`, `{NAME}>file` and any redirection of `echo`, `printf`, `cd` and the like no longer count as "reads only". `echo x < /dev/tcp/HOST/PORT` opened a connection without asking.
+- `/reset` no longer forgets that untrusted text is still in the prompt. "Accept file edits" for a plan ends with the plan. `@file` in a plan's step or an untrusted project's command attaches nothing; attached files
+  have their secrets hidden; a project's command can't replace yours. A link at `.harness` that leads out of the workspace isn't used: start-up deleted old files behind it.
+- A project's `.env` can set only the providers' API keys (ADR 0069). Before, it could set any variable, so a cloned project could switch approvals off (`HARNESS_PERMISSION_MODE=bypass`) or run a script
+  before every command (`BASH_ENV`), and with file edits accepted the agent could write that file itself. Ignored names are listed at start; put them in `~/.harness/.env`. Writing a `.env` now always asks.
+- Shell commands that hide another command no longer count as "reads only" or match an allow pattern: arithmetic and `${...}` expansions, `$` before a line break, carriage returns, `printf -v`, a variable set
+  earlier in the line, and in PowerShell mixed quotes, comments and curly quotes. PowerShell's `*>` counts as writing a file. Such a command now asks.
+- `./echo hi` no longer counts as `echo`: a program given by its path is a file in the project, and it ran without a question, in plan mode too. `echo ../*`, which lists names outside the workspace, asks.
 
 ## [0.9.0] - 2026-10-13
 

@@ -44,6 +44,38 @@ for `OLLAMA_FLASH_ATTENTION` and `OLLAMA_KV_CACHE_TYPE`, restarts the Ollama app
 benchmark that saves `context_window` and `min_speed`. A cloud model the harness has no window for gets a question for its window and
 reply limit. No agent runs. See [measured windows](../user-guide/context.md#measured-the-biggest-window-that-is-still-fast-enough).
 
+## `harness doctor`
+
+```text
+harness doctor [--fix]
+```
+
+Checks the installation and says what is wrong and what to do, one line per check (`ok`, `warn` or `error`), then a summary line. It
+checks:
+- that every settings layer loads, and any warnings;
+- damaged files (`trusted-folders.json`, `plugins.json`) and damaged caches;
+- for a cloud provider, whether its key is present. Only the variable name is shown, never the key, and no cloud server is called;
+- for Ollama or the direct engine, that Ollama answers on this computer, that the model is installed and that it reports tool support;
+- that `git` is on the PATH;
+- whether the folder is the harness's own repository;
+- how many lock files there are. A lock file nobody holds is normal: the system releases a lock when its program exits.
+
+Exit code 1 if any check is an `error`. `--fix` does only the safe thing: it moves a damaged cache aside so it is rebuilt. It never
+changes settings, notes, the journal, chats, keys or plugin state; for those it says what to do. `/doctor` runs the same checks inside
+a chat, without `--fix`. To test whether a model can use the tools, use `--check-model`.
+
+```text
+ok     settings  every settings layer loads
+ok     files  trusted-folders.json and plugins.json are readable
+ok     caches  no damaged caches
+ok     provider  provider ollama needs no key
+ok     ollama  Ollama answers and qwen3:4b-instruct is installed
+ok     git  git is on PATH
+warn   workspace  C:\Desktop\Agent Harness is the harness's own repository
+       what to do: start in a project folder: test builds keep landing here
+0 error(s), 1 warning(s), 6 ok
+```
+
 ## `harness graph`
 
 ```text
