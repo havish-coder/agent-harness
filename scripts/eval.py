@@ -121,6 +121,10 @@ def main(argv=None) -> int:
     ap.add_argument("--out", help="write every run here as JSON")
     args = ap.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
+    code = Path(args.code).resolve()                       # a run starts in another folder, so a relative path would point nowhere
+    if not (code / "harness" / "cli.py").is_file():
+        print(f"no harness in {code}")
+        return 2
     load_dotenv(ROOT)                                      # your saved keys: the throwaway home has none
     extra = {f"HARNESS_{k.upper()}": v for k, _, v in (kv.partition("=") for kv in args.set)}
     names = [n for n in args.only.split(",") if n]
@@ -130,7 +134,7 @@ def main(argv=None) -> int:
         return 2
     rows = []
     with ThreadPoolExecutor(args.jobs) as pool:
-        for r in pool.map(lambda s: run_one(s, args.code, args.timeout, extra), [s for _ in range(args.runs) for s in jobs]):
+        for r in pool.map(lambda s: run_one(s, str(code), args.timeout, extra), [s for _ in range(args.runs) for s in jobs]):
             rows.append(r)
             mark = "PASS " if r["solved"] else "CLAIM" if r["false_claim"] else "FAIL "
             print(f"{mark} {r['scenario']:24} {r['secs']:>5.0f} s {r['steps'] or 0:>3} calls  {'; '.join(r['wrong'])[:200]}", flush=True)
