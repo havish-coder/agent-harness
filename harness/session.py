@@ -2426,8 +2426,8 @@ class Session:
             return None
 
     def new_budget(self, calibrator=None) -> ContextBudget:
-        """The budget clearing and summarising are planned against (context_budget): the window, or less for a cloud model. Sets `budget_reason`."""
-        budget, self.budget_reason = planning_budget(self.settings.provider, self.window, self.settings.context_budget)
+        """The budget clearing and summarising are planned against (context_budget): the window, or your number. Sets `budget_reason`."""
+        budget, self.budget_reason = planning_budget(self.window, self.settings.context_budget)
         reserve = min(self.settings.max_output_tokens, budget // 4)
         return ContextBudget(budget, reserve, calibrator=calibrator) if calibrator else ContextBudget(budget, reserve)
 

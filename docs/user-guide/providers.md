@@ -76,12 +76,14 @@ warned and the value is ignored. The same rule covers `/models`: asking a server
 - Error texts from a server (some echo what you sent) pass through the redactor before they are shown.
 
 ## The context window of a cloud model
-A cloud model keeps its **full window** by default (`context_window` is `auto`): Gemini 1,000,000, Claude 200,000, `gpt-4.1`
-1,000,000, `gpt-5` 400,000, and so on by the model's name. `/provider` and the drawer show it: `window 1,000,000 (auto: ...)`.
+A cloud model keeps its **full window** by default (`context_window` is `auto`): 1,000,000 for Gemini and the current Claude and GPT
+models. OpenRouter and NVIDIA say how big each of their models is; for the others the harness goes by the model's name. `/provider` and
+the drawer show it: `window 1,000,000 (auto: ...)`.
 
-A model whose name isn't in the table gets **32,000** and says `unknown model: set context_window`. Set the number yourself
-with `/window 128000` (or the `context_window` setting); a number you set always wins. A local model (Ollama, LM Studio) keeps its
-own rules: [context](context.md).
+A model nobody knows the size of gets **128,000** and says `unknown model: set context_window`. Set the number yourself with
+`/window 256000` (or the `context_window` setting); a number you set always wins. On a free tier that counts tokens per minute, a smaller
+`context_budget` keeps a long chat under the limit ([context](context.md#clearing-the-results-of-earlier-requests)). A local model (Ollama,
+LM Studio) keeps its own rules: [context](context.md).
 
 ## What happens to the chat when you switch
 - Messages are kept, and the new model sees them. The system prompt is rebuilt, the token counter starts again, the window and the

@@ -1,6 +1,7 @@
 """Lesson 36: measuring the conversation against the model's window."""
 import json
 
+import httpx
 import pytest
 
 from harness import config
@@ -8,6 +9,7 @@ from harness.agent import Agent
 from harness.cli import run_turn
 from harness.commands import load_commands
 from harness.config import Settings
+from harness.context import windows
 from harness.context.tokens import (
     Breakdown,
     Calibrator,
@@ -17,7 +19,7 @@ from harness.context.tokens import (
     message_tokens,
     schema_tokens,
 )
-from harness.context.windows import UNKNOWN_CLOUD_WINDOW, window_for
+from harness.context.windows import UNKNOWN_CLOUD_WINDOW, resolve_window, window_for
 from harness.messages import Message, ToolCall
 from harness.providers.fake import ScriptedProvider, text, tool_calls
 from harness.session import Session
@@ -159,7 +161,9 @@ def test_a_calibrated_budget_decides_on_the_calibrated_estimate():
 @pytest.mark.parametrize("provider, model, configured, explicit, expected", [
     ("ollama", "qwen3:4b-instruct", 8192, False, 8192),
     ("ollama", "qwen3:4b-instruct", 16384, True, 16384),
-    ("anthropic", "claude-sonnet-5-5", 8192, False, 200_000),
+    ("anthropic", "claude-sonnet-5-5", 8192, False, 1_000_000),
+    ("anthropic", "claude-haiku-4-5", 8192, False, 200_000),
+    ("nvidia", "nvidia/nemotron-3.5-super-vl-120b-a12b", 8192, False, 1_000_000),       # the maker in front of the name
     ("openai", "gpt-4o-mini", 8192, False, 128_000),
     ("gemini", "gemini-2.5-flash", 8192, False, 1_000_000),
     ("groq", "llama-3.3-70b", 8192, False, 128_000),
@@ -169,6 +173,28 @@ def test_a_calibrated_budget_decides_on_the_calibrated_estimate():
 ])
 def test_window_for(provider, model, configured, explicit, expected):
     assert window_for(provider, model, configured, explicit) == expected
+
+
+def test_a_service_that_says_how_big_its_models_are_is_believed_first(monkeypatch):
+    asked = []
+
+    def get(url, timeout):
+        asked.append(url)
+        return httpx.Response(200, request=httpx.Request("GET", url), json={"data": [{"id": "Qwen/Qwen-Big", "size": 1_048_576}, {"id": "a/none"}, {"id": "b/odd", "size": "x"}]})
+    monkeypatch.setattr(windows, "LISTS", {"openrouter": ("https://list.example/models", "size")})
+    monkeypatch.setattr(windows.httpx, "get", get)
+    assert resolve_window("openrouter", "qwen/qwen-big", "auto") == (1_048_576, "auto: 1,048,576 (the model's window)")       # the table would say 32,000
+    assert resolve_window("openrouter", "a/none", "auto")[0] == UNKNOWN_CLOUD_WINDOW and asked == ["https://list.example/models"]      # asked once
+    assert resolve_window("openrouter", "qwen/qwen-big", "auto", "https://mine.example/v1")[0] == 32_000                      # another server: its list isn't ours to ask
+    assert resolve_window("openrouter", "qwen/qwen-big", 50_000)[0] == 50_000                                                 # your number wins
+
+
+def test_a_list_that_can_not_be_read_is_no_problem(monkeypatch):
+    def down(url, timeout):
+        raise httpx.ConnectError("offline")
+    monkeypatch.setattr(windows, "LISTS", {"openrouter": ("https://list.example/models", "size")})
+    monkeypatch.setattr(windows.httpx, "get", down)
+    assert resolve_window("openrouter", "x/new", "auto")[0] == UNKNOWN_CLOUD_WINDOW
 
 
 # --- in the agent --------------------------------------------------------------------------
@@ -238,7 +264,7 @@ def test_a_cloud_model_gets_its_own_window(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "USER_DIR", tmp_path / "home")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
     s = Session(Settings(provider="anthropic", model="claude-sonnet-5-5"), Workspace(tmp_path), Quiet(), PlainApprover())
-    assert s.window == 200_000 and s.context.window == 128_000 and s.status()["context_window"] == 128_000      # planned against 128K of the 200K window
+    assert s.window == s.context.window == s.status()["context_window"] == 1_000_000      # the whole window
 
 
 def test_the_status_estimate_grows_with_the_conversation(session):

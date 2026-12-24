@@ -65,7 +65,7 @@ def test_the_model_list_and_the_key_stays_with_nvidia(key):
 
 
 def test_an_unknown_window_says_to_set_it():
-    assert resolve_window("nvidia", "nvidia/some-model", "auto") == (32_000, "auto: 32,000 (unknown model: set context_window)")
+    assert resolve_window("nvidia", "nvidia/some-model", "auto") == (128_000, "auto: 128,000 (unknown model: set context_window)")
 
 
 def test_a_silent_stream_is_given_up_after_90_seconds_and_can_be_tried_again(key):

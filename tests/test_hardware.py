@@ -93,7 +93,7 @@ def test_resolve_window_by_provider(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "USER_DIR", tmp_path)                  # no saved measurement of a real model may answer instead
     assert windows.resolve_window("ollama", "m", 20_000) == (20_000, "set to 20,000")                     # a number always wins
     assert windows.resolve_window("ollama", "m", "auto", "http://gpu-box.lan:11434")[0] == FLOOR          # another computer: not measured
-    assert windows.resolve_window("anthropic", "claude-sonnet-5-5", "auto") == (200_000, "auto: 200,000 (the model's window)")
+    assert windows.resolve_window("anthropic", "claude-sonnet-5-5", "auto") == (1_000_000, "auto: 1,000,000 (the model's window)")
     assert "unknown model: set context_window" in windows.resolve_window("openai", "mystery-1", "auto")[1]
     seen = []
     monkeypatch.setattr(windows, "model_facts", lambda model, base: QWEN)

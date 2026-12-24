@@ -167,7 +167,7 @@ class Settings:
     microcompact_keep: int = 2                   # ... but always keep the newest this many results
     prove_fixes: bool = True                     # run a test command that failed again after the fix, and say whether the fix is proved (harness/fixproof.py)
     clear_old_requests: bool = True              # at each new request, replace the tool results of requests before the previous one by notes
-    context_budget: int | str = "auto"           # tokens clearing and summarising are planned against: "auto" = the window, at most 128,000 for a cloud model
+    context_budget: int | str = "auto"           # tokens clearing and summarising are planned against: "auto" = the whole window; a number = at most that
     auto_compact: bool = True                    # summarise the older conversation when it nearly fills the window (Lesson 39)
     rolling_summary: bool = True                 # write the summary of a long conversation a little at a time while you are idle (scale S4)
     rolling_threshold: float = 0.6               # ... and start over from it when the conversation uses this share of the room it has

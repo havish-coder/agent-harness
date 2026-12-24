@@ -28,7 +28,7 @@ def quota_message(name: str, e: ProviderError) -> str:
     """What to tell the user when `name`'s quota or rate limit is used up. Built from the status and the wait only, never the server's text."""
     wait = f"wait about {e.retry_after:.0f} s (the server's Retry-After)" if e.retry_after else "wait a minute"
     return (f"{name}'s quota or rate limit is used up ({e.status}): {wait} and try again, switch model with /provider, "
-            f"or use another key with /key {name}. Free tiers count every token sent per minute.")
+            f"or use another key with /key {name}. Free tiers count every token sent per minute: a smaller context_budget keeps a long chat under it.")
 
 
 @dataclass

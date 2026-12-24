@@ -252,8 +252,9 @@ the system prompt may use a quarter (so a bigger window shows more of the worksp
 stops holding tools back once their definitions are under 15% of it, and clearing and summarising start later.
 
 ## Window sizes
-For cloud models the harness knows the window by model name (Claude 200K, GPT-4o 128K, Gemini 1M, ...);
-a model it doesn't know is planned as 32,000 tokens, so it errs on the side of stopping early. A local model's window is
+OpenRouter and NVIDIA publish how big their models are, and the harness asks them (without your key, once per run). For the others it knows
+the window by model name (current Claude, Gemini and GPT models 1M, GPT-4o 128K, ...). A model nobody knows is planned as 128,000
+tokens; if that is too much, the provider refuses the prompt and the harness makes room and asks again. A local model's window is
 what the harness asks the server for: auto's size ([above](#auto-the-size-that-fits-your-gpu)) or yours. A number in the
 `context_window` setting overrides all of it.
 
@@ -332,12 +333,11 @@ two requests ago rarely matter now. So at the start of each new request the harn
   change, about a third less.
 - `"clear_old_requests": false` turns it off. The chat log records each clear, so a resumed chat is the same.
 
-**A working budget for cloud models.** Clearing and summarising (below) start at shares of the window. A cloud model's
-window can be 1,000,000 tokens, where they would never start, while every call re-sends the whole conversation and a
-free tier counts every token sent per minute (prompt caching lowers the price, not that count). So for a cloud provider
-the harness plans against at most 128,000 tokens (`context_budget`, default `"auto"`); the model is still told its full
-window. A local model's budget is its window. `/context` and `/window` show it:
-`budget 128,000 of a 1,000,000-token window (context_budget)`. Set a number to choose another budget.
+**A budget of your own.** Clearing and summarising (below) start at shares of the window, and a cloud model may have 1,000,000
+tokens. By default the harness uses all of it. Every call sends the whole conversation again, though, so a long chat gets expensive, and a
+free tier counts every token sent per minute (prompt caching lowers the price, not that count). Set `context_budget` to a number, such
+as `128000`, and both start as if the window were that big; the model is still told its full window. `/context` and `/window` then show
+`budget 128,000 of a 1,000,000-token window (context_budget)`.
 
 ## When the window fills: clearing old results
 Most of a long conversation is tool results: whole files, search hits, test output. A result matters while

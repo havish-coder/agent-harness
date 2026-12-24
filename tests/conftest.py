@@ -15,6 +15,16 @@ def no_hardware_probe(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_model_list(monkeypatch):
+    """No test asks a service how big its models are. tests/test_context.py fakes the answer."""
+    from harness.context import windows
+    windows.listed_windows.cache_clear()
+    monkeypatch.setattr(windows, "LISTS", {})
+    yield
+    windows.listed_windows.cache_clear()
+
+
+@pytest.fixture(autouse=True)
 def no_model_size_probe(monkeypatch):
     """No test asks a real Ollama how big the model is (the prompt's profile, "auto"): the size is unknown, so the profile is full. Tests of
     the profile fake the answer."""

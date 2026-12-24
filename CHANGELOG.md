@@ -27,6 +27,9 @@ is below 1.0, minor releases may contain breaking changes.
   failed. That reminder made a model edit a file it was told to leave alone (found by the new evals).
 
 ### Changed
+- **API models use their whole window.** `context_budget` is no longer capped at 128,000 for cloud providers: long chats send more tokens per call, so set
+  it to a number on a free tier or to spend less. OpenRouter and NVIDIA are asked how big a model is; the current Claude, GPT and other models are 1,000,000
+  in the table (Claude was 200,000), names with a maker in front (`nvidia/...`) are recognised, and an unknown model gets 128,000 instead of 32,000.
 - `harness setup` takes a window size it didn't measure (any size of at least 4,096), with a warning that it may be slower or
   not fit in memory; before, only sizes in the table were accepted. The measurement says from which size on it skipped sizes that
   wouldn't fit in GPU memory plus free RAM, so a table with one row is explained.
