@@ -16,6 +16,7 @@ OPENAI_COMPATIBLE = {
     "groq": ("https://api.groq.com/openai/v1", "GROQ_API_KEY"),
     "openrouter": ("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY"),
     "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai", "GEMINI_API_KEY"),
+    "nvidia": ("https://integrate.api.nvidia.com/v1", "NVIDIA_API_KEY"),
     "lmstudio": ("http://localhost:1234/v1", None),
     "ollama-openai": ("http://localhost:11434/v1", None),   # Ollama's compatibility endpoint
 }

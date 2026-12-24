@@ -1,7 +1,7 @@
 # Providers and API keys
 
 A *provider* is the service that runs the model: Ollama on your computer, or a cloud service such as Gemini, Claude,
-OpenAI, Groq or OpenRouter ([the list](models.md#providers)). You can pick one when you start (`--provider`, `--model`,
+OpenAI, Groq, OpenRouter or NVIDIA ([the list](models.md#providers)). You can pick one when you start (`--provider`, `--model`,
 `--base-url`) and change it **while you chat**, in the terminal and in the web page. The conversation is kept.
 
 ## Switching in the terminal
@@ -39,8 +39,8 @@ carries on.
 `/provider`, `/key` typed into the page's chat say *use the settings drawer*: the page's chat can't take a hidden answer.
 
 ## Where a key is kept
-- **Environment variables** (`GEMINI_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`): as
-  before. A variable that is set **wins** over a saved key, and `/provider` says so.
+- **Environment variables** (`GEMINI_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `NVIDIA_API_KEY`,
+  `ANTHROPIC_API_KEY`): as before. A variable that is set **wins** over a saved key, and `/provider` says so.
 - **`~/.harness/.env`**: where `/key` and the drawer save a key (`NAME=value`, one line each; other lines and comments in the file
   are kept). It is **plain text**. It is made readable only by you where the system allows it: mode `0600` on Linux and macOS;
   on Windows the harness runs `icacls` to remove inherited permissions and grant only your account, and **if that fails

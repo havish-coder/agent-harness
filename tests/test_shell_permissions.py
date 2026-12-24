@@ -366,7 +366,8 @@ def test_a_known_false_positive_is_fixed_by_keeping_it():
 
 
 @pytest.mark.parametrize("value", ["sk-lab-0123456789abcdefghijklmnop", "sk-ant-api03-abcdefghijklmnopqrstuv",
-                                   "gsk_abcdefghijklmnopqrstuv", "AIzaSyA-abcdefghijklmnopqrstuvwxyz12345"])
+                                   "gsk_abcdefghijklmnopqrstuv", "AIzaSyA-abcdefghijklmnopqrstuvwxyz12345",
+                                   "nvapi-abcdefghij_klmnop-qrstuv"])
 def test_values_that_look_like_keys(value):
     assert secret_value(value) and secret_value(f"prefix {value} suffix")
 

@@ -23,6 +23,7 @@ harness --provider lmstudio --model your-loaded-model
 | `groq` | Groq | `GROQ_API_KEY` | `https://api.groq.com/openai/v1` |
 | `openrouter` | OpenRouter (many models) | `OPENROUTER_API_KEY` | `https://openrouter.ai/api/v1` |
 | `gemini` | Google Gemini (compatibility endpoint) | `GEMINI_API_KEY` | `https://generativelanguage.googleapis.com/v1beta/openai` |
+| `nvidia` | NVIDIA's API catalog (many open models) | `NVIDIA_API_KEY` | `https://integrate.api.nvidia.com/v1` |
 
 `ollama` and `anthropic` use their vendors' own APIs. Every other provider uses the OpenAI Chat
 Completions format, so any other compatible server works too: pick the closest provider and
@@ -30,6 +31,12 @@ pass `--base-url`.
 
 Cloud providers need `--model`. The model must support **tool calling**; most current chat
 models do.
+
+For NVIDIA: `/key nvidia` saves the key (it starts with `nvapi-`), `/models nvidia` lists the names, and
+`/provider nvidia ORG/MODEL` switches. The list also has models that can't chat or call tools (embeddings, safety
+filters); `harness --provider nvidia --check-model ORG/MODEL` tells you. NVIDIA's model names start
+with the maker, so the harness doesn't know their windows and plans for 32,000 tokens: set `context_window` to the
+model's own size.
 
 ## API keys
 Keys are never flags (they would end up in your shell history). They come from environment variables, or

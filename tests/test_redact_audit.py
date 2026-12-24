@@ -18,6 +18,7 @@ KEY = "sk-lab-0123456789abcdefghijklmnop"
     ("key sk-ant-api03-abcdefghijklmnopqrstuv end", "api key"),
     ("gsk_abcdefghijklmnopqrstuv", "api key"),
     ("AIzaSyA-abcdefghijklmnopqrstuvwxyz12345", "api key"),
+    ("nvapi-abcdefghij_klmnop-qrstuv", "api key"),
     ("ghp_abcdefghijklmnopqrstuvwxyz0123456789", "github token"),
     ("github_pat_" + "a" * 50, "github token"),
     ("AKIAIOSFODNN7EXAMPLE", "aws access key"),

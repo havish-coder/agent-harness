@@ -1,0 +1,59 @@
+"""NVIDIA's API catalog is a provider like the other OpenAI-compatible ones: its own key, sent only to its own server."""
+import json
+
+import httpx
+import pytest
+
+from harness.context.windows import resolve_window
+from harness.messages import Message
+from harness.providers.base import ProviderError
+from harness.providers.factory import KEY_NAMES, KeyHostError, list_models, make_provider
+
+MODEL = "qwen/qwen4-35b-a3b"
+
+
+@pytest.fixture
+def key(monkeypatch):
+    monkeypatch.setenv("NVIDIA_API_KEY", "dummy-not-real")
+
+
+def test_it_needs_a_key_and_says_how_to_give_one(monkeypatch):
+    monkeypatch.delenv("NVIDIA_API_KEY", raising=False)
+    with pytest.raises(ProviderError, match="/key nvidia"):
+        make_provider("nvidia", MODEL)
+    assert "NVIDIA_API_KEY" in KEY_NAMES                      # so /key and a project's .env may set it
+
+
+def test_a_request_goes_to_nvidia_with_the_key_and_the_tools(key):
+    seen = []
+
+    def server(request):
+        seen.append(request)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "", "tool_calls": [
+            {"id": "1", "function": {"name": "read_file", "arguments": '{"path": "a.py"}'}}]}, "finish_reason": "tool_calls"}]})
+
+    provider = make_provider("nvidia", MODEL)
+    provider.http = httpx.Client(base_url=provider.base_url, headers=provider.http.headers, transport=httpx.MockTransport(server))
+    reply = provider.chat([Message.user("read a.py")], [{"name": "read_file", "description": "", "parameters": {}}])
+    assert str(seen[0].url) == "https://integrate.api.nvidia.com/v1/chat/completions"
+    assert seen[0].headers["authorization"] == "Bearer dummy-not-real" and json.loads(seen[0].content)["model"] == MODEL
+    assert reply.message.tool_calls[0].arguments == {"path": "a.py"}
+
+
+def test_a_used_up_limit_is_a_quota_error(key):
+    provider = make_provider("nvidia", MODEL)
+    provider.http = httpx.Client(base_url=provider.base_url, transport=httpx.MockTransport(lambda r: httpx.Response(429, json={"detail": "Too Many Requests"})))
+    with pytest.raises(ProviderError) as e:
+        provider.chat([Message.user("hi")], [])
+    assert e.value.quota and e.value.status == 429
+
+
+def test_the_model_list_and_the_key_stays_with_nvidia(key):
+    answer = httpx.MockTransport(lambda r: httpx.Response(200, json={"data": [{"id": "b/two"}, {"id": "a/one"}]}))
+    assert list_models("nvidia", transport=answer) == ["a/one", "b/two"]
+    with pytest.raises(KeyHostError):
+        make_provider("nvidia", MODEL, "https://elsewhere.example/v1")
+
+
+def test_an_unknown_window_says_to_set_it():
+    assert resolve_window("nvidia", "nvidia/some-model", "auto") == (32_000, "auto: 32,000 (unknown model: set context_window)")

@@ -5,11 +5,11 @@ redact secrets from logs, exports and tool output. Two signals, either is enough
 
 - the **name** says so: `ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `DB_PASSWORD`, `AWS_SECRET_ACCESS_KEY`,
   `sessionCookie`: a word in it is KEY, TOKEN, SECRET, PASSWORD ... (so `KEYBOARD` or `PATH` are not);
-- the **value** looks like a key: `sk-...`, `sk-ant-...`, `gsk_...`, `AIza...`.
+- the **value** looks like a key: `sk-...`, `sk-ant-...`, `gsk_...`, `AIza...`, `nvapi-...`.
 """
 import re
 
-SECRET_VALUES = re.compile(r"\b(sk-[A-Za-z0-9_-]{16,}|sk-ant-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9]{16,}|AIza[A-Za-z0-9_-]{30,})")
+SECRET_VALUES = re.compile(r"\b(sk-[A-Za-z0-9_-]{16,}|sk-ant-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9]{16,}|AIza[A-Za-z0-9_-]{30,}|nvapi-[A-Za-z0-9_-]{16,})")
 
 SECRET_WORDS = {"KEY", "KEYS", "TOKEN", "TOKENS", "SECRET", "SECRETS", "PASSWORD", "PASSWD", "PASS", "AUTH",
                 "COOKIE", "COOKIES", "CREDENTIAL", "CREDENTIALS", "PAT", "DSN", "APIKEY", "AUTHORIZATION"}

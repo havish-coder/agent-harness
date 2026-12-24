@@ -134,7 +134,7 @@ lets an editor such as Zed use it as its agent ([serving](docs/user-guide/servin
 | Model | Good for |
 |---|---|
 | A small local model (`qwen3:4b-instruct`, free, private) | Explaining code, small fixes, short scripts |
-| A bigger or cloud model (Gemini, Claude, GPT, OpenRouter, Groq) | Whole projects: several files, a real design, long debugging |
+| A bigger or cloud model (Gemini, Claude, GPT, OpenRouter, Groq, NVIDIA) | Whole projects: several files, a real design, long debugging |
 
 We measure this on one fixed task, a mini Git clone with ten checks ([`scripts/minigit_eval.py`](scripts/minigit_eval.py)),
 on one laptop with an RTX 3050 (4 GB):
@@ -156,7 +156,7 @@ The harness works with both: the bigger the model, the more you can ask of it. S
 - **Local models** through Ollama, or through its own direct engine that keeps part of the model in RAM so long chats
   fit a small GPU (`engine: direct`). A **small-model profile** gives the prompt less of the window on models of 8B
   parameters or fewer.
-- **Cloud models:** Anthropic (with prompt caching), Gemini, OpenAI, OpenRouter, Groq, LM Studio, or any
+- **Cloud models:** Anthropic (with prompt caching), Gemini, OpenAI, OpenRouter, Groq, NVIDIA, LM Studio, or any
   OpenAI-compatible server. Switch at any time with `/provider`; the chat carries on.
 - **A thinking model for planning** and a fast one for building (`plan_model`).
 - **Retries that wait as long as the server asks**, a fallback model, and token and cost tracking per turn.
