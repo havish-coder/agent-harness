@@ -39,7 +39,7 @@ SEARCH_URL = "https://html.duckduckgo.com/html/"
 MAX_RESULTS = 20
 TEXT_TYPES = ("text/", "application/json", "application/xml", "application/xhtml+xml", "application/rss+xml",
               "application/atom+xml", "application/javascript", "application/x-yaml", "application/yaml")
-USER_AGENT = f"agent-harness/{__version__} (+https://github.com/havish-coder/agent-harness)"
+USER_AGENT = f"opengo/{__version__} (+https://github.com/havish-coder/agent-harness)"
 SKIP_TAGS = {"script", "style", "noscript", "template", "svg"}
 # Page chrome is skipped so the character budget goes to the content (scale S1); `header` except inside an article, where it holds the
 # title. Not `form`: some sites wrap the whole page in one.

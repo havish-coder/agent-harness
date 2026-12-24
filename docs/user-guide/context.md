@@ -91,14 +91,14 @@ the reason are shown at start, by `/context`, `/window` and the web page's Setti
 ### Measured: the biggest window that is still fast enough
 The estimate above never lets the model spill out of GPU memory, so a small GPU stays at 8,192. If you would rather have a bigger
 window and accept a slower model, say how slow is too slow: the `min_speed` setting, tokens a second, 25 unless you change it.
-`harness setup` (or `/window auto`) then **measures** instead of estimating (scale S2):
+`opengo setup` (or `/window auto`) then **measures** instead of estimating (scale S2):
 
 1. It loads the model at 8,192, 16,384, 32,768, 65,536 ... (doubling, up to the model's own limit, which may be past 131,072) and, at
    each, reads a prompt filling 40% of the window, then generates 64 tokens and reads Ollama's own timings. That is the speed you get
    once the chat has filled up, not the speed of an empty chat. Sizes that could never fit in GPU memory plus free RAM (leaving 3 GB
    for the system) are skipped, and it says from which size on. It stops early at the first size that fails to load, writes under 5 tokens a second, or starts after
    30 minutes of measuring; 8,192 is always measured.
-2. `/window auto` takes the largest size at or above `min_speed`. `harness setup` shows the table (size, speed when 40% full, share
+2. `/window auto` takes the largest size at or above `min_speed`. `opengo setup` shows the table (size, speed when 40% full, share
    of the model on the GPU) with that size marked as the default, and you type a row number or a size. A size that wasn't measured is taken with a
    warning that it may be slower or not fit in memory. If none reached `min_speed`
    it says so and marks the largest size at 60% of it or better, or else the fastest.
@@ -140,7 +140,7 @@ Choose the window with `/window`: at 32,768 the feed-forward weights of 5 of 36 
 - It listens on your computer only, with a key made for each start. Its log is `~/.harness/cache/engine.log`.
 - The cache's type is the one Ollama is set to ([below](#make-room-for-it-in-memory-ollama)); `q4_0` leaves the most room.
 
-### `harness setup`
+### `opengo setup`
 Asks, with plain prompts: the provider and the model (for Ollama, the models it has; none means `ollama pull` one first), the
 slowest speed you accept, and whether to switch Ollama to a **quantized KV cache** (flash attention on, 8-bit cache, or 4-bit if
 8-bit can't beat 8,192 at your speed: a bigger window fits, at a small cost in precision). On Windows it sets the two
@@ -148,7 +148,7 @@ slowest speed you accept, and whether to switch Ollama to a **quantized KV cache
 prints the `systemctl` or `launchctl` commands for you to run. Then it measures, shows each size it tried with its speed, asks which window you want, and saves
 `context_window` and `min_speed` to `~/.harness/settings.json`, keeping your other settings. For a cloud model the harness
 has no window for, it asks for the window and the longest reply and saves those. The first time you start the harness without a
-settings file, it prints one line suggesting `harness setup`.
+settings file, it prints one line suggesting `opengo setup`.
 
 ### Change it while you work: `/window`
 ```text
@@ -172,7 +172,7 @@ Any of these, the most specific winning:
 
 | for | how |
 |---|---|
-| one run | `harness --context-window 16384` (or `auto`) |
+| one run | `opengo --context-window 16384` (or `auto`) |
 | every run | `"context_window": 16384` in `~/.harness/settings.json` (Windows: `C:\Users\<you>\.harness\settings.json`) |
 | one project | the same line in `<project>/.harness/settings.json` or `settings.local.json` |
 | one terminal | the environment variable `HARNESS_CONTEXT_WINDOW=16384` |
@@ -182,7 +182,7 @@ show what that costs). Use a multiple of 1,024; the smallest the harness accepts
 exactly that many tokens (Ollama's `num_ctx`), so the server and the harness agree. With a cloud model the setting is only
 needed for a model the harness doesn't know.
 
-Check it took: `/context` says `of 16,384 tokens`, the status line says `/16.4k`, and `harness --show-config` shows
+Check it took: `/context` says `of 16,384 tokens`, the status line says `/16.4k`, and `opengo --show-config` shows
 where the value came from.
 
 ### Make room for it in memory (Ollama)

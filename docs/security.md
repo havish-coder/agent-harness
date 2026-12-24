@@ -1,6 +1,6 @@
 # Security model
 
-Agent Harness lets a language model run tools on your computer: read and change files, run
+OpenGo lets a language model run tools on your computer: read and change files, run
 commands and fetch web pages. This page is the **threat model**: what we protect,
 from whom, where the trust boundaries are, and which defense covers which threat. Each defense
 names the release that adds it.
@@ -27,7 +27,7 @@ by anything it reads**: a file, a web page, a command's output. So:
 ```mermaid
 flowchart LR
     U([You]) -->|messages, approvals| H
-    subgraph H[Agent Harness, running as you]
+    subgraph H[OpenGo, running as you]
         S[Session and agent loop] --> P{{Permission checks}}
         P --> T[Tools]
     end
@@ -80,7 +80,7 @@ flowchart LR
 | **An MCP server, or what flows through it** | a tool description that steers the model ("tool poisoning"); an issue, email or page returned by a tool that carries instructions |
 
 Out of scope: someone who can already run code as you (they don't need the agent), and a
-malicious copy of Agent Harness itself.
+malicious copy of OpenGo itself.
 
 ## Threats and defenses
 | # | Threat | Example | Defense | Release |

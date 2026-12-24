@@ -1,4 +1,4 @@
-"""Scale S3: `harness graph build | query "<text>" | view | serve`, run without starting the agent."""
+"""Scale S3: `opengo graph build | query "<text>" | view | serve`, run without starting the agent."""
 import argparse
 import sys
 import time
@@ -10,7 +10,7 @@ from harness.graph.index import connect, too_broad, update
 
 
 def main(argv: list[str]) -> int:
-    p = argparse.ArgumentParser(prog="harness graph", description="The code graph: an index of the workspace's files and symbols.")
+    p = argparse.ArgumentParser(prog="opengo graph", description="The code graph: an index of the workspace's files and symbols.")
     common = argparse.ArgumentParser(add_help=False)             # --workspace goes after the action: `graph serve --workspace PATH`
     common.add_argument("--workspace", default=".", help="folder to index (default: the current folder)")
     sub = p.add_subparsers(dest="action", required=True)

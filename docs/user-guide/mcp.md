@@ -15,7 +15,7 @@ you> How much does it cost to ship a 3 kg parcel to zone B?
 agent> The cost to ship a 3 kg parcel to zone B is $10.25 (standard, 2-4 days).
 ```
 
-Agent Harness speaks MCP over **stdio**: it starts the server as a program on your machine and talks to it through its input and output.
+OpenGo speaks MCP over **stdio**: it starts the server as a program on your machine and talks to it through its input and output.
 Servers that only exist on the web (a URL with a login) are not supported yet.
 
 ## Adding a server

@@ -1,6 +1,6 @@
 """Scale S3: the code graph as an MCP server, so any MCP client (another agent, an editor) can ask the same five questions.
 
-`harness graph serve --workspace PATH` speaks the protocol of harness/mcp.py from the other side: JSON-RPC 2.0, one message per
+`opengo graph serve --workspace PATH` speaks the protocol of harness/mcp.py from the other side: JSON-RPC 2.0, one message per
 line on stdin and stdout. Four requests are enough for tools: `initialize`, `tools/list`, `tools/call` and `ping`; notifications
 (no `id`) get no answer. Only JSON-RPC may be written to stdout (a stray print would corrupt the stream), so logs go to stderr.
 The tools are the ones the agent itself has (tools.py): their parameter schemas are already JSON Schema.

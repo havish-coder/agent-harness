@@ -498,7 +498,7 @@ def test_switching_provider_keeps_the_chat_drops_the_extra_and_recomputes_everyt
 
 def test_a_window_chosen_for_the_old_model_is_not_carried_to_the_new_one(tmp_path, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", KEY)
-    s = make_session(tmp_path, context_window=32768)                         # what `harness setup` writes for a local model
+    s = make_session(tmp_path, context_window=32768)                         # what `opengo setup` writes for a local model
     assert s.window == 32768
     line = s.switch_provider("gemini", "gemini-3.5-flash-lite")
     assert s.window == 1_000_000 and s.settings.context_window == "auto" and "context_window (32,768)" in line

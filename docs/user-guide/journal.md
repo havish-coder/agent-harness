@@ -70,7 +70,7 @@ if another chat changed the file in the meantime. The file's header says which c
 | `/progress clear` | delete the file |
 | `/progress trust` | say a journal marked untrusted is yours, once you have read it |
 
-`harness --fresh` starts one chat without reading the journal.
+`opengo --fresh` starts one chat without reading the journal.
 
 ## What it measured
 Two separate terminal sessions on the sample project. Session 1: "fix the subtotal bug; the next job, for the next chat, is a test that quantity 0 raises ValueError". Session 2, a new process: "Please continue." Four runs each on `qwen3:4b-instruct`, a small local model:

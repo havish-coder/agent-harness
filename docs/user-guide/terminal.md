@@ -2,9 +2,9 @@
 
 ## Start
 ```bash
-harness                                   # model qwen3:4b-instruct, workspace: the current folder
-harness --workspace C:\path\to\project    # another folder
-harness --model qwen3:4b                  # another Ollama model
+opengo                                   # model qwen3:4b-instruct, workspace: the current folder
+opengo --workspace C:\path\to\project    # another folder
+opengo --model qwen3:4b                  # another Ollama model
 ```
 All flags: [CLI reference](../reference/cli.md).
 

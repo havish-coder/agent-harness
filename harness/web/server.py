@@ -436,7 +436,7 @@ def build_session(workspace: Path, flags: dict, ui: WebUI, fresh: bool = False) 
         ui.warn(f"warning: {warning}")
     session = Session(settings, ws, ui, WebApprover(ui), styles, interface="web", fresh=fresh)
     session.commands = commands
-    ui.banner("Agent harness", f"{settings.provider} · {session.provider.model} · {ws.root}")
+    ui.banner("OpenGo", f"{settings.provider} · {session.provider.model} · {ws.root}")
     announce(session)
     return session, commands
 
@@ -589,7 +589,7 @@ class WebApp:
         """Switch to a project used before. Only those: the page can't point the agent at any folder it names."""
         known = {p["path"] for p in ChatStore.projects(config.USER_DIR)}
         if not isinstance(path, str) or path not in known or not Path(path).is_dir():
-            return "that isn't a project you have used here; start one with harness --web --workspace FOLDER"
+            return "that isn't a project you have used here; start one with opengo --web --workspace FOLDER"
         ok = self.send(f"opening the project {path} ...", lambda: self.replace(Path(path), {}))
         return None if ok else "a request is running"
 
@@ -909,13 +909,13 @@ def open_page(url: str) -> Path:
     fd, name = tempfile.mkstemp(prefix="harness-open-", suffix=".html")       # readable by you only (0600 on POSIX)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(f'<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url={html.escape(url)}">'
-                f'<a href="{html.escape(url)}">Open Agent Harness</a>')
+                f'<a href="{html.escape(url)}">Open OpenGo</a>')
     webbrowser.open(Path(name).as_uri())
     return Path(name)
 
 
 def serve(workspace: Path, flags: dict, port: int = DEFAULT_PORT, open_browser: bool = True, fresh: bool = False) -> None:
-    """`harness --web`: make the session with the browser as its interface and serve it until Ctrl+C."""
+    """`opengo --web`: make the session with the browser as its interface and serve it until Ctrl+C."""
     ui = WebUI(Hub())
     session, commands = build_session(workspace, flags, ui, fresh)
     try:
@@ -924,7 +924,7 @@ def serve(workspace: Path, flags: dict, port: int = DEFAULT_PORT, open_browser: 
         session.close()
         raise OSError(f"can't listen on port {port} ({e.strerror or e}): another program may be using it. Try --web 0 for a free port") from e
     server.app.notes = [json.loads(data) for _, data in ui.hub.events]
-    print(f"Agent harness in your browser: {server.url}\n(only this computer can open it; Ctrl+C here stops the server)", flush=True)
+    print(f"OpenGo in your browser: {server.url}\n(only this computer can open it; Ctrl+C here stops the server)", flush=True)
     opener = open_page(server.url) if open_browser else None
     try:
         server.serve_forever(poll_interval=0.5)

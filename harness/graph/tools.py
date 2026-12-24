@@ -2,7 +2,7 @@
 
 The index is brought up to date lazily: before a question, unless it was updated in the last two seconds (a model that asks three
 things in a row pays for one refresh, and a file the agent just edited is in the index by its next question). The same tools are
-what `harness graph serve` offers over MCP (`server.py`).
+what `opengo graph serve` offers over MCP (`server.py`).
 """
 import threading
 import time

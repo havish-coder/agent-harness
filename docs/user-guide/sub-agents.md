@@ -104,7 +104,7 @@ By default you are asked about every edit or command a sub-agent wants to run. W
 **What the main agent can approve:** only a plain "it can change things" question, and only while nothing untrusted has been read. It **cannot** approve: protected paths and commands (`.git/`, `.harness/`, `HARNESS.md` ...), a call a rule says to ask about, or any call after the session read untrusted content. Those still ask you. Deny rules still refuse outright.
 - It approves **one call**, never "always": the permission rules are shared with the main agent, so a remembered rule would loosen the main agent too.
 - It **fails closed**: an error or an answer that isn't `APPROVE` / `DENY: ...` asks you instead.
-- With **no one to ask** (a script, `harness -p`) the main agent approves nothing: every question is refused, as before. A sub-agent never does what the main agent couldn't.
+- With **no one to ask** (a script, `opengo -p`) the main agent approves nothing: every question is refused, as before. A sub-agent never does what the main agent couldn't.
 - Every decision is in the audit log (`subagent_approval`) and shown as a line: `✓ main agent approved write_file(app.js) for worker`.
 - The review is a separate model call (not in the main conversation, so its prompt cache is untouched), counted in the session's costs and limits.
 

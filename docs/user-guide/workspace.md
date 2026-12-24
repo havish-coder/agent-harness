@@ -1,6 +1,6 @@
 # The workspace and its boundary
 
-The **workspace** is the folder you start the agent in (`harness --workspace <folder>`, or the
+The **workspace** is the folder you start the agent in (`opengo --workspace <folder>`, or the
 current folder). Every file tool (`read_file`, `list_dir`, `glob`, `grep`, `edit_file`,
 `write_file`) works only inside it. Paths are relative to its root: `src/app.py`, not
 `C:\projects\app\src\app.py`, although absolute paths that point inside the workspace work too.

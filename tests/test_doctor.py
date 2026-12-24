@@ -1,4 +1,4 @@
-"""M11: `harness doctor` and `/doctor`: every check's ok and problem path, no key printed, --fix only removes what is safe."""
+"""M11: `opengo doctor` and `/doctor`: every check's ok and problem path, no key printed, --fix only removes what is safe."""
 import pytest
 
 from harness import doctor
@@ -112,7 +112,7 @@ def test_harness_repo_workspace_warns(home):
     assert line(report(home)[0], "workspace")[0].startswith("ok")
     (home[1] / "harness").mkdir()
     (home[1] / "harness" / "agent.py").write_text("", encoding="utf-8")
-    (home[1] / "pyproject.toml").write_text('[project]\nname = "agent-harness"\n', encoding="utf-8")
+    (home[1] / "pyproject.toml").write_text('[project]\nname = "opengo"\n', encoding="utf-8")
     text, code = report(home)
     assert line(text, "workspace")[0].startswith("warn") and code == 0
 

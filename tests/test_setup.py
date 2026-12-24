@@ -1,4 +1,4 @@
-"""Scale S2: `harness setup`, with scripted answers. Nothing here may run setx or taskkill: restart_ollama is replaced."""
+"""Scale S2: `opengo setup`, with scripted answers. Nothing here may run setx or taskkill: restart_ollama is replaced."""
 import json
 
 from harness import config, setup
@@ -43,7 +43,7 @@ def test_the_wizard_saves_the_found_window_and_keeps_other_settings(tmp_path, mo
     assert setup.main(scripted("1", "2", "20", "y", ""), said.append) == 0      # ollama, the second model, 20 tokens a second, yes to the cache, the default window
     assert restarts == ["q8_0", "q4_0"] and [t[2] for t in tuned] == ["q8_0", "q4_0"]       # q8_0 couldn't beat 8K, so q4_0 was tried
     assert saved(tmp_path) == {"think": True, "provider": "ollama", "model": "qwen3:4b-instruct", "min_speed": 20.0, "context_window": 24_576}
-    assert any("26.0 tokens a second" in line and "24,576" in line and "/window N" in line and "harness setup" in line for line in said)
+    assert any("26.0 tokens a second" in line and "24,576" in line and "/window N" in line and "opengo setup" in line for line in said)
 
 
 def test_declining_the_cache_leaves_ollama_alone(tmp_path, monkeypatch):

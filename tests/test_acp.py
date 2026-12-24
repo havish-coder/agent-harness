@@ -1,4 +1,4 @@
-"""H3: `harness acp`. The event mapping and the approver with a recording rpc; the protocol end to end as a subprocess with a scripted model."""
+"""H3: `opengo acp`. The event mapping and the approver with a recording rpc; the protocol end to end as a subprocess with a scripted model."""
 import json
 import os
 import queue
@@ -147,7 +147,7 @@ def test_the_answers():
 
 # --- the protocol, as a subprocess ----------------------------------------------------------------------------------------
 class Client:
-    """The editor's end: starts `harness acp`, sends requests, collects what comes back, answers permission requests with `permit`."""
+    """The editor's end: starts `opengo acp`, sends requests, collects what comes back, answers permission requests with `permit`."""
 
     def __init__(self, proc, permit):
         self.proc, self.permit, self.lines, self.updates, self.asked, self.next_id = proc, permit, queue.Queue(), [], [], 0
@@ -180,7 +180,7 @@ class Client:
 
 @pytest.fixture
 def start(tmp_path, monkeypatch):
-    """start(replies, *flags, permit=...) -> (client, folder): `harness acp` with a scripted model; its user folder is inside tmp_path."""
+    """start(replies, *flags, permit=...) -> (client, folder): `opengo acp` with a scripted model; its user folder is inside tmp_path."""
     ws, running = tmp_path / "ws", []
     ws.mkdir()
     for var in ("HARNESS_HOME", "HOME", "USERPROFILE"):
@@ -209,7 +209,7 @@ def new_session(client, ws, **extra) -> str:
 def test_initialize_says_what_we_do_and_dont_offer(start):
     client, _ = start([final("x")])
     result = client.request("initialize", {"protocolVersion": 7})["result"]
-    assert result["protocolVersion"] == 1 and result["authMethods"] == [] and result["agentInfo"]["name"] == "agent-harness"
+    assert result["protocolVersion"] == 1 and result["authMethods"] == [] and result["agentInfo"]["name"] == "opengo"
     assert result["agentCapabilities"] == {"loadSession": False, "promptCapabilities": {"image": False, "audio": False, "embeddedContext": False},
                                            "mcpCapabilities": {"http": False, "sse": False}}
 

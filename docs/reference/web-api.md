@@ -1,6 +1,6 @@
 # Web API reference
 
-What the page and `harness --web` say to each other ([ADR 0051](../adr/0051-a-standard-library-web-server-with-server-sent-events.md)).
+What the page and `opengo --web` say to each other ([ADR 0051](../adr/0051-a-standard-library-web-server-with-server-sent-events.md)).
 Everything is JSON over HTTP on `127.0.0.1`; every request needs the key (see [who can open it](../user-guide/web-ui.md#who-can-open-it)).
 
 ## Endpoints

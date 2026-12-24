@@ -1,4 +1,4 @@
-"""Upgrade U10: headless mode. `harness -p PROMPT` runs one request with no terminal and no one to ask."""
+"""Upgrade U10: headless mode. `opengo -p PROMPT` runs one request with no terminal and no one to ask."""
 import io
 import json
 

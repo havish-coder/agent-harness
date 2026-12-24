@@ -1,4 +1,4 @@
-"""`harness doctor [--fix]` and `/doctor`: one place that checks the installation and says what is wrong and what to do.
+"""`opengo doctor [--fix]` and `/doctor`: one place that checks the installation and says what is wrong and what to do.
 
 Each check is a `Check(id, check, fix)` in CHECKS. `check(ctx)` returns findings (a level, a one-line message, what to do). `fix(ctx)`, when a
 check has one, does only the safe thing and returns what it did: move a damaged *cache* aside (a lock file nobody holds is normal, so it is left alone). Settings,
@@ -46,7 +46,7 @@ def check_settings(ctx: Ctx) -> list[Finding]:
     try:
         ctx.settings, warnings = config.load_settings(ctx.workspace, environ=ctx.environ)
     except ConfigError as e:                                   # a damaged file names its path; it is never touched
-        return [Finding(ERROR, str(e), "fix or move that file away by hand, then run `harness doctor` again")]
+        return [Finding(ERROR, str(e), "fix or move that file away by hand, then run `opengo doctor` again")]
     return [Finding(WARN, w, "see docs/user-guide/configuration.md") for w in warnings] or [Finding(OK, "every settings layer loads")]
 
 
@@ -70,7 +70,7 @@ def check_caches(ctx: Ctx) -> list[Finding]:
         try:
             config.read_json(path)
         except DamagedFile:
-            bad.append(Finding(WARN, f"{path} is damaged", "`harness doctor --fix` moves it aside; it is rebuilt"))
+            bad.append(Finding(WARN, f"{path} is damaged", "`opengo doctor --fix` moves it aside; it is rebuilt"))
         except ConfigError:
             pass                                               # locked by another program: not damage
     return bad or [Finding(OK, "no damaged caches")]
@@ -119,10 +119,10 @@ def check_ollama(ctx: Ctx) -> list[Finding]:
     model = s.model or DEFAULT_MODELS["ollama"]
     names = {m.get("name") for m in tags.get("models", [])}
     if model not in names and f"{model}:latest" not in names:
-        return [Finding(ERROR, f"model {model} is not installed in Ollama", f"run `ollama pull {model}`, then `harness --check-model`")]
+        return [Finding(ERROR, f"model {model} is not installed in Ollama", f"run `ollama pull {model}`, then `opengo --check-model`")]
     caps = ollama(url, "/api/show", {"model": model}).get("capabilities")
     if caps is not None and "tools" not in caps:
-        return [Finding(WARN, f"model {model} does not list the tools capability", "pick another model; `harness --check-model` tests it")]
+        return [Finding(WARN, f"model {model} does not list the tools capability", "pick another model; `opengo --check-model` tests it")]
     return [Finding(OK, f"Ollama answers and {model} is installed")]
 
 
@@ -134,7 +134,7 @@ def check_git(ctx: Ctx) -> list[Finding]:
 
 def check_workspace(ctx: Ctx) -> list[Finding]:
     pyproject = ctx.workspace / "pyproject.toml"
-    if (ctx.workspace / "harness" / "agent.py").is_file() and 'name = "agent-harness"' in _read(pyproject):
+    if (ctx.workspace / "harness" / "agent.py").is_file() and 'name = "opengo"' in _read(pyproject):
         return [Finding(WARN, f"{ctx.workspace} is the harness's own repository", "start in a project folder: test builds keep landing here")]
     return [Finding(OK, "the workspace is not the harness's own repository")]
 
@@ -170,7 +170,7 @@ def run(workspace: Path, fix: bool = False, user_dir: Path | None = None, enviro
 
 
 def main(argv: list[str]) -> int:
-    """`harness doctor [--fix]`: prints the report, returns the exit code."""
+    """`opengo doctor [--fix]`: prints the report, returns the exit code."""
     report, code = run(Path.cwd(), fix="--fix" in argv)
     print(report)
     return code

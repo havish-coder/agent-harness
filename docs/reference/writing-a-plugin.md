@@ -77,7 +77,7 @@ choose names that say whose they are (`acme-review` rather than `review`) if you
 
 ## Trying it
 ```bash
-harness
+opengo
 ```
 then `/plugin install path/to/my-plugin`, `/plugin` to check what it adds, and `/plugin install --force path/to/my-plugin` after each
 change (the user's values are kept).

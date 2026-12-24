@@ -255,11 +255,11 @@ function question(e) {
   setState("Waiting for your answer");
   refreshChip();
   hint();
-  document.title = "● Agent Harness: waiting for you";
+  document.title = "● OpenGo: waiting for you";
 }
 function answered(e) {
   const found = cards.get(e.id);
-  document.title = "Agent Harness";
+  document.title = "OpenGo";
   if (!found) return;
   const { card, payload } = found;
   card.classList.add("done");
@@ -739,7 +739,7 @@ async function chatsDrawer(box) {
     const r = await api("/api/project", { path: p.path });
     if (r.error) system("warn", r.error);
   });
-  box.appendChild(el("div", "hint", "A project is a folder the agent has worked in. To add one: harness --web --workspace FOLDER"));
+  box.appendChild(el("div", "hint", "A project is a folder the agent has worked in. To add one: opengo --web --workspace FOLDER"));
 }
 async function settingsDrawer(box) {
   const s = await api("/api/settings");

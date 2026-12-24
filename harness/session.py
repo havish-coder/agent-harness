@@ -2486,7 +2486,7 @@ class Session:
         if not same:                                   # what the old provider had is kept for a switch back to it (your 32K for the local model, its plan model ...)
             self.left_behind = getattr(self, "left_behind", {})
             self.left_behind[before["provider"]] = {k: getattr(s, k) for k in ("fallback_model", "plan_model", "summary_model", "utility_model", "context_window")}
-        if not same and s.context_window != "auto":      # a number was chosen for the old model (`harness setup` writes one): the new one gets its own, full window
+        if not same and s.context_window != "auto":      # a number was chosen for the old model (`opengo setup` writes one): the new one gets its own, full window
             dropped.append(f"context_window ({s.context_window:,})")
             before["context_window"], s.context_window = s.context_window, "auto"
             old_source, s.sources["context_window"] = s.sources.get("context_window", "default"), "command"

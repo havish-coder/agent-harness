@@ -32,10 +32,10 @@ harness [--provider NAME] [--model MODEL] [--base-url URL] [--fallback-model MOD
 | `--max-cost USD` | the `limits.cost` setting | Stop when this chat has cost this much (the [cost limit](../user-guide/audit-and-limits.md), for this run). |
 | `--think` | off | For thinking models (e.g. `qwen3:4b`): ask for reasoning in a separate field and show it dimmed. |
 
-## `harness setup`
+## `opengo setup`
 
 ```text
-harness setup
+opengo setup
 ```
 
 Asks a few questions and writes `~/.harness/settings.json` (other keys kept): the provider and the model, and for Ollama the slowest
@@ -44,10 +44,10 @@ for `OLLAMA_FLASH_ATTENTION` and `OLLAMA_KV_CACHE_TYPE`, restarts the Ollama app
 benchmark that saves `context_window` and `min_speed`. A cloud model the harness has no window for gets a question for its window and
 reply limit. No agent runs. See [measured windows](../user-guide/context.md#measured-the-biggest-window-that-is-still-fast-enough).
 
-## `harness doctor`
+## `opengo doctor`
 
 ```text
-harness doctor [--fix]
+opengo doctor [--fix]
 ```
 
 Checks the installation and says what is wrong and what to do, one line per check (`ok`, `warn` or `error`), then a summary line. It
@@ -71,30 +71,30 @@ ok     caches  no damaged caches
 ok     provider  provider ollama needs no key
 ok     ollama  Ollama answers and qwen3:4b-instruct is installed
 ok     git  git is on PATH
-warn   workspace  C:\Desktop\Agent Harness is the harness's own repository
+warn   workspace  C:\Desktop\OpenGo is the harness's own repository
        what to do: start in a project folder: test builds keep landing here
 0 error(s), 1 warning(s), 6 ok
 ```
 
-## `harness mcp-serve` and `harness acp`
+## `opengo mcp-serve` and `opengo acp`
 
 ```text
-harness mcp-serve [--workspace PATH] [--mode MODE] [--trust] [--provider NAME] [--model MODEL] [--base-url URL]
-harness acp [--mode MODE] [--provider NAME] [--model MODEL] [--base-url URL]
+opengo mcp-serve [--workspace PATH] [--mode MODE] [--trust] [--provider NAME] [--model MODEL] [--base-url URL]
+opengo acp [--mode MODE] [--provider NAME] [--model MODEL] [--base-url URL]
 ```
 
 Started by another program, not by you: `mcp-serve` by an MCP client (another agent), `acp` by an editor that speaks the Agent Client Protocol. Both talk JSON-RPC over standard input and output, and print their own messages on standard error. The workspace, mode, trust and model come only from these arguments and your settings. `acp` has no `--trust`, since its folder is chosen by the editor: trust a project once with `/trust` in a terminal. See [serving](../user-guide/serving.md).
 
-## `harness graph`
+## `opengo graph`
 
 ```text
-harness graph build [--workspace PATH]
-harness graph query "TEXT" [-n N] [--workspace PATH]
-harness graph view [--no-open] [--workspace PATH]
-harness graph serve [--workspace PATH]
+opengo graph build [--workspace PATH]
+opengo graph query "TEXT" [-n N] [--workspace PATH]
+opengo graph view [--no-open] [--workspace PATH]
+opengo graph serve [--workspace PATH]
 ```
 
-The [code graph](../user-guide/code-graph.md) without the agent. `--workspace` defaults to the current folder, like `harness` itself, and goes after the action. In the home folder or a drive root it refuses (too big to index). If another terminal is refreshing the index at that moment, the command says so and uses the index as it is.
+The [code graph](../user-guide/code-graph.md) without the agent. `--workspace` defaults to the current folder, like `opengo` itself, and goes after the action. In the home folder or a drive root it refuses (too big to index). If another terminal is refreshing the index at that moment, the command says so and uses the index as it is.
 
 | Action | Description |
 |---|---|

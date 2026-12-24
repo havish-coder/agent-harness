@@ -5,7 +5,7 @@ Four tables: `files` (what was seen, to tell what changed), `symbols` (every fun
 is used in each file). `update` is incremental: it looks at every file's size and modification time (cheap), reads and
 hashes only the ones that changed, parses only those whose content really changed, and forgets files that are gone.
 All in one transaction, so a crash leaves the old index, not half of a new one. WAL mode lets a reader (the agent) and
-a writer (`harness graph build`, or an MCP server) work at the same time.
+a writer (`opengo graph build`, or an MCP server) work at the same time.
 """
 import hashlib
 import sqlite3

@@ -31,16 +31,16 @@ The files `grep` sees: the same walk, so paths in `.gitignore` or `.git/info/exc
 | Python | Parsed with the standard library's `ast`: exact lines, signatures, the first line of each docstring, imports (relative ones resolved to files), and every name used. A file with a syntax error still gets its `def`, `class` and `import` lines, by regular expression. |
 | JavaScript / TypeScript, Go, Rust, C / C++, Java | Regular expressions for imports and top-level declarations. A declaration is taken to run until the next one starts. |
 
-The index is a SQLite file in `.harness/graph/` (it is not part of your project: the folder holds a `.gitignore` that ignores it, as does `.harness/tool-results/`; `.harness/` itself isn't ignored, so project settings there can be committed). It is brought up to date before a question, at most once every two seconds, and only files whose size or modification time changed are read again; a file that was only touched (same content) is not parsed again. A first index of a big folder takes seconds to a minute; a refresh that finds nothing new takes a second or two on thousands of files. Two terminals refreshing at once is fine: the second skips its refresh and answers from the index as it is. In your home folder or a drive root the graph tools refuse. `harness graph build` does the same without the agent ([CLI](../reference/cli.md#harness-graph)).
+The index is a SQLite file in `.harness/graph/` (it is not part of your project: the folder holds a `.gitignore` that ignores it, as does `.harness/tool-results/`; `.harness/` itself isn't ignored, so project settings there can be committed). It is brought up to date before a question, at most once every two seconds, and only files whose size or modification time changed are read again; a file that was only touched (same content) is not parsed again. A first index of a big folder takes seconds to a minute; a refresh that finds nothing new takes a second or two on thousands of files. Two terminals refreshing at once is fine: the second skips its refresh and answers from the index as it is. In your home folder or a drive root the graph tools refuse. `opengo graph build` does the same without the agent ([CLI](../reference/cli.md#opengo-graph)).
 
 ## See the map
-`harness graph view` draws the index as one HTML page and opens it in your browser; `/graph` in a chat does the same. Both refresh the index first and print where the file is: `<workspace>/.harness/graph/map.html`. `harness graph view --no-open` only writes it.
+`opengo graph view` draws the index as one HTML page and opens it in your browser; `/graph` in a chat does the same. Both refresh the index first and print where the file is: `<workspace>/.harness/graph/map.html`. `opengo graph view --no-open` only writes it.
 
 ```text
-harness graph build       # create or update the index
-harness graph query "where do we count tokens"
-harness graph view        # the map
-harness graph serve       # the five tools over MCP, for another agent
+opengo graph build       # create or update the index
+opengo graph query "where do we count tokens"
+opengo graph view        # the map
+opengo graph serve       # the five tools over MCP, for another agent
 ```
 
 The page is a single file with no network use: you can move it, email it or open it offline. It holds paths, symbol names and the first line of each docstring, never file contents.
@@ -60,7 +60,7 @@ Plain word matching, no model: the words of the task (with a rough stem, like [t
 It matches words, not meaning: the stemmer is rough (it only drops a few endings, so "estimation" won't find `estimate`), and a task phrased in words the code never uses finds nothing.
 
 ## Use it from another agent
-`harness graph serve --workspace PATH` is an [MCP](mcp.md) server that offers the same five tools over stdio. In this harness's user settings (`~/.harness/settings.json`, see [MCP servers](mcp.md)); other clients have their own format, with the same command and arguments:
+`opengo graph serve --workspace PATH` is an [MCP](mcp.md) server that offers the same five tools over stdio. In this harness's user settings (`~/.harness/settings.json`, see [MCP servers](mcp.md)); other clients have their own format, with the same command and arguments:
 
 ```json
 {"mcp_servers": {"graph": {"command": "harness", "args": ["graph", "serve", "--workspace", "/path/to/project"]}}}

@@ -1,14 +1,14 @@
-"""H4: `harness mcp-serve`, the harness as an MCP server another agent (Claude Code, Cursor, ...) can call.
+"""H4: `opengo mcp-serve`, the harness as an MCP server another agent (Claude Code, Cursor, ...) can call.
 
 harness/mcp.py is the client side of the protocol; this is the server side, on the transport of harness/stdio_rpc.py. The other program
-starts `harness mcp-serve [--workspace PATH] [--mode MODE] [--trust] [--provider ...]` and asks for tools over stdio. Two tools:
+starts `opengo mcp-serve [--workspace PATH] [--mode MODE] [--trust] [--provider ...]` and asks for tools over stdio. Two tools:
 
     run_task(prompt, chat_id?)   run one request in this workspace and return the answer, a footer (model calls, files changed, any warning
                                  that something was only claimed) and the chat id to continue with `chat_id`
     list_chats()                 the saved chats of the workspace: id, title, age
 
 What the server may do is decided by you, only through its command line and your settings, never by a tool argument: the workspace, the mode,
-the trust and the model are fixed when it starts. Nobody can be asked, so a call that needs approval is refused (the same as `harness -p`):
+the trust and the model are fixed when it starts. Nobody can be asked, so a call that needs approval is refused (the same as `opengo -p`):
 start it with `--mode accept-edits`, or write allow rules in your settings, if the other agent should be able to change files; `--mode bypass`
 (or `--yes`) runs everything unasked, so only in a throwaway folder. The prompt is a request for the agent, never a slash command, and no
 @file in it is attached. One task runs at a time: a second call while one runs is answered "busy". A task can take minutes, and many MCP
@@ -32,7 +32,7 @@ from harness.tools.base import EDIT_TOOLS
 
 TOOLS = [
     {"name": "run_task",
-     "description": "Run one request with the Agent Harness coding agent in its workspace and return its answer. Changes to files are refused "
+     "description": "Run one request with the OpenGo coding agent in its workspace and return its answer. Changes to files are refused "
                     "unless the server was started with --mode accept-edits or with allow rules. May take minutes. chat_id: continue a saved chat.",
      "inputSchema": {"type": "object", "required": ["prompt"], "additionalProperties": False,
                      "properties": {"prompt": {"type": "string", "description": "what you want done"},
@@ -118,7 +118,7 @@ class Server:
     def initialize(self, params: dict) -> dict:
         asked = params.get("protocolVersion")
         return {"protocolVersion": asked if asked in SUPPORTED else PROTOCOL, "capabilities": {"tools": {}},
-                "serverInfo": {"name": "agent-harness", "version": __version__}}
+                "serverInfo": {"name": "opengo", "version": __version__}}
 
     def tools_call(self, params: dict) -> dict:
         name, args = params.get("name"), params.get("arguments") or {}

@@ -1,6 +1,6 @@
 """Agent eval: how well does the local model do real coding work through the harness?
 
-Each task gets a fresh temp folder with tiny seed files, then `harness -p PROMPT --yes --output-format stream-json` runs in it
+Each task gets a fresh temp folder with tiny seed files, then `opengo -p PROMPT --yes --output-format stream-json` runs in it
 (the folder is the workspace). The events give the tool-call sequence, run_shell exit codes, web_search count, steps, output
 tokens and wall time; a task-specific CHECK then looks at the files the model left behind.
 

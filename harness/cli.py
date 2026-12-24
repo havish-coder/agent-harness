@@ -1,7 +1,7 @@
-"""The `harness` command: settings → session → an interactive terminal loop.
+"""The `opengo` command: settings → session → an interactive terminal loop.
 
-Run:  harness                               (after `pip install -e ".[tui]"`)
-      harness --workspace C:\\some\\folder --provider anthropic
+Run:  opengo                               (after `pip install opengo`)
+      opengo --workspace C:\\some\\folder --provider anthropic
 
 Lessons 07-25. The screen is drawn by harness/tui (rich when available, plain otherwise); the
 running app is a harness.session.Session; slash commands live in harness/commands.py.
@@ -328,7 +328,7 @@ def flags_from(args) -> dict:
 
 
 def open_session(args, ui, approver, interface: str, workspace: Path | None = None) -> Session:
-    """The session `harness mcp-serve` and `harness acp` build: settings, memory, hooks and permissions as for the terminal, from the user's
+    """The session `opengo mcp-serve` and `opengo acp` build: settings, memory, hooks and permissions as for the terminal, from the user's
     settings and the command line (--trust is this run only) and from nothing a client sends. ProviderError/ConfigError: the caller says so."""
     workspace = Path(workspace or args.workspace).resolve()
     load_dotenv(workspace)
@@ -351,19 +351,19 @@ def protect_start() -> None:
 def main(argv=None):
     protect_start()
     argv = sys.argv[1:] if argv is None else argv
-    if argv[:1] == ["graph"]:                                  # scale S3: `harness graph build|query|serve`, no agent involved
+    if argv[:1] == ["graph"]:                                  # scale S3: `opengo graph build|query|serve`, no agent involved
         from harness.graph.cli import main as graph_main
         sys.exit(graph_main(argv[1:]))
-    if argv[:1] == ["setup"]:                                  # scale S2: `harness setup`, a few questions, no agent involved
+    if argv[:1] == ["setup"]:                                  # scale S2: `opengo setup`, a few questions, no agent involved
         from harness.setup import main as setup_main
         sys.exit(setup_main())
-    if argv[:1] == ["doctor"]:                                 # M11: `harness doctor [--fix]`, checks the installation, no agent involved
+    if argv[:1] == ["doctor"]:                                 # M11: `opengo doctor [--fix]`, checks the installation, no agent involved
         from harness.doctor import main as doctor_main
         sys.exit(doctor_main(argv[1:]))
-    if argv[:1] == ["mcp-serve"]:                              # H4: `harness mcp-serve`, an MCP server another agent starts; stdout is the protocol
+    if argv[:1] == ["mcp-serve"]:                              # H4: `opengo mcp-serve`, an MCP server another agent starts; stdout is the protocol
         from harness.mcp_server import main as mcp_serve_main
         sys.exit(mcp_serve_main(argv[1:]))
-    if argv[:1] == ["acp"]:                                    # H3: `harness acp`, an Agent Client Protocol agent an editor starts; stdout is the protocol
+    if argv[:1] == ["acp"]:                                    # H3: `opengo acp`, an Agent Client Protocol agent an editor starts; stdout is the protocol
         from harness.acp import main as acp_main
         sys.exit(acp_main(argv[1:]))
     args = parse_args(argv)
@@ -436,10 +436,10 @@ def main(argv=None):
     if getattr(ui, "hud", False):
         ui.dashboard(session)
     else:
-        ui.banner("Agent harness", f"{settings.provider} · {session.provider.model} · {workspace}")
+        ui.banner("OpenGo", f"{settings.provider} · {session.provider.model} · {workspace}")
     ui.info(f"/help commands · @file attaches a file · {stop_keys}")
     if not (USER_DIR / "settings.json").exists():
-        ui.info("first time here? `harness setup` picks a model and a context window for this computer")
+        ui.info("first time here? `opengo setup` picks a model and a context window for this computer")
     if wt is not None:
         ui.info(f"worktree {wt.name} ({'new' if wt.created else 'resumed'}), branch {wt.branch}: your own checkout is not changed")
     ask_trust(session)

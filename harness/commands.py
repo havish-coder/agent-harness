@@ -909,7 +909,7 @@ def _export(session, args):
     stamp = datetime.datetime.now().strftime("%Y-%m-%d-%H%M%S")
     target = session.ws.path(words[1]) if len(words) > 1 else session.ws.root / ".harness" / "exports" / f"chat-{stamp}"
     everything = [session.agent.messages[0], *session.agent.archive, *session.agent.messages[1:]]   # summarised messages too
-    first = next((m.content for m in everything if m.role == "user" and not is_summary(m)), "Agent Harness chat")
+    first = next((m.content for m in everything if m.role == "user" and not is_summary(m)), "OpenGo chat")
     title = first.splitlines()[0][:70].replace('"', "'")
     if fmt == "pdf":
         session.ui.info("building the PDF (the first time can take a minute)...")
@@ -1008,7 +1008,7 @@ Read the code first; quote line numbers."""
 def builtin_commands() -> list[Command]:
     return [
         Command("help", "list the commands", run=_help),
-        Command("doctor", "check the installation: settings, keys, Ollama, locks (`harness doctor --fix` repairs what is safe)", run=_doctor),
+        Command("doctor", "check the installation: settings, keys, Ollama, locks (`opengo doctor --fix` repairs what is safe)", run=_doctor),
         Command("reset", "start a new chat (the old one stays saved)", run=_reset, aliases=("clear", "new")),
         Command("chats", "the saved chats of this project", run=_chats),
         Command("resume", "go back to a saved chat", run=_resume, argument_hint="NUMBER|WORDS"),

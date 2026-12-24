@@ -1,4 +1,4 @@
-"""Upgrade U10: headless mode, `harness -p PROMPT`. One request, no terminal, no one to ask; the answer on stdout.
+"""Upgrade U10: headless mode, `opengo -p PROMPT`. One request, no terminal, no one to ask; the answer on stdout.
 
 The session is built exactly as the terminal builds it (settings, memory, hooks, permissions), but with no approver:
 a call that needs a question is refused (agent.NO_APPROVER), so only --mode accept-edits, --yes or an allow rule lets

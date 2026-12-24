@@ -4,12 +4,12 @@ The agent can run on a model on your own computer (free, private, slower) or on 
 service (an account and an API key, faster and stronger models).
 
 ```bash
-harness                                              # Ollama, qwen3:4b-instruct (the default)
-harness --model qwen3:4b --think                     # another Ollama model; show its reasoning
-harness --provider anthropic                         # Claude (claude-sonnet-5-5 by default)
-harness --provider groq --model llama-3.3-70b-versatile
-harness --provider openrouter --model qwen/qwen3-coder
-harness --provider lmstudio --model your-loaded-model
+opengo                                              # Ollama, qwen3:4b-instruct (the default)
+opengo --model qwen3:4b --think                     # another Ollama model; show its reasoning
+opengo --provider anthropic                         # Claude (claude-sonnet-5-5 by default)
+opengo --provider groq --model llama-3.3-70b-versatile
+opengo --provider openrouter --model qwen/qwen3-coder
+opengo --provider lmstudio --model your-loaded-model
 ```
 
 ## Providers
@@ -34,7 +34,7 @@ models do.
 
 For NVIDIA: `/key nvidia` saves the key (it starts with `nvapi-`), `/models nvidia` lists the names, and
 `/provider nvidia ORG/MODEL` switches. The list also has models that can't chat or call tools (embeddings, safety
-filters); `harness --provider nvidia --check-model ORG/MODEL` tells you. A free model can be silent for minutes while another
+filters); `opengo --provider nvidia --check-model ORG/MODEL` tells you. A free model can be silent for minutes while another
 answers at once: `python scripts/model_speed.py nvidia ORG/MODEL ORG/MODEL` shows which do right now. `/provider` shows the
 window it gets; when it says `unknown model`, set `context_window` to the model's own size.
 
@@ -65,7 +65,7 @@ faster. Nothing to configure; very short prompts (below a model-specific minimum
 Before blaming the harness for a model's bad work, check the model:
 
 ```text
-harness --check-model qwen3:4b-instruct
+opengo --check-model qwen3:4b-instruct
 PASS  pong  7.2s  1 call  answered pong
 FAIL  two-step  14.7s  3 calls  did not read catalog.json and then rec-56.json; calls: list_dir(.), read_file(catalog.json)
 PASS  edit  12.5s  3 calls  changed greet.py and reported done

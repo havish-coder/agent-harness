@@ -1,6 +1,6 @@
 # The todo list
 
-Ask a small model for a job with several parts, such as "fix the bug, add a test, update the README, write a changelog line", and it will often do the first two, say *"Done!"* and stop. Agent Harness gives the agent
+Ask a small model for a job with several parts, such as "fix the bug, add a test, update the README, write a changelog line", and it will often do the first two, say *"Done!"* and stop. OpenGo gives the agent
 a checklist to keep, and sends it back to work when it tries to finish with items still open.
 
 ```text

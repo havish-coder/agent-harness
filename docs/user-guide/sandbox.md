@@ -57,6 +57,6 @@ sandbox). Both settings are user or local only: a project can't turn the sandbox
 ## On Windows
 Use the agent where the project can't hurt anything: inside **WSL 2** (then the Linux sandbox is available,
 with bubblewrap installed there), in a **container** or a **dev container** with only the project mounted, or
-in a **virtual machine**. These are your tools to set up; Agent Harness doesn't start them for you. Combine
+in a **virtual machine**. These are your tools to set up; OpenGo doesn't start them for you. Combine
 them with `--mode default` and the usual rules: a sandbox changes what a mistake can cost, not whether it is
 made.

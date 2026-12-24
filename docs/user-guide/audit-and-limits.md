@@ -5,7 +5,7 @@ Three protections that work quietly in the background, and what each one does an
 ## Secrets are hidden from the model
 A secret in a file is read like any other text, and what the agent reads goes to the model (and, with a cloud
 provider, to someone else's server). Before a tool result reaches the model, the screen or the audit log,
-Agent Harness replaces anything shaped like a secret:
+OpenGo replaces anything shaped like a secret:
 
 ```text
 you> What does .env define?

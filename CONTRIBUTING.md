@@ -7,7 +7,7 @@ are welcome.
 ```bash
 python -m venv .venv
 .venv\Scripts\activate             # macOS/Linux: source .venv/bin/activate
-pip install -e ".[tui,web,dev]"
+pip install -e ".[dev]"
 ollama pull qwen3:4b-instruct      # only needed for live runs; tests don't need a model
 ```
 

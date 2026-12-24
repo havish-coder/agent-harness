@@ -4,7 +4,7 @@ A worktree is a second checkout of the same repository, in its own folder and on
 (or you and an agent) editing one folder step on each other: one's half-finished edit breaks the other's tests, and `/undo` can't tell whose
 change is whose. In two worktrees they can't.
 
-`harness --worktree NAME` starts the session in `<repo>/.harness/worktrees/NAME` on the branch `harness/NAME`, made from the commit that is
+`opengo --worktree NAME` starts the session in `<repo>/.harness/worktrees/NAME` on the branch `harness/NAME`, made from the commit that is
 checked out now (your uncommitted changes stay where they are), or resumed if it is already there. `.harness/` is a folder the search tools skip
 and the edit tools ask about, so the main session neither finds nor quietly changes the copies.
 
@@ -95,6 +95,6 @@ def leave(wt: Worktree) -> str:
     parts = [f"{len(changed)} uncommitted change{'s' if len(changed) != 1 else ''}" if changed else "",
              f"{only_here} commit{'s' if only_here != 1 else ''} only on {wt.branch}" if only_here else ""]
     return (f"kept the worktree {wt.name} ({', '.join(p for p in parts if p)}): {wt.path}\n"
-            f"  carry on:  harness --worktree {wt.name}\n"
+            f"  carry on:  opengo --worktree {wt.name}\n"
             f"  merge:     commit there, then in your checkout: git merge {wt.branch}\n"
             f"  remove:    git worktree remove --force \"{wt.path}\" && git branch -D {wt.branch}")

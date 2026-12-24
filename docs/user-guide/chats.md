@@ -4,10 +4,10 @@ Every conversation you have is saved, so closing the terminal doesn't end it. A 
 (`--workspace`); a **chat** is one conversation in it. A project has as many chats as you like, and each keeps its own history.
 
 ```bash
-harness --workspace my-app            # a new chat (the previous ones are saved)
-harness --workspace my-app -c         # carry on with the most recent chat
-harness --workspace my-app -r cart    # carry on with the chat whose title has "cart" in it
-harness --workspace my-app -r         # choose from a list
+opengo --workspace my-app            # a new chat (the previous ones are saved)
+opengo --workspace my-app -c         # carry on with the most recent chat
+opengo --workspace my-app -r cart    # carry on with the chat whose title has "cart" in it
+opengo --workspace my-app -r         # choose from a list
 ```
 
 Without `--workspace` the project is the folder you are in. You can have several terminals open at once, even in the same project:

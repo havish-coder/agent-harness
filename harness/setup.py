@@ -1,4 +1,4 @@
-"""Scale S2: `harness setup`, a few questions that leave your settings file right for this computer.
+"""Scale S2: `opengo setup`, a few questions that leave your settings file right for this computer.
 
 It asks which provider and model, and for a local Ollama model also how fast it must write (`min_speed`, tokens a second). Then it offers to
 turn on flash attention and a quantized KV cache in Ollama (the cache holds what the model has read; 8-bit takes half the memory, 4-bit a
@@ -68,7 +68,7 @@ def restart_ollama(cache_type: str, ask=input, say=print) -> None:
         except httpx.HTTPError:
             pass
         time.sleep(1)
-    say("Ollama didn't answer within 30 seconds; start it yourself and run `harness setup` again")
+    say("Ollama didn't answer within 30 seconds; start it yourself and run `opengo setup` again")
 
 
 def pick(ask, say, label: str, options: list[str]) -> str:
@@ -101,7 +101,7 @@ def number(ask, say, prompt: str, default, kind=int, minimum=1):
 def ollama_settings(ask, say) -> dict | None:
     models = [m["name"] for m in hardware.ollama(None, "/api/tags").get("models", [])]
     if not models:
-        say("Ollama has no models (or isn't running). Run `ollama pull qwen3:4b-instruct`, then `harness setup` again.")
+        say("Ollama has no models (or isn't running). Run `ollama pull qwen3:4b-instruct`, then `opengo setup` again.")
         return None
     model = pick(ask, say, "model", models)
     min_speed = number(ask, say, "slowest writing speed you accept, tokens a second", 25.0, float, 0.1)
@@ -122,7 +122,7 @@ def ollama_settings(ask, say) -> dict | None:
         bench.remember(model, None, min_speed, cache_type, chosen, probes)       # the cache holds what you chose, not what we would have
     speed = next((p.tok_s for w, p in probes if w == chosen and p.ok), None)
     say(f"{chosen:,} tokens" + (f": about {speed:.1f} tokens a second once the chat is 40% full. " if speed else ". ")
-        + "Change it later with `/window N`, or run `harness setup` again.")
+        + "Change it later with `/window N`, or run `opengo setup` again.")
     return {"provider": "ollama", "model": model, "min_speed": min_speed, "context_window": chosen}
 
 

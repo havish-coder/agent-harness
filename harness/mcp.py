@@ -186,7 +186,7 @@ class Server:
     def start(self, timeout: float = START_TIMEOUT) -> None:
         """Agree on a protocol version, then list the tools (page by page)."""
         self.info = self.request("initialize", {"protocolVersion": PROTOCOL, "capabilities": {},
-                                                "clientInfo": {"name": "agent-harness", "version": __version__}}, timeout)
+                                                "clientInfo": {"name": "opengo", "version": __version__}}, timeout)
         version = self.info.get("protocolVersion")
         if version not in SUPPORTED:
             raise MCPError(f"the MCP server '{self.name}' speaks protocol version {version!r}; this harness speaks {', '.join(sorted(SUPPORTED))}")

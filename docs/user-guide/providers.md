@@ -92,7 +92,7 @@ LM Studio) keeps its own rules: [context](context.md).
   provider.
 - `fallback_model`, `plan_model`, `summary_model` and `utility_model` name the old provider's models, so they are cleared for the session when the
   provider changes (and you are told). Switching to a different model of the *same* provider keeps them.
-- A `context_window` number (for example the one `harness setup` chose for your local model) is set back to `auto` when the provider
+- A `context_window` number (for example the one `opengo setup` chose for your local model) is set back to `auto` when the provider
   changes, so a cloud model gets its own full window; set a number again with `/window N` after the switch.
 - Calls made before the switch stay priced as the provider they ran on (a local model stays free in `/cost`).
 - **Known limit**: Gemini 3 wants the thought signature of its own earlier tool calls. Switching *to* Gemini 3 in a chat where

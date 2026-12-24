@@ -1,17 +1,17 @@
 # Headless mode
 
-`harness -p PROMPT` runs one request with no terminal and prints the result, so a script or a CI job can use the agent.
+`opengo -p PROMPT` runs one request with no terminal and prints the result, so a script or a CI job can use the agent.
 It builds the same session as the terminal: your settings, memory files, hooks and permission rules all apply, and the
-run is saved as a chat unless you pass `--no-save`. A slash command works as the prompt too (`harness -p "/memory"`).
+run is saved as a chat unless you pass `--no-save`. A slash command works as the prompt too (`opengo -p "/memory"`).
 
 **Nobody can be asked.** There is no approver, so a call that would ask (a file change, a command) is refused and the
 model is told so. Allow changes with `--mode accept-edits`, `--yes` (only in a throwaway folder), or an allow rule in your
 settings. In a folder you haven't trusted, what the agent reads counts as untrusted content and blocks those blanket approvals after the first read; the refusal says so. Run `/trust` once in that folder (or pass `--trust` for this run only) if it's your own project. The `ask_user` tool is not offered.
 
 ```bash
-harness -p "Summarise README.md"
-harness -p "Add a docstring to main()" --mode accept-edits --output-format json
-echo "What changed?" | harness -p - --output-format stream-json
+opengo -p "Summarise README.md"
+opengo -p "Add a docstring to main()" --mode accept-edits --output-format json
+echo "What changed?" | opengo -p - --output-format stream-json
 ```
 
 ## Flags

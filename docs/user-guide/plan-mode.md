@@ -27,7 +27,7 @@ again by hand.)
 
 ## Turning it on
 - `/plan` turns plan mode on. `/plan some task` turns it on **and** sends the task.
-- `harness --mode plan` starts in it. `/mode plan` is the same as `/plan`.
+- `opengo --mode plan` starts in it. `/mode plan` is the same as `/plan`.
 - `/plan off` leaves it, back to the mode you were in. `/plan show` shows the last plan (this session's, or the newest saved one).
 
 ## What you answer

@@ -8,7 +8,11 @@ is below 1.0, minor releases may contain breaking changes.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-24
+
 ### Added
+- **The project is now called OpenGo**, and is a package: `pip install opengo`, then `opengo`. The terminal interface comes with it. The old `harness` command,
+  the `~/.harness` folder with your settings and keys, a project's `.harness` folder and the `HARNESS_...` variables all keep working unchanged.
 - Provider `nvidia`: NVIDIA's API catalog, with `NVIDIA_API_KEY` (`/key nvidia`, `/models nvidia`, `/provider nvidia ORG/MODEL`, the web
   drawer and `harness setup`). Keys that look like `nvapi-...` are hidden wherever they appear.
   See [models](docs/user-guide/models.md#providers).
@@ -63,7 +67,7 @@ is below 1.0, minor releases may contain breaking changes.
 - `harness doctor [--fix]` and `/doctor` check settings, damaged files and caches, a cloud provider's key (only its name is shown),
   Ollama and the model's tool support, `git`, and whether the folder is the harness's own repository. Each check prints one line with
   what to do, and the command exits with 1 on any error. `--fix` only moves damaged caches aside. See
-  [CLI](docs/reference/cli.md#harness-doctor).
+  [CLI](docs/reference/cli.md#opengo-doctor).
 - Setting `profile` (`auto`, `small` or `full`). `small` gives the system prompt 15% of the window instead of 25%, and caps project
   memory, the journal, the notes index and the skills list. `auto` picks it for local Ollama models of 8B parameters or fewer. The role,
   the instructions and the tools don't change. Measured: about 2,786 to 1,548 prompt tokens on a project with memory and a journal.
@@ -766,7 +770,8 @@ Start with [the security model](docs/security.md).
   the system prompt.
 - Terminal chat (`harness`) with tool-call display, `/reset`, `/bye` and per-turn token counts.
 
-[Unreleased]: https://github.com/havish-coder/agent-harness/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/havish-coder/agent-harness/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/havish-coder/agent-harness/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/havish-coder/agent-harness/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/havish-coder/agent-harness/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/havish-coder/agent-harness/compare/v0.7.0...v0.8.0

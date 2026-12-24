@@ -7,8 +7,8 @@ A **git worktree** is a second checkout of the same repository, in its own folde
 shared. Start a session in one with `--worktree`:
 
 ```text
-> harness --worktree fix-cart
-Agent harness · ollama · qwen3:4b-instruct · C:\code\shop\.harness\worktrees\fix-cart
+> opengo --worktree fix-cart
+OpenGo · ollama · qwen3:4b-instruct · C:\code\shop\.harness\worktrees\fix-cart
 /help commands · @file attaches a file · Esc or Ctrl+C stops a running task
 worktree fix-cart (new), branch harness/fix-cart: your own checkout is not changed
 ```
@@ -40,7 +40,7 @@ The harness looks at what is in the worktree:
 - **Something would be lost**: it is kept, and you are told how to finish (after the agent fixed a bug; the folder renamed):
   ```text
   kept the worktree fix-cart (1 uncommitted change): C:\code\shop\.harness\worktrees\fix-cart
-    carry on:  harness --worktree fix-cart
+    carry on:  opengo --worktree fix-cart
     merge:     commit there, then in your checkout: git merge harness/fix-cart
     remove:    git worktree remove --force "C:\code\shop\.harness\worktrees\fix-cart" && git branch -D harness/fix-cart
   ```

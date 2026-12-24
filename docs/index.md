@@ -1,4 +1,4 @@
-# Agent Harness documentation
+# OpenGo documentation
 
 The docs follow the [Diátaxis](https://diataxis.fr/) structure: each page has one job.
 

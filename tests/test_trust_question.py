@@ -166,4 +166,4 @@ def test_the_refusal_without_an_approver_says_how_to_fix_it(project):
     agent = Agent(provider, default_tools(ws), "s", approve=None, stream=False, permissions=perms, fence_untrusted=True)
     agent.run("go")
     results = [m.content for m in agent.messages if m.role == "tool"]
-    assert results[-1].startswith(NO_APPROVER) and "run /trust in this folder (or harness --trust)" in results[-1]
+    assert results[-1].startswith(NO_APPROVER) and "run /trust in this folder (or opengo --trust)" in results[-1]

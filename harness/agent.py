@@ -109,7 +109,7 @@ def note_line(note: str) -> str:
 NO_APPROVER = ("Error: this tool call can change things and needs the user's approval, "
                "but approval isn't possible in this session. Use read-only tools only.")
 NOT_TRUSTED = (" It was blocked because this folder isn't trusted, so what the agent read counts as untrusted content: "
-               "tell the user to run /trust in this folder (or harness --trust) if it's their own project.")
+               "tell the user to run /trust in this folder (or opengo --trust) if it's their own project.")
 
 
 # (tools, text in the result, what to do next): only for errors that give no advice themselves

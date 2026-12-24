@@ -17,13 +17,15 @@ computer. It takes about 15 minutes, most of it downloading the model.
 Any GPU with 4 GB of memory runs it at roughly 20 tokens per second; on a CPU it is slower
 but works.
 
-## 2. Install Agent Harness
+## 2. Install OpenGo
+To use it, `pip install opengo` is enough. This tutorial also uses the sample files and the source, so it installs from the repository:
+
 ```bash
 git clone https://github.com/havish-coder/agent-harness.git
 cd agent-harness
 python -m venv .venv
 .venv\Scripts\activate             # macOS/Linux: source .venv/bin/activate
-pip install -e ".[tui,dev]"
+pip install -e ".[dev]"
 python scripts/check_setup.py      # checks Python, Ollama and the model
 ```
 
@@ -32,7 +34,7 @@ The repository ships a small sample folder, `workspace/`, with notes, a recipe, 
 and `project/`, a tiny Python library with a bug to find. Start the agent there:
 
 ```bash
-harness --workspace workspace
+opengo --workspace workspace
 ```
 
 Try:
@@ -92,8 +94,8 @@ changes until you accept ([plan mode](user-guide/plan-mode.md)).
 ## 6. Point it at your own folder
 ```bash
 cd C:\path\to\a\project
-harness                                   # the folder you are in is the default
-harness --workspace C:\path\to\a\project  # or name it
+opengo                                   # the folder you are in is the default
+opengo --workspace C:\path\to\a\project  # or name it
 ```
 
 > **Safety:** the file tools only reach the workspace folder (and folders you add), and anything that
@@ -102,7 +104,7 @@ harness --workspace C:\path\to\a\project  # or name it
 
 ## 7. Or use it in your browser
 ```bash
-harness --web --workspace workspace
+opengo --web --workspace workspace
 ```
 
 The same agent opens as a page in your browser: type requests at the bottom right, watch the answer stream in the middle,

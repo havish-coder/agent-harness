@@ -1,4 +1,4 @@
-"""The server side of newline-delimited JSON-RPC 2.0 over stdio: what `harness mcp-serve` and `harness acp` talk through.
+"""The server side of newline-delimited JSON-RPC 2.0 over stdio: what `opengo mcp-serve` and `opengo acp` talk through.
 
 harness/mcp.py is the client side of the same wire (one JSON message per line on a child's stdin and stdout). Here the other program starts us
 and we answer. Three things keep the wire safe:

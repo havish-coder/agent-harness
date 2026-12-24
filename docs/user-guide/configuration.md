@@ -38,7 +38,7 @@ See every setting in the [configuration reference](../reference/configuration.md
 
 ## See what's in effect
 ```bash
-harness --show-config
+opengo --show-config
 ```
 ```text
 provider        'groq'                       (local)

@@ -1,4 +1,4 @@
-# Agent Harness
+# OpenGo
 
 [![Website](https://img.shields.io/badge/website-online-blue)](https://havish-coder.github.io/agent-harness/)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](docs/getting-started.md)
@@ -14,7 +14,7 @@
 
 **A coding agent you run on your own machine, and can read end to end.**
 
-You say what to build or fix, in plain words. Agent Harness plans the work, reads your code, writes and edits files, runs
+You say what to build or fix, in plain words. OpenGo plans the work, reads your code, writes and edits files, runs
 the program to check it, and fixes what fails. It asks before it changes anything. It runs on a free model on your own
 GPU (through [Ollama](https://ollama.com)) or on a cloud model such as Gemini, Claude or GPT, in your terminal or in your
 browser.
@@ -24,7 +24,7 @@ It is written from scratch in Python, with no agent frameworks: the core is the 
 [architecture decision record](docs/adr/). If you want to know how a coding agent like Claude Code works inside, this is
 one you can read.
 
-> **Status: v0.10, pre-release.** Used and tested every day (about 3,000 tests), but not 1.0 yet. See the
+> **Status: v0.11, pre-release.** Used and tested every day (about 3,000 tests), but not 1.0 yet. See the
 > [changelog](CHANGELOG.md) for what changed.
 
 ![The agent fixing a bug: it reads the file, proposes a diff, runs the tests](docs/images/demo.svg)
@@ -50,22 +50,20 @@ tests", "replace this function"); the **harness** runs it, shows you, and hands 
 [Ollama](https://ollama.com/download) and about 3 GB of disk; for a cloud model, an API key instead.
 
 ```bash
-git clone https://github.com/havish-coder/agent-harness.git
-cd agent-harness
-python -m venv .venv
-.venv\Scripts\activate            # Windows; on macOS/Linux: source .venv/bin/activate
-pip install -e ".[tui]"
+pip install opengo                # or: pipx install opengo
 ollama pull qwen3:4b-instruct     # a small local model (skip this if you use a cloud model)
 ```
 
-**2. Configure and check.** `harness setup` picks a provider and a model and, for a local model, measures the
-biggest window your GPU runs fast enough. `harness doctor` checks the install, and `harness --check-model` tells you in
+To read or change the code, clone the repository and run `pip install -e ".[dev]"` in it ([getting started](docs/getting-started.md)).
+
+**2. Configure and check.** `opengo setup` picks a provider and a model and, for a local model, measures the
+biggest window your GPU runs fast enough. `opengo doctor` checks the install, and `opengo --check-model` tells you in
 under a minute whether a model can use the tools at all.
 
 ```bash
-harness setup
-harness doctor
-harness --check-model qwen3:4b-instruct
+opengo setup
+opengo doctor
+opengo --check-model qwen3:4b-instruct
 ```
 
 **3. Start.** Go to the folder you want to work on and start it there. The agent works only in the
@@ -73,8 +71,8 @@ folder you start it in, and can't reach files outside it.
 
 ```bash
 cd my-project
-harness                # in the terminal
-harness --web          # or in your browser
+opengo                # in the terminal
+opengo --web          # or in your browser
 ```
 
 The full walkthrough is in [Getting started](docs/getting-started.md) and in the
@@ -115,18 +113,18 @@ will use most:
 
 All of them are in the [command list](docs/user-guide/commands.md).
 
-**In your browser** (`harness --web`) you get the same agent: the conversation, a live graph of what it is doing,
+**In your browser** (`opengo --web`) you get the same agent: the conversation, a live graph of what it is doing,
 approvals with diffs, your chats and projects, and a settings drawer for provider, model and API key
 ([web UI](docs/user-guide/web-ui.md)).
 
 **From a script**, `-p` runs one request and exits ([headless mode](docs/user-guide/headless.md)):
 
 ```bash
-harness -p "How many TODOs are in my notes?"
-harness -p "Fix the failing test" --mode accept-edits --output-format json --max-cost 0.50
+opengo -p "How many TODOs are in my notes?"
+opengo -p "Fix the failing test" --mode accept-edits --output-format json --max-cost 0.50
 ```
 
-**From another program:** `harness mcp-serve` lets another agent (Claude Code, Cursor) hand it a task, and `harness acp`
+**From another program:** `opengo mcp-serve` lets another agent (Claude Code, Cursor) hand it a task, and `opengo acp`
 lets an editor such as Zed use it as its agent ([serving](docs/user-guide/serving.md)).
 
 ## Choosing a model
@@ -215,7 +213,7 @@ The harness works with both: the bigger the model, the more you can ask of it. S
   commands as Markdown files, output styles, a status line, and math shown with Unicode symbols.
 - **Web UI:** the conversation streamed as Markdown, a live run graph, files, terminal output, the to-do list,
   approvals with diffs, chats, projects, models and settings. It listens on 127.0.0.1 only, with a key per start.
-- **Extensible:** MCP servers (as a client, and `harness mcp-serve` as a server), an ACP agent for editors, plugins
+- **Extensible:** MCP servers (as a client, and `opengo mcp-serve` as a server), an ACP agent for editors, plugins
   (commands, skills, agents and styles in one step), git worktrees per session.
 </details>
 
@@ -242,12 +240,13 @@ The harness works with both: the bigger the model, the more you can ask of it. S
 | v0.8 ✅ | Web UI: streaming, a run graph, approvals with diffs, chats, projects, models |
 | v0.9 ✅ | Any task in any language, plan choices, the window for your GPU, plugins |
 | v0.10 ✅ | Cloud providers in both UIs, help when stuck, `--check-model`, `doctor`, the small-model profile, the advisor, `delegate_batch`, `mcp-serve`, `acp`, fewer tokens per call |
+| v0.11 ✅ | The package `opengo`, NVIDIA as a provider, fixes proved by the harness, scenario evals, whole windows for API models |
 | v1.0 | Evals, tracing, packaging, CI |
 
 ## Development
 
 ```bash
-pip install -e ".[tui,dev]"
+pip install -e ".[dev]"
 pytest            # about 3,000 tests, no network needed
 ruff check .      # lint
 ```

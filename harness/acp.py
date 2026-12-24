@@ -1,4 +1,4 @@
-"""H3: `harness acp`, the harness as an Agent Client Protocol agent that an editor (Zed, ...) starts and talks to over stdio.
+"""H3: `opengo acp`, the harness as an Agent Client Protocol agent that an editor (Zed, ...) starts and talks to over stdio.
 
 The transport is harness/stdio_rpc.py (newline-delimited JSON-RPC 2.0, we own stdout). The editor sends `initialize`, `session/new {cwd}`,
 then `session/prompt` for each request; while it runs we send `session/update` notifications (the reply as it streams, thoughts, tool calls
@@ -173,7 +173,7 @@ class Acp:
                 "agentCapabilities": {"loadSession": False,
                                       "promptCapabilities": {"image": False, "audio": False, "embeddedContext": False},
                                       "mcpCapabilities": {"http": False, "sse": False}},
-                "agentInfo": {"name": "agent-harness", "title": "Agent Harness", "version": __version__}, "authMethods": []}
+                "agentInfo": {"name": "opengo", "title": "OpenGo", "version": __version__}, "authMethods": []}
 
     def new_session(self, params: dict) -> dict:
         from harness.cli import open_session, too_broad  # not at the top: cli dispatches here, lazily
@@ -240,7 +240,7 @@ def main(argv: list[str]) -> int:
     from harness.cli import parse_args
     args = parse_args(argv)
     if args.trust:                              # the editor's folder isn't the one you named here: ADR 0072, ADR 0079
-        print("harness acp: --trust is not accepted: the folder comes from the editor, so it would trust every repository the editor opens. "
+        print("opengo acp: --trust is not accepted: the folder comes from the editor, so it would trust every repository the editor opens. "
               "Run /trust once in a terminal in that folder instead.", file=sys.stderr)
         return 2
     inp, out = claim_stdio()                    # before anything can print: one stray line would corrupt the client's first read

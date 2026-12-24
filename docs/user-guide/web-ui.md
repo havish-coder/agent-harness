@@ -5,17 +5,17 @@ with the answer streamed into a page.
 
 ## Starting it
 ```bash
-harness --web
+opengo --web
 ```
 
 The server starts on port 8765 (a free one, if another terminal already has 8765; the address printed is always the real one), prints an address and opens it in your browser:
 
 ```text
-Agent harness in your browser: http://127.0.0.1:8765/?key=1Qe8...
+OpenGo in your browser: http://127.0.0.1:8765/?key=1Qe8...
 (only this computer can open it; Ctrl+C here stops the server)
 ```
 
-Every other flag works as in the terminal: `harness --web --workspace ~/code/shop --model qwen3:8b`, `--mode plan`,
+Every other flag works as in the terminal: `opengo --web --workspace ~/code/shop --model qwen3:8b`, `--mode plan`,
 `--worktree fix-cart`, `--context-window 16384`.
 
 | Flag | |
@@ -78,7 +78,7 @@ The two buttons at the bottom of the rail open drawers:
 
 - **Chats and projects**: **+ New chat** starts a new conversation (the one you were in stays saved); click a saved chat to carry on with it;
   **Rename** names this one. Below, the **projects** you have used: click one to open it (its own chats, settings, memory and journal). A
-  folder you haven't used before is opened from the command line: `harness --web --workspace FOLDER`. The page can't open any other folder.
+  folder you haven't used before is opened from the command line: `opengo --web --workspace FOLDER`. The page can't open any other folder.
 - **Settings**: **Connect your LLM** chooses the provider, the model (every provider's own list is offered once its key is set) and, if you need one, another server
   address. The conversation carries on with the new model. The drawer says whether the provider's key is set and where it comes from; if
   it isn't, an **API key** password field saves it in `~/.harness/.env` ([providers and keys](providers.md)). Background commands and MCP

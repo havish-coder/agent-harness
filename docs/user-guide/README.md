@@ -1,6 +1,6 @@
 # User guide
 
-How-to guides for using Agent Harness. Start with [Getting started](../getting-started.md) if
+How-to guides for using OpenGo. Start with [Getting started](../getting-started.md) if
 you haven't installed it yet.
 
 - [Using the terminal app](terminal.md): starting, asking, cancelling, commands
@@ -14,7 +14,7 @@ you haven't installed it yet.
 - [The todo list](todo.md): a checklist for jobs with several parts; the agent is sent back when it stops early
 - [Plan mode](plan-mode.md): the agent looks and proposes; nothing changes until you say yes
 - [Questions from the agent](ask-user.md): it asks instead of guessing, at most three times
-- [Using the harness from other programs](serving.md): `harness mcp-serve` for other agents, `harness acp` for editors
+- [Using the harness from other programs](serving.md): `opengo mcp-serve` for other agents, `opengo acp` for editors
 - [The advisor](advisor.md): an optional second reader that says one correction or nothing, every few tool calls
 - [Sub-agents](sub-agents.md): hand a job to a fresh agent and get back only its report
 - [Commands in the background](background-tasks.md): start a long command, keep working, hear when it ends

@@ -1,4 +1,4 @@
-"""H4: `harness mcp-serve`, run as a subprocess with a scripted model and our own MCP client (harness/mcp.py) on the other end."""
+"""H4: `opengo mcp-serve`, run as a subprocess with a scripted model and our own MCP client (harness/mcp.py) on the other end."""
 import json
 import sys
 import threading
@@ -18,7 +18,7 @@ LAUNCHER = str(ROOT / "tests" / "serve_fake.py")
 
 @pytest.fixture
 def start(tmp_path, monkeypatch):
-    """start(replies, *flags) -> (client, workspace): `harness mcp-serve` in an empty workspace, its user folder inside tmp_path."""
+    """start(replies, *flags) -> (client, workspace): `opengo mcp-serve` in an empty workspace, its user folder inside tmp_path."""
     home, ws, running = tmp_path / "home", tmp_path / "ws", []
     ws.mkdir()
     for var in ("HARNESS_HOME", "HOME", "USERPROFILE"):          # never the real ~/.harness or a real home
@@ -45,7 +45,7 @@ def run_task(client, prompt, **args) -> tuple[str, bool]:
 def test_initialize_and_tools_list(start):
     client, _ = start([final("x")])
     assert client.info["protocolVersion"] == "2025-06-18"
-    assert client.info["serverInfo"] == {"name": "agent-harness", "version": __version__} and "tools" in client.info["capabilities"]
+    assert client.info["serverInfo"] == {"name": "opengo", "version": __version__} and "tools" in client.info["capabilities"]
     assert [t["name"] for t in client.tools] == ["run_task", "list_chats"]
     assert client.request("ping", {}, 10) == {}
 

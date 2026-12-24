@@ -1,4 +1,4 @@
-"""`harness --check-model`: three small tasks that tell a weak model from a broken harness. No network: the models here are scripted."""
+"""`opengo --check-model`: three small tasks that tell a weak model from a broken harness. No network: the models here are scripted."""
 import re
 import tempfile
 from pathlib import Path

@@ -47,7 +47,7 @@ def main() -> None:
     agent = Agent(ReplayProvider(CASSETTE, root=root), default_tools(ws),
                   SYSTEM_PROMPT.format(snapshot=workspace_snapshot(ws)), max_steps=20, on_event=ui,
                   approve=DemoApprover(ui=ui))
-    ui.banner("Agent harness", "ollama · qwen3:4b-instruct · workspace")
+    ui.banner("OpenGo", "ollama · qwen3:4b-instruct · workspace")
     console.print(f"\n[bold]you>[/bold] {task}")
     ui.answer(agent.run(task))
     out = ROOT / "docs" / "images" / "demo.svg"

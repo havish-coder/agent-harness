@@ -49,7 +49,7 @@ def test_an_uncommitted_change_keeps_it_and_says_how_to_finish(repo):
     wt = enter(repo, "x")
     (wt.path / "app" / "main.py").write_text("print('changed')\n", encoding="utf-8")
     said = leave(wt)
-    assert said.startswith("kept the worktree x (1 uncommitted change)") and "harness --worktree x" in said and "git merge harness/x" in said
+    assert said.startswith("kept the worktree x (1 uncommitted change)") and "opengo --worktree x" in said and "git merge harness/x" in said
     assert wt.path.exists()
 
 

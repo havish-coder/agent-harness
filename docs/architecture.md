@@ -1,6 +1,6 @@
 # Architecture
 
-This page explains how Agent Harness works inside: the parts, how a request flows through
+This page explains how OpenGo works inside: the parts, how a request flows through
 them, and the rules that keep them separate. It describes the current release; each release
 updates it.
 

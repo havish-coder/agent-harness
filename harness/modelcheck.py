@@ -1,4 +1,4 @@
-"""`harness --check-model [MODEL]`: a 30-second answer to "is it the model or the harness?".
+"""`opengo --check-model [MODEL]`: a 30-second answer to "is it the model or the harness?".
 
 Three small tasks, each in a fresh temporary folder outside your project, and each printed as one line. `pong` is one model call with no
 tools. `two-step` needs a value only the first tool call returns, so a model that guesses, or stops after the first read, fails: a

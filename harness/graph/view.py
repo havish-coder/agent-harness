@@ -1,4 +1,4 @@
-"""Scale S3: `harness graph view` and `/graph`: the index drawn as one offline HTML page, a map of the project's files.
+"""Scale S3: `opengo graph view` and `/graph`: the index drawn as one offline HTML page, a map of the project's files.
 
 One self-contained file (inline CSS and JS, no network): files are dots coloured by top folder, imports are lines, and a
 click opens the file's symbols and neighbours. Only paths, symbol names and first doc lines go in; never file contents.
