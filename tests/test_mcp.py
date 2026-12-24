@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from harness import config
-from harness.commands import load_commands
-from harness.config import ConfigError, Settings, load_settings
-from harness.mcp import (
+from opengo import config
+from opengo.commands import load_commands
+from opengo.config import ConfigError, Settings, load_settings
+from opengo.mcp import (
     MAX_DESCRIPTION,
     LazyServer,
     MCPError,
@@ -21,14 +21,14 @@ from harness.mcp import (
     result_text,
     tool_name,
 )
-from harness.messages import ToolCall
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.security.permissions import Permissions, Rule
-from harness.security.trust import set_trusted
-from harness.session import Session
-from harness.tools.registry import ToolRegistry
-from harness.tui.plain import PlainUI
-from harness.workspace import Workspace
+from opengo.messages import ToolCall
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.security.permissions import Permissions, Rule
+from opengo.security.trust import set_trusted
+from opengo.session import Session
+from opengo.tools.registry import ToolRegistry
+from opengo.tui.plain import PlainUI
+from opengo.workspace import Workspace
 
 SERVER = str(Path(__file__).with_name("mcp_server.py"))
 
@@ -361,7 +361,7 @@ def test_with_no_servers_the_command_says_how_to_add_one(session):
 
 def counted(monkeypatch):
     """The servers started so far (a list that grows as Server is made)."""
-    from harness import mcp
+    from opengo import mcp
     started = []
 
     class Counting(mcp.Server):
@@ -439,7 +439,7 @@ def test_every_server_knows_the_workspace(start, tmp_path):
 
 @pytest.mark.parametrize("trusted", [False, True])
 def test_a_server_starts_in_the_workspace_only_when_the_folder_is_trusted(tmp_path, monkeypatch, trusted):
-    import harness.session as session_module
+    import opengo.session as session_module
     monkeypatch.setattr(config, "USER_DIR", tmp_path / "home")
     root = tmp_path / "proj"
     root.mkdir()
@@ -459,7 +459,7 @@ def test_a_server_starts_in_the_workspace_only_when_the_folder_is_trusted(tmp_pa
 
 def test_a_cached_server_gets_the_same_folder_at_its_first_call(tmp_path, monkeypatch):
     seen = []
-    monkeypatch.setattr("harness.mcp.connect", lambda name, spec, cwd, log_dir, *a, **k: seen.append((cwd, k.get("workspace"))) or 1 / 0)
+    monkeypatch.setattr("opengo.mcp.connect", lambda name, spec, cwd, log_dir, *a, **k: seen.append((cwd, k.get("workspace"))) or 1 / 0)
     lazy = LazyServer("demo", {"command": "x"}, tmp_path / "user", tmp_path / "logs", tmp_path / "cache", {"tools": [], "info": {}}, workspace=tmp_path / "proj")
     with pytest.raises(ZeroDivisionError):
         lazy.call("t", {})
@@ -493,7 +493,7 @@ def test_a_missing_program_says_it_isnt_installed(tmp_path):
 def test_a_program_planted_in_the_current_folder_is_not_started(tmp_path):
     import subprocess
     where_exe(tmp_path, "planted.exe")
-    code = ("from harness.mcp import connect, MCPError\nfrom pathlib import Path\n"
+    code = ("from opengo.mcp import connect, MCPError\nfrom pathlib import Path\n"
             "try:\n    connect('x', {'command': 'planted'}, Path('.'), Path('logs'), timeout=3)\nexcept MCPError as e:\n    print(e)")
     env = {k: v for k, v in os.environ.items() if k.upper() != "NODEFAULTCURRENTDIRECTORYINEXEPATH"} | {"PYTHONPATH": str(Path(__file__).resolve().parent.parent)}
     out = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=60)

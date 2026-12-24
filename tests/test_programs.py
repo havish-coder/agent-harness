@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from harness import programs
+from opengo import programs
 
 REPO = Path(__file__).resolve().parent.parent
 pytestmark = pytest.mark.skipif(os.name != "nt", reason="the planted programs are Windows .exe files")
@@ -30,7 +30,7 @@ def run_in(tmp_path, code, path=None):
 
 def test_find_skips_the_current_folder_and_relative_entries(tmp_path):
     planted(tmp_path)
-    out = run_in(tmp_path, "from harness import programs; print(programs.find('git'), programs.find('nvidia-smi'))",
+    out = run_in(tmp_path, "from opengo import programs; print(programs.find('git'), programs.find('nvidia-smi'))",
                  path=os.pathsep.join(["", ".", "bin", os.environ["PATH"]]))
     found = out.stdout.split()
     assert found and str(tmp_path).lower() not in out.stdout.lower(), out.stderr
@@ -50,9 +50,9 @@ def test_an_absolute_entry_in_the_workspace_is_the_users_choice(tmp_path):
 
 def test_nothing_planted_in_the_folder_is_started(tmp_path):
     planted(tmp_path)
-    code = ("from harness import environment, context, tools\n"
-            "from harness.tools.shell import detect_shell\n"
-            "from harness.context import hardware\n"
+    code = ("from opengo import environment, context, tools\n"
+            "from opengo.tools.shell import detect_shell\n"
+            "from opengo.context import hardware\n"
             "print(environment.version('git'), '|', detect_shell().argv[0], '|', hardware.gpu_memory())")
     out = run_in(tmp_path, code)
     assert out.returncode == 0, out.stderr
@@ -63,7 +63,7 @@ def test_nothing_planted_in_the_folder_is_started(tmp_path):
 
 
 def test_main_sets_the_cmd_variable_and_keeps_the_users_value(monkeypatch):
-    from harness import cli
+    from opengo import cli
     monkeypatch.delenv("NoDefaultCurrentDirectoryInExePath", raising=False)
     cli.protect_start()
     assert os.environ["NoDefaultCurrentDirectoryInExePath"] == "1"

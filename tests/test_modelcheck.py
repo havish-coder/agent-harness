@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from harness import cli, modelcheck
-from harness.config import Settings
-from harness.providers.base import ProviderError
+from opengo import cli, modelcheck
+from opengo.config import Settings
+from opengo.providers.base import ProviderError
 from tests.fakes import call, calls, final
 
 
@@ -64,7 +64,7 @@ class Broken:
 def run(monkeypatch):
     """run(provider) -> (exit code, printed lines)."""
     def go(provider):
-        monkeypatch.setattr("harness.session.make_provider", lambda *a, **k: provider)
+        monkeypatch.setattr("opengo.session.make_provider", lambda *a, **k: provider)
         lines: list[str] = []
         return modelcheck.check_model(Settings(), lines.append), lines
     return go
@@ -100,7 +100,7 @@ def test_guessing_the_value_without_the_second_read_fails(run):
 
 
 def test_two_decoy_records_sit_beside_the_real_one_with_distinct_names_and_values(monkeypatch):
-    monkeypatch.setattr("harness.session.make_provider", lambda *a, **k: Model())
+    monkeypatch.setattr("opengo.session.make_provider", lambda *a, **k: Model())
     with tempfile.TemporaryDirectory() as tmp:
         ok, _, _ = modelcheck.two_step(Settings(), Path(tmp))
         records = sorted(Path(tmp).glob("rec-*.json"))

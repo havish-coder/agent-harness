@@ -3,16 +3,16 @@ import json
 
 import pytest
 
-from harness import config
-from harness.commands import load_commands
-from harness.config import ConfigError, Settings, load_settings
-from harness.messages import ToolCall
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.security.trust import set_trusted
-from harness.session import Session
-from harness.tools.base import tool
-from harness.tools.registry import ToolRegistry
-from harness.toolsearch import (
+from opengo import config
+from opengo.commands import load_commands
+from opengo.config import ConfigError, Settings, load_settings
+from opengo.messages import ToolCall
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.security.trust import set_trusted
+from opengo.session import Session
+from opengo.tools.base import tool
+from opengo.tools.registry import ToolRegistry
+from opengo.toolsearch import (
     MAX_RESULTS,
     TOOL_SHARE,
     catalog_text,
@@ -22,8 +22,8 @@ from harness.toolsearch import (
     stem,
     words,
 )
-from harness.tui.plain import PlainUI
-from harness.workspace import Workspace
+from opengo.tui.plain import PlainUI
+from opengo.workspace import Workspace
 
 
 def fake(name, description, deferrable=True, read_only=True):
@@ -259,7 +259,7 @@ def test_a_loaded_tool_is_sent_to_the_model_on_the_very_next_call(tmp_path, monk
 def test_a_held_back_tool_is_still_judged_by_the_same_rules(tmp_path, monkeypatch):
     s = make_session(tmp_path, monkeypatch, web_fetch=True)
     s.agent.tools.load(["web_fetch"])
-    from harness.security.permissions import Rule
+    from opengo.security.permissions import Rule
     s.permissions.rules.append(Rule.parse("web_fetch", "deny", "test"))
     s.agent.provider = ScriptedProvider([tool_calls(ToolCall("w", "web_fetch", {"url": "http://example.com"})), text("ok")])
     s.agent.run("fetch it")

@@ -1,7 +1,7 @@
 """Lesson 25b: LaTeX math shown as Unicode in the terminal."""
 import pytest
 
-from harness.tui.latex import render_math, tighten, to_super, to_unicode
+from opengo.tui.latex import render_math, tighten, to_super, to_unicode
 
 
 @pytest.mark.parametrize("latex,expected", [

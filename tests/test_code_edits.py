@@ -5,12 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from harness.agent import next_hint
-from harness.messages import Message
-from harness.plan import LATER_STEP, STEP_REQUEST
-from harness.providers.fake import ScriptedProvider, text
-from harness.session import EDIT_NUDGE
-from harness.tools import base
+from opengo.agent import next_hint
+from opengo.messages import Message
+from opengo.plan import LATER_STEP, STEP_REQUEST
+from opengo.providers.fake import ScriptedProvider, text
+from opengo.session import EDIT_NUDGE
+from opengo.tools import base
 from tests.test_todo import make_session
 
 REAL = (Path(__file__).parent / "replies" / "step6_reply.md").read_text(encoding="utf-8")

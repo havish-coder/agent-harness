@@ -19,11 +19,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from harness.context.micro import clear_old_results  # noqa: E402
-from harness.messages import Message, ToolCall  # noqa: E402
-from harness.providers.ollama import OllamaProvider  # noqa: E402
-from harness.tools import default_tools  # noqa: E402
-from harness.workspace import Workspace  # noqa: E402
+from opengo.context.micro import clear_old_results  # noqa: E402
+from opengo.messages import Message, ToolCall  # noqa: E402
+from opengo.providers.ollama import OllamaProvider  # noqa: E402
+from opengo.tools import default_tools  # noqa: E402
+from opengo.workspace import Workspace  # noqa: E402
 
 
 def result_text(n: int, rows: int = 90) -> str:

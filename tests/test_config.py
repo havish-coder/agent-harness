@@ -4,8 +4,8 @@ import subprocess
 
 import pytest
 
-from harness import config
-from harness.config import (
+from opengo import config
+from opengo.config import (
     ConfigError,
     check_layer,
     load_dotenv,
@@ -14,7 +14,7 @@ from harness.config import (
     write_local_setting,
     write_setting,
 )
-from harness.security.trust import set_trusted
+from opengo.security.trust import set_trusted
 
 
 @pytest.fixture
@@ -50,7 +50,7 @@ def test_layers_override_in_order(home, ws):
 
 
 def test_the_window_can_be_set_three_ways_and_not_too_small(home, ws):
-    from harness.cli import parse_args
+    from opengo.cli import parse_args
     assert parse_args(["--context-window", "16384"]).context_window == 16384 and parse_args([]).context_window is None
     write(home / "settings.json", {"context_window": 16384})
     assert load_settings(ws, environ={})[0].context_window == 16384
@@ -62,7 +62,7 @@ def test_the_window_can_be_set_three_ways_and_not_too_small(home, ws):
 
 def test_the_window_is_auto_unless_you_say_a_number(home, ws):
     """Lesson 59: "auto" (the default) sizes the window for the GPU; a number always wins."""
-    from harness.cli import parse_args
+    from opengo.cli import parse_args
     assert load_settings(ws, environ={})[0].context_window == "auto"
     assert load_settings(ws, environ={"HARNESS_CONTEXT_WINDOW": "Auto"})[0].context_window == "auto"
     assert parse_args(["--context-window", "auto"]).context_window == "auto"

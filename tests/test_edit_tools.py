@@ -3,10 +3,10 @@ import os
 
 import pytest
 
-from harness.agent import Agent
-from harness.tools.edit import EditError, make_edit_tools
-from harness.tools.fs import make_fs_tools
-from harness.workspace import Workspace
+from opengo.agent import Agent
+from opengo.tools.edit import EditError, make_edit_tools
+from opengo.tools.fs import make_fs_tools
+from opengo.workspace import Workspace
 from tests.fakes import ScriptedProvider, call, calls, final
 
 CART = "class Cart:\n    def subtotal(self):\n        return sum(price for _, price, qty in self.items)\n"

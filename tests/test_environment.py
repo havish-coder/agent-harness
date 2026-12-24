@@ -6,8 +6,8 @@ import time
 
 import pytest
 
-from harness import environment
-from harness.environment import gather, models, probe, version
+from opengo import environment
+from opengo.environment import gather, models, probe, version
 
 REAL_GATHER = gather                  # tests/conftest.py replaces environment.gather with an empty answer; these tests want the real one
 TAGS = json.dumps({"models": [{"name": "llama3:8b"}, {"name": "qwen3:4b-instruct"}]}).encode()

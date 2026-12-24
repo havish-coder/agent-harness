@@ -3,8 +3,8 @@ import json
 
 import httpx
 
-from harness.messages import Message, ToolCall, message_from_dict, message_to_dict
-from harness.providers.openai_compat import OpenAICompatProvider
+from opengo.messages import Message, ToolCall, message_from_dict, message_to_dict
+from opengo.providers.openai_compat import OpenAICompatProvider
 
 SIG = {"google": {"thought_signature": "abc=="}}
 

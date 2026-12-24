@@ -1,8 +1,8 @@
 """Lessons 06-09: the loop, its stop reasons, rollback, and approval of tools that change things."""
 import pytest
 
-from harness.agent import DENIED, NO_APPROVER, Agent
-from harness.tools.base import tool
+from opengo.agent import DENIED, NO_APPROVER, Agent
+from opengo.tools.base import tool
 from tests.fakes import ScriptedProvider, call, calls, final
 
 log: list[str] = []
@@ -196,7 +196,7 @@ def test_interrupt_with_only_reads_still_rolls_back_after_a_refused_change():
 # --- carrying on after the output-token limit (upgrade U3) -----------------------------------
 
 def cut(content: str):
-    from harness.messages import Message, Reply, Usage
+    from opengo.messages import Message, Reply, Usage
     return Reply(Message("assistant", content), "max_tokens", Usage(10, 5))
 
 
@@ -236,8 +236,8 @@ def unanswered(agent):
 
 
 def test_interrupt_in_a_turn_that_was_summarised_after_a_change_keeps_a_valid_history(tmp_path):
-    from harness.context.tokens import ContextBudget
-    from harness.messages import Message, Reply, Usage
+    from opengo.context.tokens import ContextBudget
+    from opengo.messages import Message, Reply, Usage
 
     @tool
     def write(path: str) -> str:
@@ -293,7 +293,7 @@ def test_interrupt_in_a_later_batch_answers_every_call_once():
 
 
 def test_no_continue_sends_one_call_now_note_then_stops():
-    from harness.agent import CALL_NOW
+    from opengo.agent import CALL_NOW
     agent, events = make([cut("You're absolutely right "), cut("I see "), cut("never reached")])
     agent.no_continue = True
     out = agent.run("hi")
@@ -321,7 +321,7 @@ def test_the_third_repeat_says_the_next_one_ends_the_request():
 
 
 def test_a_known_error_gets_a_next_step_and_one_that_has_advice_does_not():
-    from harness.agent import next_hint
+    from opengo.agent import next_hint
     assert next_hint("read_file", "Error: no file named 'a.py'.").endswith("\nNext: list_dir the parent folder or glob for the name, then use the exact path.")
     assert next_hint("run_shell", "exit code 1 (failure)\nfoo: command not found").endswith("or use another tool.")
     assert next_hint("edit_file", "Error: no file named 'a'. To create a new file, use write_file") == "Error: no file named 'a'. To create a new file, use write_file"

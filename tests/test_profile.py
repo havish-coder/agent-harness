@@ -1,22 +1,22 @@
 """The prompt profile: small models get less optional material in the system prompt (setting `profile`)."""
 import pytest
 
-from harness.automemory import Note
-from harness.commands import load_commands
-from harness.config import ConfigError, check_layer
-from harness.context import prompt
-from harness.context.prompt import (
+from opengo.automemory import Note
+from opengo.commands import load_commands
+from opengo.config import ConfigError, check_layer
+from opengo.context import prompt
+from opengo.context.prompt import (
     PROMPT_SHARE,
     PROMPT_SHARE_SMALL,
     SMALL_JOURNAL_CHARS,
     SMALL_MODEL_BILLIONS,
     cap_chars,
 )
-from harness.journal import Journal
-from harness.journal import section_text as journal_section
-from harness.memory import section_text
-from harness.session import LAST_WORD, ROLE, how_text
-from harness.skills import Skill
+from opengo.journal import Journal
+from opengo.journal import section_text as journal_section
+from opengo.memory import section_text
+from opengo.session import LAST_WORD, ROLE, how_text
+from opengo.skills import Skill
 from tests.test_prompt import make_session
 
 

@@ -3,8 +3,8 @@ import subprocess
 
 import pytest
 
-from harness.cli import parse_args
-from harness.worktree import WorktreeError, enter, git, leave
+from opengo.cli import parse_args
+from opengo.worktree import WorktreeError, enter, git, leave
 
 
 @pytest.fixture
@@ -112,7 +112,7 @@ def test_the_flag_is_parsed():
 
 
 def test_an_untrusted_folder_gets_no_worktree_because_git_would_run_its_hooks_and_filters(repo, tmp_path, monkeypatch):
-    from harness import cli
+    from opengo import cli
     monkeypatch.setattr(cli, "USER_DIR", tmp_path / "home")
     with pytest.raises(SystemExit) as stop:
         cli.main(["--workspace", str(repo), "--worktree", "x", "--plain"])

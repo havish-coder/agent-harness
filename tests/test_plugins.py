@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from harness import plugins
-from harness.plugins import PluginError, install, installed, read_manifest, set_enabled, set_option
+from opengo import plugins
+from opengo.plugins import PluginError, install, installed, read_manifest, set_enabled, set_option
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples" / "plugins"
 
@@ -246,10 +246,10 @@ def test_a_remove_that_fails_says_so_and_keeps_the_plugin_listed(tmp_path, monke
 # --- what the loaders read from plugins --------------------------------------------------------------------------------------
 
 def test_a_plugins_skills_agents_and_styles_load_with_your_values(tmp_path, monkeypatch):
-    from harness import config
-    from harness.agents import load_agents
-    from harness.skills import load_skills
-    from harness.styles import load_styles
+    from opengo import config
+    from opengo.agents import load_agents
+    from opengo.skills import load_skills
+    from opengo.styles import load_styles
     user = tmp_path / "user"
     monkeypatch.setattr(config, "USER_DIR", user)
     install(str(make_plugin(tmp_path / "src", **{
@@ -268,9 +268,9 @@ def test_a_plugins_skills_agents_and_styles_load_with_your_values(tmp_path, monk
 
 
 def test_yours_win_over_a_plugins(tmp_path, monkeypatch):
-    from harness import config
-    from harness.agents import load_agents
-    from harness.skills import load_skills
+    from opengo import config
+    from opengo.agents import load_agents
+    from opengo.skills import load_skills
     user = tmp_path / "user"
     monkeypatch.setattr(config, "USER_DIR", user)
     (user / "skills" / "greet").mkdir(parents=True)
@@ -288,12 +288,12 @@ def test_plugin_command_installs_sets_up_and_the_new_command_works_at_once(tmp_p
     from contextlib import nullcontext
     from types import SimpleNamespace
 
-    from harness import cli, config
-    from harness.commands import load_commands
-    from harness.config import Settings
-    from harness.session import Session
-    from harness.tui.plain import PlainUI
-    from harness.workspace import Workspace
+    from opengo import cli, config
+    from opengo.commands import load_commands
+    from opengo.config import Settings
+    from opengo.session import Session
+    from opengo.tui.plain import PlainUI
+    from opengo.workspace import Workspace
     monkeypatch.setattr(config, "USER_DIR", tmp_path / "home")
     (tmp_path / "proj").mkdir()
     shown = []

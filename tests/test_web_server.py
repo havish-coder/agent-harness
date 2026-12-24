@@ -11,18 +11,18 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from harness import config
-from harness.agent import NO_APPROVER
-from harness.chats import ChatStore
-from harness.cli import parse_args
-from harness.commands import load_commands
-from harness.config import Settings
-from harness.context.tokens import Breakdown, ContextStatus
-from harness.messages import Message, Reply, ToolCall, Usage
-from harness.providers.base import TextDelta
-from harness.session import Session
-from harness.web import DEFAULT_PORT
-from harness.web.server import (
+from opengo import config
+from opengo.agent import NO_APPROVER
+from opengo.chats import ChatStore
+from opengo.cli import parse_args
+from opengo.commands import load_commands
+from opengo.config import Settings
+from opengo.context.tokens import Breakdown, ContextStatus
+from opengo.messages import Message, Reply, ToolCall, Usage
+from opengo.providers.base import TextDelta
+from opengo.session import Session
+from opengo.web import DEFAULT_PORT
+from opengo.web.server import (
     STATIC,
     Hub,
     WebApprover,
@@ -33,7 +33,7 @@ from harness.web.server import (
     open_page,
     start,
 )
-from harness.workspace import Workspace
+from opengo.workspace import Workspace
 
 
 class Streamer:
@@ -587,7 +587,7 @@ def test_connecting_another_model_keeps_the_chat(web, monkeypatch):
 def test_the_journal_is_shown_with_secrets_hidden(web, tmp_path):
     w = web([], journal="ask")
     assert w.client.get("/api/journal").json()["exists"] is False
-    from harness.journal import SECTIONS
+    from opengo.journal import SECTIONS
     body = "\n\n".join(f"# {s}\n{s} text" for s in SECTIONS).replace("Goal text", "Goal text sk-ant-" + "b" * 30)
     (tmp_path / "proj" / ".harness").mkdir(exist_ok=True)
     (tmp_path / "proj" / ".harness" / "progress.md").write_text(body, encoding="utf-8")
@@ -662,7 +662,7 @@ def test_machine_reports_the_git_branch_without_git_and_the_gpu(web, tmp_path, m
     import shutil
     w = web([])
     root = tmp_path / "proj"
-    monkeypatch.setattr("harness.tui.hud.gpu_stats", lambda: (37, 4 * 2**30, 8 * 2**30))
+    monkeypatch.setattr("opengo.tui.hud.gpu_stats", lambda: (37, 4 * 2**30, 8 * 2**30))
     machine = lambda: w.client.get("/api/machine").json()                                  # noqa: E731
     assert machine() == {"gpu": {"load": 37, "used": 4 * 2**30, "total": 8 * 2**30}, "branch": None}
     (tmp_path / ".git").mkdir()                                                            # a parent of the workspace
@@ -678,7 +678,7 @@ def test_machine_reports_the_git_branch_without_git_and_the_gpu(web, tmp_path, m
     (tmp_path / "wt" / "HEAD").write_text("ref: refs/heads/wt-branch\n")
     (root / ".git").write_text("gitdir: ../wt\n")                                          # a worktree: .git is a file
     assert machine()["branch"] == "wt-branch"
-    monkeypatch.setattr("harness.tui.hud.gpu_stats", lambda: None)
+    monkeypatch.setattr("opengo.tui.hud.gpu_stats", lambda: None)
     assert machine()["gpu"] is None
 
 
@@ -697,7 +697,7 @@ def test_the_context_event_and_the_status_carry_the_parts_and_a_reply_its_speed(
 
 
 def test_a_reload_shows_a_harness_note_as_a_note_and_never_as_your_message():
-    from harness.web.server import user_event
+    from opengo.web.server import user_event
     note = "[Note from the harness: you typed read_file as text.\nNothing ran [yet].]"
     assert user_event(note) == {"type": "note", "text": "you typed read_file as text", "warn": False}
     assert user_event(f"{note}\n\nfix the cart") == {"type": "user", "text": "fix the cart"}
@@ -755,7 +755,7 @@ def test_settings_show_the_plugins_with_their_options(web, tmp_path):
     """Lesson 61: the page's Settings draw a switch and a form per plugin from this."""
     from pathlib import Path
 
-    from harness.plugins import install, set_option
+    from opengo.plugins import install, set_option
     w = web([])
     examples = Path(__file__).resolve().parents[1] / "examples" / "plugins"
     assert w.client.get("/api/settings").json()["plugins"] == []
@@ -844,7 +844,7 @@ def test_a_run_counts_as_busy_from_the_moment_its_thread_exists(web):
 
 def test_the_stream_carries_rendered_math_at_most_five_times_a_second(monkeypatch):
     clock = [100.0]
-    monkeypatch.setattr("harness.web.server.time.monotonic", lambda: clock[0])
+    monkeypatch.setattr("opengo.web.server.time.monotonic", lambda: clock[0])
     hub = Hub()
     ui = WebUI(hub)
     for piece in ["$$\\frac{1}{2}", " + x^2", " = y"]:          # the display block never closes

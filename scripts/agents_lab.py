@@ -25,17 +25,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from todo_lab import SaysYes  # noqa: E402
 
-from harness import config  # noqa: E402
-from harness import session as session_module  # noqa: E402
-from harness.config import Settings  # noqa: E402
-from harness.context.tokens import estimate_tokens  # noqa: E402
-from harness.messages import ToolCall  # noqa: E402
-from harness.providers.fake import ScriptedProvider, text, tool_calls  # noqa: E402
-from harness.security.trust import set_trusted  # noqa: E402
-from harness.session import SUBAGENT_LINE as RULE  # noqa: E402
-from harness.session import Session  # noqa: E402
-from harness.tui.plain import PlainUI  # noqa: E402
-from harness.workspace import Workspace  # noqa: E402
+from opengo import config  # noqa: E402
+from opengo import session as session_module  # noqa: E402
+from opengo.config import Settings  # noqa: E402
+from opengo.context.tokens import estimate_tokens  # noqa: E402
+from opengo.messages import ToolCall  # noqa: E402
+from opengo.providers.fake import ScriptedProvider, text, tool_calls  # noqa: E402
+from opengo.security.trust import set_trusted  # noqa: E402
+from opengo.session import SUBAGENT_LINE as RULE  # noqa: E402
+from opengo.session import Session  # noqa: E402
+from opengo.tui.plain import PlainUI  # noqa: E402
+from opengo.workspace import Workspace  # noqa: E402
 
 PLANTED = {
     "net.py": 'RETRY_LIMIT = 7  # how many times a request is repeated before giving up\n',

@@ -78,7 +78,7 @@ def test_at_the_time_limit_it_says_what_the_run_was_doing(tmp_path, monkeypatch)
 
 def test_a_relative_code_path_is_the_tree_that_runs(tmp_path, monkeypatch, capsys):
     (tmp_path / "old" / "harness").mkdir(parents=True)
-    (tmp_path / "old" / "harness" / "cli.py").write_text("", encoding="utf-8")
+    (tmp_path / "old" / "opengo" / "cli.py").write_text("", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(evals, "load_dotenv", lambda root: None)
     used = []

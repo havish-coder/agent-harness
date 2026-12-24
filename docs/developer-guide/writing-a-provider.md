@@ -1,7 +1,7 @@
 # Writing a provider
 
 A provider connects the agent to one model API. It translates between the harness's message
-types (`harness/messages.py`) and the vendor's JSON, in both directions.
+types (`opengo/messages.py`) and the vendor's JSON, in both directions.
 
 ## The interface
 ```python
@@ -23,7 +23,7 @@ class MyProvider:
   closes the connection and the server stops generating.
 
 ## Rules
-1. **Never let vendor JSON escape the adapter.** Everything outside `harness/providers/` sees
+1. **Never let vendor JSON escape the adapter.** Everything outside `opengo/providers/` sees
    only `Message`, `ToolCall` and `Reply`.
 2. **Turn every failure into `ProviderError`** with `status` and `retryable`: 408, 429 and 5xx
    are usually worth retrying, other 4xx are not. Pass `retry_after` when the server sends a
@@ -51,4 +51,4 @@ results), a text reply, a tool-call reply, streamed text, streamed tool calls, c
 HTTP errors (retryable or not) and an error in the middle of a stream.
 
 ## Registering it
-Add it to `harness/providers/factory.py` (`make_provider`) so `--provider` can select it.
+Add it to `opengo/providers/factory.py` (`make_provider`) so `--provider` can select it.

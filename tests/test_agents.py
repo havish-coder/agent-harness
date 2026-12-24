@@ -3,9 +3,9 @@ import json
 
 import pytest
 
-import harness.session as session_module
-from harness import config
-from harness.agents import (
+import opengo.session as session_module
+from opengo import config
+from opengo.agents import (
     EXCLUDED,
     MAX_REPORT_CHARS,
     MAX_TASK_CHARS,
@@ -14,17 +14,17 @@ from harness.agents import (
     load_agents,
     make_agent_tools,
 )
-from harness.chats import replay
-from harness.commands import load_commands
-from harness.config import Settings
-from harness.messages import ToolCall
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.security.taint import SYSTEM_RULE
-from harness.security.trust import set_trusted
-from harness.session import Session
-from harness.tools.base import tool
-from harness.tui.plain import PlainUI
-from harness.workspace import Workspace
+from opengo.chats import replay
+from opengo.commands import load_commands
+from opengo.config import Settings
+from opengo.messages import ToolCall
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.security.taint import SYSTEM_RULE
+from opengo.security.trust import set_trusted
+from opengo.session import Session
+from opengo.tools.base import tool
+from opengo.tui.plain import PlainUI
+from opengo.workspace import Workspace
 
 
 def fake_tool(name, read_only=True):
@@ -402,7 +402,7 @@ def test_the_rule_is_in_the_prompt_by_default(tmp_path, monkeypatch):
 
 
 def test_a_project_may_choose_the_setting(tmp_path, monkeypatch):
-    from harness.config import load_settings
+    from opengo.config import load_settings
     monkeypatch.setattr(config, "USER_DIR", tmp_path / "home")
     root = tmp_path / "proj"
     (root / ".harness").mkdir(parents=True)

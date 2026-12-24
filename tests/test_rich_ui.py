@@ -3,9 +3,9 @@ import io
 
 from rich.console import Console
 
-from harness.messages import Message, Reply, ToolCall, Usage
-from harness.tools.base import tool
-from harness.tui.rich_ui import RichApprover, RichUI, short_args
+from opengo.messages import Message, Reply, ToolCall, Usage
+from opengo.tools.base import tool
+from opengo.tui.rich_ui import RichApprover, RichUI, short_args
 
 
 def ui(width=80):
@@ -142,7 +142,7 @@ def test_a_quiet_stream_shows_how_long_the_tool_call_is_being_written():
 def test_plain_ui_says_once_that_it_is_still_writing(monkeypatch, capsys):
     import time
 
-    from harness.tui import plain
+    from opengo.tui import plain
     monkeypatch.setattr(plain, "QUIET_AFTER", 0.05)
     ui = plain.PlainUI()
     ui("text_delta", "First, ")

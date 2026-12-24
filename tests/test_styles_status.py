@@ -4,27 +4,27 @@ import sys
 
 import pytest
 
-from harness.commands import load_commands
-from harness.config import Settings, load_settings
-from harness.messages import Message, Reply, Usage
-from harness.providers.fake import ScriptedProvider, text
-from harness.session import Session
-from harness.styles import apply_style, load_styles
-from harness.tui.plain import PlainApprover, PlainUI
-from harness.workspace import Workspace
+from opengo.commands import load_commands
+from opengo.config import Settings, load_settings
+from opengo.messages import Message, Reply, Usage
+from opengo.providers.fake import ScriptedProvider, text
+from opengo.session import Session
+from opengo.styles import apply_style, load_styles
+from opengo.tui.plain import PlainApprover, PlainUI
+from opengo.workspace import Workspace
 
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     user = tmp_path / "home"
-    for module in ("harness.config", "harness.commands", "harness.styles"):
+    for module in ("opengo.config", "opengo.commands", "opengo.styles"):
         monkeypatch.setattr(f"{module}.USER_DIR", user)
     return user
 
 
 @pytest.fixture
 def session(home, tmp_path, monkeypatch):
-    monkeypatch.setattr("harness.session.make_provider",
+    monkeypatch.setattr("opengo.session.make_provider",
                         lambda name, model, base_url, **kw: ScriptedProvider([text("a"), text("b")], model=model or "m1"))
     s = Session(Settings(), Workspace(tmp_path), PlainUI(), PlainApprover())
     s.commands = load_commands(tmp_path)
@@ -92,7 +92,7 @@ def test_project_settings_cannot_run_a_status_command(home, tmp_path):
 
 
 def test_unknown_style_setting_falls_back(home, tmp_path, monkeypatch):
-    monkeypatch.setattr("harness.session.make_provider", lambda *a, **kw: ScriptedProvider([]))
+    monkeypatch.setattr("opengo.session.make_provider", lambda *a, **kw: ScriptedProvider([]))
     warned = []
     ui = PlainUI()
     ui.warn = warned.append

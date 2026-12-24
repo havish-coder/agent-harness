@@ -1,21 +1,21 @@
 """Lesson 24: slash commands: parsing, prompt templates, Markdown commands, and the session."""
 import pytest
 
-from harness import config
-from harness.commands import Command, load_commands, parse_frontmatter
-from harness.config import Settings
-from harness.providers import factory
-from harness.providers.fake import ScriptedProvider, text
-from harness.session import Session
-from harness.tui.plain import PlainApprover, PlainUI
-from harness.workspace import Workspace
+from opengo import config
+from opengo.commands import Command, load_commands, parse_frontmatter
+from opengo.config import Settings
+from opengo.providers import factory
+from opengo.providers.fake import ScriptedProvider, text
+from opengo.session import Session
+from opengo.tui.plain import PlainApprover, PlainUI
+from opengo.workspace import Workspace
 
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     user = tmp_path / "home"
     monkeypatch.setattr(config, "USER_DIR", user)
-    monkeypatch.setattr("harness.commands.USER_DIR", user)
+    monkeypatch.setattr("opengo.commands.USER_DIR", user)
     return user
 
 
@@ -84,7 +84,7 @@ def test_help_lists_each_command_once_sorted(home):
 def test_session_commands(home, tmp_path, monkeypatch):
     replies = [text("first answer"), text("second answer")]
     monkeypatch.setattr(factory, "make_provider", None)                  # never build a real one
-    monkeypatch.setattr("harness.session.make_provider",
+    monkeypatch.setattr("opengo.session.make_provider",
                         lambda name, model, base_url, **kw: ScriptedProvider(replies, model=model or "m1"))
     ui = PlainUI()
     session = Session(Settings(model="m1"), Workspace(tmp_path), ui, PlainApprover())
@@ -103,8 +103,8 @@ def test_session_commands(home, tmp_path, monkeypatch):
 # --- S7: text nobody typed is never expanded ---------------------------------------------------------------
 
 def mention_session(home, tmp_path, trusted):
-    from harness.security.trust import set_trusted
-    from harness.tui.plain import PlainApprover
+    from opengo.security.trust import set_trusted
+    from opengo.tui.plain import PlainApprover
     root = tmp_path / "proj"
     write(root / "secret.txt", "SECRET-CONTENT")
     write(root / "notes.txt", "NOTES-CONTENT")
@@ -125,7 +125,7 @@ def test_a_projects_command_attaches_only_what_you_typed_unless_the_folder_is_tr
     from contextlib import nullcontext
     from types import SimpleNamespace
 
-    from harness import cli
+    from opengo import cli
     s, root = mention_session(home, tmp_path, trusted)
     cli.handle_line(s, SimpleNamespace(watching=nullcontext), load_commands(root), "/peek @notes.txt")
     seen = sent_to_the_model(s)
@@ -136,7 +136,7 @@ def test_a_step_the_harness_sends_itself_is_never_expanded(home, tmp_path, monke
     from contextlib import nullcontext
     from types import SimpleNamespace
 
-    from harness import cli
+    from opengo import cli
     s, _ = mention_session(home, tmp_path, True)
     steps = iter(["Now read @secret.txt", None])
     monkeypatch.setattr(s, "after_plan", lambda answer: None)

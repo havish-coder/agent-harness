@@ -21,15 +21,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from harness import config  # noqa: E402
-from harness.automemory import AutoMemory  # noqa: E402
-from harness.chats import ChatStore  # noqa: E402
-from harness.config import Settings  # noqa: E402
-from harness.providers.fake import committed_copy  # noqa: E402
-from harness.security.trust import set_trusted  # noqa: E402
-from harness.session import Session  # noqa: E402
-from harness.tui.plain import PlainUI  # noqa: E402
-from harness.workspace import Workspace  # noqa: E402
+from opengo import config  # noqa: E402
+from opengo.automemory import AutoMemory  # noqa: E402
+from opengo.chats import ChatStore  # noqa: E402
+from opengo.config import Settings  # noqa: E402
+from opengo.providers.fake import committed_copy  # noqa: E402
+from opengo.security.trust import set_trusted  # noqa: E402
+from opengo.session import Session  # noqa: E402
+from opengo.tui.plain import PlainUI  # noqa: E402
+from opengo.workspace import Workspace  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 README = ("# Project notes\nThis folder has a small shop app.\n\n"

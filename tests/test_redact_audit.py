@@ -4,9 +4,9 @@ import time
 
 import pytest
 
-from harness.audit import AuditLog, format_entry, shorten, verify
-from harness.limits import Limits
-from harness.security.redact import redact, redacted
+from opengo.audit import AuditLog, format_entry, shorten, verify
+from opengo.limits import Limits
+from opengo.security.redact import redact, redacted
 
 KEY = "sk-lab-0123456789abcdefghijklmnop"
 
@@ -131,7 +131,7 @@ def test_a_new_session_continues_the_chain(log, tmp_path):
 
 
 def test_the_log_is_rotated_when_large(log, monkeypatch):
-    monkeypatch.setattr("harness.audit.MAX_FILE", 300)
+    monkeypatch.setattr("opengo.audit.MAX_FILE", 300)
     for i in range(6):
         log.write("result", n=i, padding="x" * 50)
     assert log.path.with_suffix(".jsonl.1").exists() and verify(log.path)[0]

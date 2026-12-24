@@ -4,13 +4,13 @@ import json
 import httpx
 import pytest
 
-from harness import config
-from harness.agent import Agent
-from harness.cli import run_turn
-from harness.commands import load_commands
-from harness.config import Settings
-from harness.context import windows
-from harness.context.tokens import (
+from opengo import config
+from opengo.agent import Agent
+from opengo.cli import run_turn
+from opengo.commands import load_commands
+from opengo.config import Settings
+from opengo.context import windows
+from opengo.context.tokens import (
     Breakdown,
     Calibrator,
     ContextBudget,
@@ -19,13 +19,13 @@ from harness.context.tokens import (
     message_tokens,
     schema_tokens,
 )
-from harness.context.windows import UNKNOWN_CLOUD_WINDOW, resolve_window, window_for
-from harness.messages import Message, ToolCall
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.session import Session
-from harness.tools import default_tools
-from harness.tui.plain import PlainApprover, PlainUI
-from harness.workspace import Workspace
+from opengo.context.windows import UNKNOWN_CLOUD_WINDOW, resolve_window, window_for
+from opengo.messages import Message, ToolCall
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.session import Session
+from opengo.tools import default_tools
+from opengo.tui.plain import PlainApprover, PlainUI
+from opengo.workspace import Workspace
 
 
 def test_the_cached_estimate_matches_the_plain_one_and_a_repeat_check_hits_the_cache():
@@ -225,7 +225,7 @@ def test_a_conversation_that_wont_fit_stops_before_the_model_is_called(ws):
 
 
 def test_the_agent_calibrates_from_what_the_provider_reports(ws):
-    from harness.messages import Reply, Usage
+    from opengo.messages import Reply, Usage
     budget = ContextBudget(8_192, 1_000)
     provider = ScriptedProvider([Reply(Message("assistant", "ok"), "end", Usage(input_tokens=1_800, output_tokens=5))])
     Agent(provider, default_tools(ws), "s", stream=False, context=budget).run("hello")
@@ -290,7 +290,7 @@ def test_the_context_command_warns_when_it_does_not_fit(session):
 
 
 def test_the_usage_line_after_a_turn_uses_the_estimate(session, capsys):
-    from harness.tui.keys import KeyWatcher
+    from opengo.tui.keys import KeyWatcher
     session.agent.provider = ScriptedProvider([text("hello")])
     shown = []
     session.ui.usage_line = shown.append

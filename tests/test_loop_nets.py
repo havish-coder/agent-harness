@@ -1,9 +1,9 @@
 """Nets under a small model: a call typed as text is recovered, one reply can't flood the loop, and changed files get run."""
-from harness.agent import MAX_CALLS_PER_REPLY, MAX_NUDGES, Agent
-from harness.messages import ToolCall
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.session import TODO_LINE, VERIFY_NUDGE
-from harness.tools.base import tool
+from opengo.agent import MAX_CALLS_PER_REPLY, MAX_NUDGES, Agent
+from opengo.messages import ToolCall
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.session import TODO_LINE, VERIFY_NUDGE
+from opengo.tools.base import tool
 from tests.test_prompt_v2 import deploy, edit_file, run_shell
 from tests.test_todo import make_session
 
@@ -111,7 +111,7 @@ def write_file(path: str) -> str:
 
 def verify(tmp_path, monkeypatch, request, *replies):
     s = make_session(tmp_path, monkeypatch, todo=False)
-    from harness.tools.registry import ToolRegistry
+    from opengo.tools.registry import ToolRegistry
     s.agent.tools = ToolRegistry([run_shell, edit_file, write_file, deploy])
     s.agent.approve, s.agent._approve_takes_decision = (lambda call, tool, decision=None: False), True
     s.agent.provider = ScriptedProvider(list(replies) + [text("done")] * (MAX_NUDGES + 1))

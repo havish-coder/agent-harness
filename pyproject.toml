@@ -40,14 +40,13 @@ Changelog = "https://github.com/havish-coder/agent-harness/blob/main/CHANGELOG.m
 Issues = "https://github.com/havish-coder/agent-harness/issues"
 
 [tool.setuptools.packages.find]
-include = ["harness*"]
+include = ["opengo*"]
 
 [tool.setuptools.package-data]
-"harness.web" = ["static/*"]   # the web page ships inside the package (Lesson 53)
+"opengo.web" = ["static/*"]   # the web page ships inside the package (Lesson 53)
 
 [project.scripts]
-opengo = "harness.cli:main"
-harness = "harness.cli:main"   # the name before 0.11: it still works
+opengo = "opengo.cli:main"
 
 [tool.ruff]
 line-length = 110

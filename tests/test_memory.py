@@ -4,12 +4,12 @@ from pathlib import Path
 
 import pytest
 
-from harness import config
-from harness.agent import Agent
-from harness.commands import load_commands
-from harness.config import Settings
-from harness.context.prompt import Section, assemble
-from harness.memory import (
+from opengo import config
+from opengo.agent import Agent
+from opengo.commands import load_commands
+from opengo.config import Settings
+from opengo.context.prompt import Section, assemble
+from opengo.memory import (
     LOCAL_NAME,
     MAX_FILE_CHARS,
     MemoryFile,
@@ -22,13 +22,13 @@ from harness.memory import (
     section_text,
     trim,
 )
-from harness.messages import ToolCall
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.security.permissions import Permissions, protected_reason
-from harness.session import Session
-from harness.tools import default_tools
-from harness.tui.plain import PlainApprover, PlainUI
-from harness.workspace import Workspace
+from opengo.messages import ToolCall
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.security.permissions import Permissions, protected_reason
+from opengo.session import Session
+from opengo.tools import default_tools
+from opengo.tui.plain import PlainApprover, PlainUI
+from opengo.workspace import Workspace
 
 
 def folder(tmp_path, name="app"):
@@ -60,8 +60,8 @@ def test_harness_md_wins_over_agents_md_and_agents_md_is_the_fallback(tmp_path):
     root = folder(tmp_path)
     (root / "AGENTS.md").write_text("from agents", encoding="utf-8")
     assert [f.label for f in load(root)] == ["AGENTS.md"]
-    (root / "HARNESS.md").write_text("from harness", encoding="utf-8")
-    assert [f.text for f in load(root)] == ["from harness"] and project_file(root).name == "HARNESS.md"
+    (root / "HARNESS.md").write_text("from opengo", encoding="utf-8")
+    assert [f.text for f in load(root)] == ["from opengo"] and project_file(root).name == "HARNESS.md"
 
 
 def test_no_files_no_memory(tmp_path):

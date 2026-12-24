@@ -1,8 +1,8 @@
 """Stage E2: what the user's request names that no step carries (re-split once, shown with the plan), and the Tester for a step with no proof."""
-from harness import plan
-from harness.messages import Message
-from harness.plan import MAX_PROVEN_STEP_CHARS, MAX_STEP_CHARS, missing, proof_text, step_blocks
-from harness.providers.fake import ScriptedProvider, text
+from opengo import plan
+from opengo.messages import Message
+from opengo.plan import MAX_PROVEN_STEP_CHARS, MAX_STEP_CHARS, missing, proof_text, step_blocks
+from opengo.providers.fake import ScriptedProvider, text
 from tests.test_plan import make_session
 from tests.test_proof_flow import (  # noqa: F401 (keep_scale: an autouse fixture)
     ANSWER2,

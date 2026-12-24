@@ -3,14 +3,14 @@ import json
 
 import pytest
 
-from harness import config
-from harness.config import ConfigError, check_layer, load_settings
-from harness.plan import STEP_REQUEST
-from harness.providers import engine
-from harness.providers.engine import EngineProvider
-from harness.providers.factory import make_provider
-from harness.providers.ollama import OllamaProvider
-from harness.tools import base
+from opengo import config
+from opengo.config import ConfigError, check_layer, load_settings
+from opengo.plan import STEP_REQUEST
+from opengo.providers import engine
+from opengo.providers.engine import EngineProvider
+from opengo.providers.factory import make_provider
+from opengo.providers.ollama import OllamaProvider
+from opengo.tools import base
 from tests.test_proof_flow import Rec, make_session
 
 

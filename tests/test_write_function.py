@@ -5,16 +5,16 @@ from pathlib import Path
 
 import pytest
 
-import harness.tools.merge as merge_module
-from harness.filehistory import FileHistory
-from harness.hooks import Hooks
-from harness.messages import ToolCall
-from harness.security.permissions import Permissions, Rule
-from harness.tools import default_tools
-from harness.tools.edit import make_edit_tools
-from harness.tools.fs import make_fs_tools
-from harness.tools.merge import MergeError, Sent, check, merge
-from harness.workspace import Workspace
+import opengo.tools.merge as merge_module
+from opengo.filehistory import FileHistory
+from opengo.hooks import Hooks
+from opengo.messages import ToolCall
+from opengo.security.permissions import Permissions, Rule
+from opengo.tools import default_tools
+from opengo.tools.edit import make_edit_tools
+from opengo.tools.fs import make_fs_tools
+from opengo.tools.merge import MergeError, Sent, check, merge
+from opengo.workspace import Workspace
 
 BASE = '''"""Mini git."""
 import sys
@@ -506,13 +506,13 @@ def test_write_file_says_which_definitions_the_new_content_no_longer_has(env):
 # --- one list, rules, hooks, modes ----------------------------------------------------------------------------------------
 
 def test_one_list_of_edit_tools():
-    from harness.tools.base import EDIT_TOOLS
+    from opengo.tools.base import EDIT_TOOLS
     assert EDIT_TOOLS == ("write_file", "edit_file", "write_function")
     pair = re.compile(r'\(?"(?:write_file|edit_file)", "(?:write_file|edit_file)"[,)]')
     root = Path(__file__).resolve().parent.parent
-    leftovers = [str(p.relative_to(root)) for folder in ("harness", "scripts") for p in (root / folder).rglob("*.py") if p.name != "base.py" and pair.search(re.sub(r".*EDIT_TOOLS = .*", "", p.read_text(encoding="utf-8")))]
+    leftovers = [str(p.relative_to(root)) for folder in ("opengo", "scripts") for p in (root / folder).rglob("*.py") if p.name != "base.py" and pair.search(re.sub(r".*EDIT_TOOLS = .*", "", p.read_text(encoding="utf-8")))]
     assert leftovers == []
-    assert "write_function" in (root / "harness/web/static/app.js").read_text(encoding="utf-8")
+    assert "write_function" in (root / "opengo/web/static/app.js").read_text(encoding="utf-8")
 
 
 @pytest.fixture
@@ -568,8 +568,8 @@ def test_a_hook_that_matches_edit_file_also_matches_write_function(perm_tools):
 # --- what the model is told, and the plan's Python steps ------------------------------------------------------------------------
 
 def test_the_prompts_mention_write_function_and_the_fail_nudge_keeps_edit_file():
-    from harness.plan import IDLE_STEP, LATER_STEP
-    from harness.session import EDIT_NUDGE, FAIL_NUDGE, HOW
+    from opengo.plan import IDLE_STEP, LATER_STEP
+    from opengo.session import EDIT_NUDGE, FAIL_NUDGE, HOW
     for text in (HOW, EDIT_NUDGE, FAIL_NUDGE, IDLE_STEP, LATER_STEP):
         assert "write_function" in text
     assert "edit_file" in FAIL_NUDGE and "edit_file" in HOW and "edit_file" in LATER_STEP

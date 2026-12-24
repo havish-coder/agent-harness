@@ -3,14 +3,14 @@ import json
 
 import pytest
 
-from harness import config
-from harness.commands import load_commands
-from harness.config import Settings
-from harness.messages import ToolCall
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.security.trust import set_trusted
-from harness.session import Session
-from harness.skills import (
+from opengo import config
+from opengo.commands import load_commands
+from opengo.config import Settings
+from opengo.messages import ToolCall
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.security.trust import set_trusted
+from opengo.session import Session
+from opengo.skills import (
     MAX_DESCRIPTION,
     MAX_FILE_CHARS,
     Skill,
@@ -21,9 +21,9 @@ from harness.skills import (
     read_bundled,
     skill_text,
 )
-from harness.tools.registry import ToolRegistry
-from harness.tui.plain import PlainUI
-from harness.workspace import Workspace
+from opengo.tools.registry import ToolRegistry
+from opengo.tui.plain import PlainUI
+from opengo.workspace import Workspace
 
 
 def write_skill(folder, name, header="description: Do the thing", body="Step one.\nStep two.", files=None):
@@ -213,7 +213,7 @@ class Quiet(PlainUI):
 
 def make_session(tmp_path, monkeypatch, trusted=True, **settings):
     monkeypatch.setattr(config, "USER_DIR", tmp_path / "home")
-    monkeypatch.setattr("harness.commands.USER_DIR", tmp_path / "home")          # where the command loader looks for yours
+    monkeypatch.setattr("opengo.commands.USER_DIR", tmp_path / "home")          # where the command loader looks for yours
     root = tmp_path / "proj"
     root.mkdir(parents=True, exist_ok=True)
     set_trusted(root, config.USER_DIR, trusted)
@@ -322,7 +322,7 @@ def test_the_setting_turns_skills_off(tmp_path, monkeypatch):
 
 
 def test_a_project_may_choose_the_setting(tmp_path, monkeypatch):
-    from harness.config import load_settings
+    from opengo.config import load_settings
     monkeypatch.setattr(config, "USER_DIR", tmp_path / "home")
     root = tmp_path / "proj"
     (root / ".harness").mkdir(parents=True)

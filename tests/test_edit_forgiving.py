@@ -1,9 +1,9 @@
 """Upgrade to edit_file (ADR 0068): a small model has the right change and can't copy 30 lines of old text exactly; nine tries in a row were refused."""
 import pytest
 
-from harness.tools.edit import make_edit_tools
-from harness.tools.fs import make_fs_tools
-from harness.workspace import Workspace
+from opengo.tools.edit import make_edit_tools
+from opengo.tools.fs import make_fs_tools
+from opengo.workspace import Workspace
 
 CODE = '''import sys
 

@@ -1,8 +1,8 @@
 """Lesson 46: the agent asks the user a question."""
 import pytest
 
-from harness import config
-from harness.ask import (
+from opengo import config
+from opengo.ask import (
     ASK_RULE,
     MAX_OPTIONS,
     MAX_QUESTIONS,
@@ -14,13 +14,13 @@ from harness.ask import (
     clean_question,
     make_ask_tools,
 )
-from harness.config import Settings
-from harness.messages import ToolCall
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.session import Session
-from harness.tools.registry import ToolRegistry
-from harness.tui.plain import PlainUI
-from harness.workspace import Workspace
+from opengo.config import Settings
+from opengo.messages import ToolCall
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.session import Session
+from opengo.tools.registry import ToolRegistry
+from opengo.tui.plain import PlainUI
+from opengo.workspace import Workspace
 
 # --- cleaning what the model wrote ------------------------------------------------------------------------------
 
@@ -88,7 +88,7 @@ def make_session(tmp_path, monkeypatch, ui=None, **settings):
     monkeypatch.setattr(config, "USER_DIR", tmp_path / "home")
     root = tmp_path / "proj"
     root.mkdir(parents=True, exist_ok=True)
-    from harness.security.trust import set_trusted
+    from opengo.security.trust import set_trusted
     set_trusted(root, config.USER_DIR, True)
     base = {"save_chats": False, "auto_memory": "off", "journal": "off", "file_history": False}
     s = Session(Settings(**(base | settings)), Workspace(root), ui or Quiet(), NeverAsked())

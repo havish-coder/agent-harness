@@ -1,16 +1,16 @@
 """`subagent_approval: "parent"`: the main agent's model answers a sub-agent's routine permission questions."""
 import pytest
 
-from harness import config
-from harness.agents import REVIEW_SYSTEM
-from harness.config import Settings, check_layer
-from harness.messages import ToolCall
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.security.trust import set_trusted
-from harness.session import Session
-from harness.tui.plain import PlainUI
-from harness.web.server import event_json
-from harness.workspace import Workspace
+from opengo import config
+from opengo.agents import REVIEW_SYSTEM
+from opengo.config import Settings, check_layer
+from opengo.messages import ToolCall
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.security.trust import set_trusted
+from opengo.session import Session
+from opengo.tui.plain import PlainUI
+from opengo.web.server import event_json
+from opengo.workspace import Workspace
 
 
 class Quiet(PlainUI):

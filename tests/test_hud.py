@@ -5,16 +5,16 @@ from datetime import datetime
 import pytest
 from rich.console import Console
 
-from harness import config
-from harness.commands import load_commands
-from harness.config import Settings, check_layer
-from harness.providers.fake import ScriptedProvider, text
-from harness.session import Session
-from harness.tui import hud
-from harness.tui.plain import PlainUI
-from harness.tui.rich_ui import RichApprover, RichUI
-from harness.tui.theme import HUD, bar, big, ring, spaced, spark
-from harness.workspace import Workspace
+from opengo import config
+from opengo.commands import load_commands
+from opengo.config import Settings, check_layer
+from opengo.providers.fake import ScriptedProvider, text
+from opengo.session import Session
+from opengo.tui import hud
+from opengo.tui.plain import PlainUI
+from opengo.tui.rich_ui import RichApprover, RichUI
+from opengo.tui.theme import HUD, bar, big, ring, spaced, spark
+from opengo.workspace import Workspace
 
 FACTS = {"provider": "ollama", "model": "qwen3:4b-instruct", "tokens": 2900, "window": 8192, "reason": "auto: 8,192 (a test)",
          "cost": "$0.00", "kv": "server default", "gpu": (37, 3 * 2**30, 8 * 2**30), "ram": 12 * 2**30, "share": 1.0, "dir": "proj",
@@ -103,7 +103,7 @@ def test_status_line():
 
 @pytest.fixture
 def session(tmp_path, monkeypatch):
-    monkeypatch.setattr("harness.session.make_provider", lambda name, model, base_url, **kw: ScriptedProvider([text("hi")], model=model or "m1"))
+    monkeypatch.setattr("opengo.session.make_provider", lambda name, model, base_url, **kw: ScriptedProvider([text("hi")], model=model or "m1"))
     monkeypatch.setattr(config, "USER_DIR", tmp_path / "home")
     monkeypatch.setattr(hud, "gpu_stats", lambda: (50, 2 * 2**30, 8 * 2**30))
     monkeypatch.setattr(hud, "gpu_share", lambda base_url, model: 0.5)
@@ -153,7 +153,7 @@ def test_classic_look_is_unchanged_and_hud_look_differs():
         console = Console(file=io.StringIO(), record=True, force_terminal=True, width=80, color_system=None, legacy_windows=False)
         ui = RichUI(console, spinner=False)
         ui.hud = hud_on
-        from harness.messages import ToolCall
+        from opengo.messages import ToolCall
         call = ToolCall("1", "web_fetch", {"url": "x"})
         ui("tool_call", call)
         ui("tool_result", (call, "ok"))
@@ -166,8 +166,8 @@ def test_classic_look_is_unchanged_and_hud_look_differs():
 
 
 def test_hud_approval_is_a_framed_panel():
-    from harness.messages import ToolCall
-    from harness.tools.base import tool
+    from opengo.messages import ToolCall
+    from opengo.tools.base import tool
 
     @tool
     def run_shell(command: str) -> str:

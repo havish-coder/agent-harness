@@ -3,9 +3,9 @@ import json
 
 import pytest
 
-from harness.agents import MAX_BATCH_SPAWNS, MAX_JOBS, check, find_json
-from harness.messages import ToolCall
-from harness.providers.fake import text, tool_calls
+from opengo.agents import MAX_BATCH_SPAWNS, MAX_JOBS, check, find_json
+from opengo.messages import ToolCall
+from opengo.providers.fake import text, tool_calls
 from tests.test_agents import FILES, make_session, script
 
 SCHEMA = {"type": "object", "required": ["file", "functions"],

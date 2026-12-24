@@ -3,8 +3,8 @@ import sys
 
 import pytest
 
-from harness.tools.shell import BACKSLASH_HINT, BASH_PATHS, Shell, make_shell_tools
-from harness.workspace import Workspace
+from opengo.tools.shell import BACKSLASH_HINT, BASH_PATHS, Shell, make_shell_tools
+from opengo.workspace import Workspace
 
 # Python stands in for the shell: the command is Python code. A prefix makes the Shell read as PowerShell, a plain one as bash.
 BASH = Shell("bash (Git for Windows)", [sys.executable, "-c"], "")

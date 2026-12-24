@@ -3,13 +3,13 @@ import io
 
 from rich.console import Console
 
-from harness.agent import note_line
-from harness.context.compact import FILES_LINE, files_line
-from harness.messages import Message, Reply, ToolCall, Usage
-from harness.providers.base import TextDelta
-from harness.providers.fake import ScriptedProvider, text
-from harness.session import TYPED_NUDGE
-from harness.tui.rich_ui import RichUI
+from opengo.agent import note_line
+from opengo.context.compact import FILES_LINE, files_line
+from opengo.messages import Message, Reply, ToolCall, Usage
+from opengo.providers.base import TextDelta
+from opengo.providers.fake import ScriptedProvider, text
+from opengo.session import TYPED_NUDGE
+from opengo.tui.rich_ui import RichUI
 from tests.test_todo import make_session
 
 # trimmed from the real chat (replies 5 and 16), without its code fence: in a fence the call would run for real (follow-up F3, test_typed_shell.py)

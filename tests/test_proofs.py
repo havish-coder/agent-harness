@@ -1,14 +1,14 @@
-"""Stage D: the harness runs the proof of each step itself (harness/proofs.py), with the real programs the model wrote and a reference one."""
+"""Stage D: the harness runs the proof of each step itself (opengo/proofs.py), with the real programs the model wrote and a reference one."""
 import shutil
 import socket
 from pathlib import Path
 
 import pytest
 
-from harness.plan import proven_steps
-from harness.proofs import Bench, Declined, judge, parse_proof
-from harness.security.taint import Taint
-from harness.workspace import Workspace
+from opengo.plan import proven_steps
+from opengo.proofs import Bench, Declined, judge, parse_proof
+from opengo.security.taint import Taint
+from opengo.workspace import Workspace
 
 HERE = Path(__file__).parent
 REFERENCE = HERE / "fixtures" / "minigit_reference.py"
@@ -185,7 +185,7 @@ def test_a_run_happens_in_a_folder_of_its_own_with_fixtures_and_a_home(tmp_path)
 def test_a_program_that_never_ends_is_stopped_and_so_is_its_whole_tree(tmp_path, monkeypatch):
     ws = project(tmp_path, REFERENCE)
     (ws.root / "minigit.py").write_text("import time\ntime.sleep(60)\n")
-    monkeypatch.setattr("harness.proofs.TIMEOUT", 1)
+    monkeypatch.setattr("opengo.proofs.TIMEOUT", 1)
     with Bench(ws, FILES) as bench:
         r = bench.check(parse_proof("minigit.py", "python minigit.py init", "prints x", FILES))
     assert r.verdict == "failed" and r.why.startswith("timed out")

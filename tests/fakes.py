@@ -1,6 +1,6 @@
 """Test helpers: scripted replies with fixed token counts, so loop tests never vary."""
-from harness.messages import Message, Reply, ToolCall, Usage
-from harness.providers.fake import ScriptedProvider
+from opengo.messages import Message, Reply, ToolCall, Usage
+from opengo.providers.fake import ScriptedProvider
 
 __all__ = ["ScriptedProvider", "call", "calls", "final"]
 

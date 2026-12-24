@@ -68,7 +68,7 @@ it wasn't tested in Zed itself:
 ```
 
 ## What was tested
-Both servers were tested with scripted clients: our own MCP client (`harness/mcp.py`) against `opengo mcp-serve`, and a JSON-RPC script
+Both servers were tested with scripted clients: our own MCP client (`opengo/mcp.py`) against `opengo mcp-serve`, and a JSON-RPC script
 against `opengo acp`. On 2026-12-20, `opengo acp` on qwen3:4b-instruct streamed its reply and tool calls and asked to write `calc.py`
 and to run it. Answered "allow once", it fixed the file in 54 seconds; a second run on the same task made no tool call and left the file
 as it was. A cancel was answered `cancelled` about 0.1 seconds after it was sent. Real clients (Claude Code, Cursor, Zed) were not tried.

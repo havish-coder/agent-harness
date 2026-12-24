@@ -2,8 +2,8 @@
 import threading
 import time
 
-from harness.agent import Agent
-from harness.tools.base import tool
+from opengo.agent import Agent
+from opengo.tools.base import tool
 from tests.fakes import ScriptedProvider, call, calls, final
 
 timeline: list[tuple[str, str, float]] = []   # (event, name, time)

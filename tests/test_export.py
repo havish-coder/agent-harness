@@ -1,9 +1,9 @@
 """Lesson 25b: exporting chats as Markdown, LaTeX and PDF."""
 import pytest
 
-from harness import export as ex
-from harness.export import ExportError, chat_markdown, export, find_tool, for_latex
-from harness.messages import Message, ToolCall
+from opengo import export as ex
+from opengo.export import ExportError, chat_markdown, export, find_tool, for_latex
+from opengo.messages import Message, ToolCall
 
 CHAT = [
     Message.system("system prompt"),

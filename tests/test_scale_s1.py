@@ -5,15 +5,15 @@ import json
 import httpx
 from rich.console import Console
 
-from harness import config
-from harness.config import Settings
-from harness.messages import Message, Usage
-from harness.providers.ollama import OllamaProvider, from_ollama
-from harness.session import MATH_RULE, Session
-from harness.tui import rich_ui
-from harness.tui.plain import PlainUI
-from harness.tui.rich_ui import RichUI
-from harness.workspace import Workspace
+from opengo import config
+from opengo.config import Settings
+from opengo.messages import Message, Usage
+from opengo.providers.ollama import OllamaProvider, from_ollama
+from opengo.session import MATH_RULE, Session
+from opengo.tui import rich_ui
+from opengo.tui.plain import PlainUI
+from opengo.tui.rich_ui import RichUI
+from opengo.workspace import Workspace
 
 
 def test_keep_alive_is_sent_at_the_top_level_of_the_request():

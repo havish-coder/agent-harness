@@ -22,14 +22,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from harness.context.prompt import environment_text  # noqa: E402
-from harness.messages import Message  # noqa: E402
-from harness.providers.ollama import OllamaProvider  # noqa: E402
-from harness.security.taint import SYSTEM_RULE  # noqa: E402
-from harness.session import ROLE, WORKSPACE_HEADER  # noqa: E402
-from harness.tools import default_tools  # noqa: E402
-from harness.tools.fs import workspace_snapshot  # noqa: E402
-from harness.workspace import Workspace  # noqa: E402
+from opengo.context.prompt import environment_text  # noqa: E402
+from opengo.messages import Message  # noqa: E402
+from opengo.providers.ollama import OllamaProvider  # noqa: E402
+from opengo.security.taint import SYSTEM_RULE  # noqa: E402
+from opengo.session import ROLE, WORKSPACE_HEADER  # noqa: E402
+from opengo.tools import default_tools  # noqa: E402
+from opengo.tools.fs import workspace_snapshot  # noqa: E402
+from opengo.workspace import Workspace  # noqa: E402
 
 
 def prompt(order: str, ws: Workspace, day: datetime.date) -> str:

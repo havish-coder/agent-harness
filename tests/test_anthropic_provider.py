@@ -4,11 +4,11 @@ import json
 import httpx
 import pytest
 
-from harness.agent import Agent
-from harness.messages import Message, ToolCall
-from harness.providers.anthropic import AnthropicProvider, to_anthropic
-from harness.providers.base import ProviderError, TextDelta
-from harness.tools.base import tool
+from opengo.agent import Agent
+from opengo.messages import Message, ToolCall
+from opengo.providers.anthropic import AnthropicProvider, to_anthropic
+from opengo.providers.base import ProviderError, TextDelta
+from opengo.tools.base import tool
 
 TOOLS = [{"name": "read_file", "description": "Read a file",
           "parameters": {"type": "object", "properties": {"path": {"type": "string"}}}}]

@@ -3,11 +3,11 @@ import random
 
 import pytest
 
-from harness.agent import Agent
-from harness.messages import Message
-from harness.providers.base import ProviderError, TextDelta
-from harness.providers.fake import ScriptedProvider, text
-from harness.providers.retry import RetryingProvider
+from opengo.agent import Agent
+from opengo.messages import Message
+from opengo.providers.base import ProviderError, TextDelta
+from opengo.providers.fake import ScriptedProvider, text
+from opengo.providers.retry import RetryingProvider
 
 
 class Flaky:

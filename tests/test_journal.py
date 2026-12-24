@@ -6,12 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from harness import config
-from harness.cli import parse_args, run_turn
-from harness.commands import load_commands
-from harness.config import ConfigError, Settings, load_settings, write_local_setting
-from harness.context.compact import SUMMARIZER_SYSTEM
-from harness.journal import (
+from opengo import config
+from opengo.cli import parse_args, run_turn
+from opengo.commands import load_commands
+from opengo.config import ConfigError, Settings, load_settings, write_local_setting
+from opengo.context.compact import SUMMARIZER_SYSTEM
+from opengo.journal import (
     EMPTY,
     LOCK_STALE,
     MAX_TOKENS,
@@ -32,14 +32,14 @@ from harness.journal import (
     update,
     validate,
 )
-from harness.messages import Message, Reply, ToolCall, Usage
-from harness.providers.base import ProviderError
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.security.taint import Taint
-from harness.session import Session
-from harness.tui.keys import KeyWatcher
-from harness.tui.plain import PlainApprover, PlainUI
-from harness.workspace import Workspace
+from opengo.messages import Message, Reply, ToolCall, Usage
+from opengo.providers.base import ProviderError
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.security.taint import Taint
+from opengo.session import Session
+from opengo.tui.keys import KeyWatcher
+from opengo.tui.plain import PlainApprover, PlainUI
+from opengo.workspace import Workspace
 
 
 def body(**overrides):
@@ -363,7 +363,7 @@ def make_session(tmp_path, monkeypatch, files=None, journal_text=None, model=Non
         jf = JournalFile(root)
         jf.write(journal_text if isinstance(journal_text, Journal) else Journal(journal_text, updated="2026-10-06", updated_by="terminal chat \"earlier\""))
     if trusted:
-        from harness.security.trust import set_trusted
+        from opengo.security.trust import set_trusted
         set_trusted(root, config.USER_DIR, True)
     s = Session(Settings(**({"save_chats": False, "auto_memory": "off"} | settings)), Workspace(root), Quiet(), PlainApprover(), interface=interface)
     s.agent.stream = False
@@ -714,7 +714,7 @@ def link(where, target):
 
 @pytest.mark.parametrize("which", [".harness", ".harness/tool-results", ".harness/graph", ".harness/progress.md"])
 def test_a_link_that_leads_out_gets_no_sweep_no_results_no_index_no_journal(tmp_path, monkeypatch, which):
-    from harness.graph.index import update
+    from opengo.graph.index import update
     monkeypatch.setattr(config, "USER_DIR", tmp_path / "home")
     root, outside = tmp_path / "proj", tmp_path / "outside"
     root.mkdir()

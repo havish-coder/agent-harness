@@ -1,9 +1,9 @@
 """Scale S1: .gitignore rules for grep and glob, with no git involved."""
 import pytest
 
-from harness.ignore import Ignore
-from harness.tools.search import make_search_tools
-from harness.workspace import Workspace
+from opengo.ignore import Ignore
+from opengo.tools.search import make_search_tools
+from opengo.workspace import Workspace
 
 
 def make(tmp_path, files):
@@ -54,7 +54,7 @@ def test_grep_and_glob_skip_ignored_files(tmp_path):
 
 
 def test_the_workspace_listing_honours_gitignore(tmp_path):
-    from harness.tools.fs import workspace_snapshot
+    from opengo.tools.fs import workspace_snapshot
     make(tmp_path, {".gitignore": "*.log\ndist/\n", "a.py": "", "run.log": "", "dist/b.js": ""})
     snap = workspace_snapshot(tmp_path)
     assert "a.py" in snap and "run.log" not in snap and "dist" not in snap

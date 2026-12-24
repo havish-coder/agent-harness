@@ -4,18 +4,18 @@ import sys
 
 import pytest
 
-from harness import config
-from harness.agent import Agent
-from harness.commands import load_commands
-from harness.config import ConfigError, Settings, load_settings
-from harness.hooks import Hooks, check_hooks, collect
-from harness.messages import ToolCall
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.security.permissions import Permissions, Rule
-from harness.session import Session
-from harness.tools import default_tools
-from harness.tui.plain import PlainApprover, PlainUI
-from harness.workspace import Workspace
+from opengo import config
+from opengo.agent import Agent
+from opengo.commands import load_commands
+from opengo.config import ConfigError, Settings, load_settings
+from opengo.hooks import Hooks, check_hooks, collect
+from opengo.messages import ToolCall
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.security.permissions import Permissions, Rule
+from opengo.session import Session
+from opengo.tools import default_tools
+from opengo.tui.plain import PlainApprover, PlainUI
+from opengo.workspace import Workspace
 
 
 @pytest.fixture
@@ -271,7 +271,7 @@ def test_trusting_the_folder_turns_project_hooks_on_and_untrusting_turns_them_of
 
 
 def test_a_trusted_folder_starts_with_all_hooks_and_no_warning(home, ws):
-    from harness.security.trust import set_trusted
+    from opengo.security.trust import set_trusted
     set_trusted(ws.root, home, True)
     session = make_session(ws, ENTRIES)
     assert len(session.hooks.hooks) == 2 and session.ui.warnings == []

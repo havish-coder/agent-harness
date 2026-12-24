@@ -28,14 +28,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from todo_lab import SaysYes  # noqa: E402
 
-from harness import config  # noqa: E402
-from harness.commands import load_commands  # noqa: E402
-from harness.config import Settings  # noqa: E402
-from harness.context.tokens import estimate_tokens  # noqa: E402
-from harness.security.trust import set_trusted  # noqa: E402
-from harness.session import Session  # noqa: E402
-from harness.tui.plain import PlainUI  # noqa: E402
-from harness.workspace import Workspace  # noqa: E402
+from opengo import config  # noqa: E402
+from opengo.commands import load_commands  # noqa: E402
+from opengo.config import Settings  # noqa: E402
+from opengo.context.tokens import estimate_tokens  # noqa: E402
+from opengo.security.trust import set_trusted  # noqa: E402
+from opengo.session import Session  # noqa: E402
+from opengo.tui.plain import PlainUI  # noqa: E402
+from opengo.workspace import Workspace  # noqa: E402
 
 SKILL = """Write the commit message in this project's format. Follow every rule.
 - First line: `type(scope): summary`. type is one of feat, fix, docs, refactor, test. scope is one lower-case word for the part of the code. summary is lower-case, imperative, no full stop. The whole first line is at most 50 characters.
@@ -77,7 +77,7 @@ def run_once(variant: str, diff: str, model: str) -> dict:
         root = home / "work"
         root.mkdir()
         config.USER_DIR = home / "user"
-        import harness.commands as commands_module
+        import opengo.commands as commands_module
         commands_module.USER_DIR = config.USER_DIR
         set_trusted(root, config.USER_DIR, True)
         if variant == "memory":

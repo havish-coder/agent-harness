@@ -6,13 +6,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from harness import config, plugins
-from harness.automemory import AutoMemory
-from harness.config import Busy, ConfigError, DamagedFile, atomic_write, read_json, write_setting
-from harness.journal import Journal, JournalFile, make_journal_tools
-from harness.journal import update as update_journal
-from harness.providers.engine import Engine, EngineError, Running
-from harness.security import trust
+from opengo import config, plugins
+from opengo.automemory import AutoMemory
+from opengo.config import Busy, ConfigError, DamagedFile, atomic_write, read_json, write_setting
+from opengo.journal import Journal, JournalFile, make_journal_tools
+from opengo.journal import update as update_journal
+from opengo.providers.engine import Engine, EngineError, Running
+from opengo.security import trust
 from tests.test_journal import VALID, Quiet, change, make_session
 
 GARBAGE = b"{ this is not json \xff\xfe"
@@ -198,7 +198,7 @@ def test_session_says_once_and_turns_a_damaged_journal_off(tmp_path, monkeypatch
 # --- caches: quarantined and rebuilt ---------------------------------------------------------------
 
 def test_a_damaged_environment_cache_is_moved_aside_and_rebuilt(tmp_path, monkeypatch, capsys):
-    from harness import environment
+    from opengo import environment
     cache = tmp_path / "environment.json"
     before = damaged(cache)
     facts = {"tools": {"git": "2"}, "models": []}
@@ -212,7 +212,7 @@ def test_a_damaged_environment_cache_is_moved_aside_and_rebuilt(tmp_path, monkey
 
 
 def test_a_damaged_mcp_cache_is_moved_aside(tmp_path, capsys):
-    from harness.mcp import load_cache
+    from opengo.mcp import load_cache
     path = tmp_path / "s-1.json"
     assert load_cache(path) is None and capsys.readouterr().err == ""         # missing: silent
     damaged(path)
@@ -236,7 +236,7 @@ def test_engine_join_has_three_different_messages(tmp_path, monkeypatch):
 
 
 def test_a_damaged_benchmark_cache_is_kept_and_the_run_goes_on(tmp_path, monkeypatch, capsys):
-    from harness.context import bench, hardware
+    from opengo.context import bench, hardware
     path = tmp_path / "hardware.json"
     before = damaged(path)
     monkeypatch.setattr(bench, "cache_path", lambda: path)
@@ -249,7 +249,7 @@ def test_a_damaged_benchmark_cache_is_kept_and_the_run_goes_on(tmp_path, monkeyp
 # --- catch sites: one line, no traceback -------------------------------------------------------------
 
 def test_a_command_that_meets_a_damaged_file_prints_one_error_line(tmp_path, monkeypatch):
-    from harness.cli import run_line
+    from opengo.cli import run_line
 
     class UI(Quiet):
         errors: list = []
@@ -269,7 +269,7 @@ def test_a_command_that_meets_a_damaged_file_prints_one_error_line(tmp_path, mon
 
 
 def test_setup_stops_with_the_message_when_settings_are_damaged(tmp_path, monkeypatch):
-    from harness import setup
+    from opengo import setup
     monkeypatch.setattr(config, "USER_DIR", tmp_path)
     monkeypatch.setattr(setup, "pick", lambda *a: "ollama")
     monkeypatch.setattr(setup, "ollama_settings", lambda *a: {"model": "m"})
@@ -280,7 +280,7 @@ def test_setup_stops_with_the_message_when_settings_are_damaged(tmp_path, monkey
 
 
 def test_start_up_warns_about_damaged_user_files(tmp_path, monkeypatch):
-    from harness import cli
+    from opengo import cli
     monkeypatch.setattr(cli, "USER_DIR", tmp_path)
     assert cli.damaged_files() == []
     damaged(tmp_path / trust.FILE)
@@ -289,7 +289,7 @@ def test_start_up_warns_about_damaged_user_files(tmp_path, monkeypatch):
 
 
 def test_the_start_up_trust_question_survives_a_damaged_trust_file(tmp_path, monkeypatch):
-    from harness import cli
+    from opengo import cli
     s = make_session(tmp_path, monkeypatch, trusted=False)
     before = damaged(config.USER_DIR / trust.FILE)
     errors = []

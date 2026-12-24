@@ -5,8 +5,8 @@ import time
 
 import pytest
 
-from harness import config
-from harness.chats import (
+from opengo import config
+from opengo.chats import (
     Chat,
     ChatStore,
     ago,
@@ -17,17 +17,17 @@ from harness.chats import (
     scan,
     title_from,
 )
-from harness.cli import choose_chat, parse_args
-from harness.commands import load_commands
-from harness.config import Settings
-from harness.context.compact import SUMMARIZER_SYSTEM
-from harness.context.micro import is_stub, make_stub
-from harness.messages import Message, Reply, ToolCall, Usage, message_to_dict
-from harness.providers.base import ProviderError
-from harness.providers.fake import text, tool_calls
-from harness.session import Session
-from harness.tui.plain import PlainApprover, PlainUI
-from harness.workspace import Workspace
+from opengo.cli import choose_chat, parse_args
+from opengo.commands import load_commands
+from opengo.config import Settings
+from opengo.context.compact import SUMMARIZER_SYSTEM
+from opengo.context.micro import is_stub, make_stub
+from opengo.messages import Message, Reply, ToolCall, Usage, message_to_dict
+from opengo.providers.base import ProviderError
+from opengo.providers.fake import text, tool_calls
+from opengo.session import Session
+from opengo.tui.plain import PlainApprover, PlainUI
+from opengo.workspace import Workspace
 
 # --- helpers --------------------------------------------------------------------------------
 
@@ -626,7 +626,7 @@ def test_closing_the_session_frees_its_chat_for_other_terminals(tmp_path, monkey
     s.agent.provider = Script([text("hi")])
     s.agent.run("hello")
     lock = s.chat.path.with_suffix(".lock")
-    probe = [sys.executable, "-c", "import sys; from pathlib import Path; from harness import lockfile; sys.exit(lockfile.is_locked(Path(sys.argv[1])))", str(lock)]
+    probe = [sys.executable, "-c", "import sys; from pathlib import Path; from opengo import lockfile; sys.exit(lockfile.is_locked(Path(sys.argv[1])))", str(lock)]
     root = str(Path(__file__).resolve().parent.parent)
     assert subprocess.run(probe, cwd=root).returncode == 1          # open here: locked for others
     s.close()                                                        # `s` is still referenced: only close can free it
@@ -637,7 +637,7 @@ def test_resume_of_a_chat_open_in_another_terminal_says_so_plainly(tmp_path, mon
     s = make_session(tmp_path, monkeypatch)
     old = fill(s.store, "busy chat")
     old.release()
-    monkeypatch.setattr("harness.chats.lockfile.is_locked", lambda path: True)       # as if another terminal held it
+    monkeypatch.setattr("opengo.chats.lockfile.is_locked", lambda path: True)       # as if another terminal held it
     assert run(s, "/resume busy") == "that chat is open in another terminal"
 
 

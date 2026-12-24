@@ -1,7 +1,7 @@
 """What stays of follow-up F1: the prompt's coding loop, and todo nudges. Pasted code is saved by the harness now (follow-up F4, test_save_code.py)."""
-from harness.agent import MAX_NUDGES
-from harness.messages import ToolCall
-from harness.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.agent import MAX_NUDGES
+from opengo.messages import ToolCall
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
 from tests.test_todo import make_session
 
 

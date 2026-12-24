@@ -11,9 +11,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from harness.acp import Acp, AcpUI, prompt_text, title
-from harness.messages import ToolCall, reply_to_dict
-from harness.security.permissions import Decision, Rule
+from opengo.acp import Acp, AcpUI, prompt_text, title
+from opengo.messages import ToolCall, reply_to_dict
+from opengo.security.permissions import Decision, Rule
 from tests.fakes import ScriptedProvider, call, calls, final
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -299,11 +299,11 @@ def test_home_and_drive_root_are_refused(start, tmp_path):
 
 
 def test_the_editors_folder_is_trusted_only_when_the_user_already_trusted_it(tmp_path, monkeypatch):
-    from harness import config
-    from harness.cli import open_session, parse_args
-    from harness.security.trust import set_trusted
+    from opengo import config
+    from opengo.cli import open_session, parse_args
+    from opengo.security.trust import set_trusted
     monkeypatch.setattr(config, "USER_DIR", tmp_path / "home")
-    monkeypatch.setattr("harness.session.make_provider", lambda *a, **k: ScriptedProvider([]))
+    monkeypatch.setattr("opengo.session.make_provider", lambda *a, **k: ScriptedProvider([]))
     ws, known = tmp_path / "ws", tmp_path / "known"
     ws.mkdir()
     known.mkdir()

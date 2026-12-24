@@ -5,7 +5,7 @@ a function into a `Tool` with a JSON Schema built from its type hints and docstr
 
 ## A minimal tool
 ```python
-from harness.tools.base import tool
+from opengo.tools.base import tool
 
 @tool(read_only=True, concurrency_safe=True)
 def word_count(path: str, unique: bool = False) -> str:

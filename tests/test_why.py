@@ -1,6 +1,6 @@
 """/why: what blocked the last calls that did not run."""
-from harness.commands import load_commands
-from harness.messages import ToolCall
+from opengo.commands import load_commands
+from opengo.messages import ToolCall
 from tests.test_proof_flow import Rec, make_session
 
 

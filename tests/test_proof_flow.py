@@ -8,13 +8,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from harness import cli
-from harness.messages import ToolCall
-from harness.proofs import parse_proof
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.security.permissions import CHANGES, Decision, Rule
-from harness.session import Session
-from harness.tools import base
+from opengo import cli
+from opengo.messages import ToolCall
+from opengo.proofs import parse_proof
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.security.permissions import CHANGES, Decision, Rule
+from opengo.session import Session
+from opengo.tools import base
 from tests.test_plan import Quiet as PlanUI
 from tests.test_plan import make_session
 
@@ -262,7 +262,7 @@ def test_esc_during_a_proof_stops_the_plan_and_ends_accept_edits(tmp_path, monke
 
     def esc(self, proof, allow=None):
         raise KeyboardInterrupt
-    monkeypatch.setattr("harness.proofs.Bench.check", esc)
+    monkeypatch.setattr("opengo.proofs.Bench.check", esc)
     cli.run_turn(s, WATCH, "build a mini git")
     assert s.ui.errors == ["cancelled"] and s.plan_size == 0 and s.permissions.mode == "default" and s.proving.approved == set()
     assert any("was cancelled at step 1" in i for i in s.ui.infos)
@@ -273,7 +273,7 @@ def test_a_bug_in_a_proof_stops_the_plan_before_it_goes_up_to_the_loop(tmp_path,
 
     def bug(self, proof, allow=None):
         raise OSError("disk full")
-    monkeypatch.setattr("harness.proofs.Bench.check", bug)
+    monkeypatch.setattr("opengo.proofs.Bench.check", bug)
     with pytest.raises(OSError):
         cli.run_turn(s, WATCH, "build a mini git")
     assert s.plan_size == 0 and s.permissions.mode == "default" and s.proving.approved == set()
@@ -301,8 +301,8 @@ def test_esc_after_the_yes_but_before_the_proofs_does_not_leave_accept_edits_on(
 
 
 def test_a_stop_in_the_web_page_ends_the_plan_too(tmp_path, monkeypatch):
-    from harness.commands import load_commands
-    from harness.web.server import Hub, WebApp, WebUI
+    from opengo.commands import load_commands
+    from opengo.web.server import Hub, WebApp, WebUI
     s = make_session(tmp_path, monkeypatch, mode="plan", ui=WebUI(Hub()))
     s.agent.provider = ScriptedProvider([text(SPLIT)])
     s.approve_plan(ANSWER, "a")
@@ -310,14 +310,14 @@ def test_a_stop_in_the_web_page_ends_the_plan_too(tmp_path, monkeypatch):
 
     def stop(*a, **k):
         raise KeyboardInterrupt
-    monkeypatch.setattr("harness.web.server.handle_line", stop)
+    monkeypatch.setattr("opengo.web.server.handle_line", stop)
     WebApp(s, load_commands(s.ws.root)).run("go")
     assert s.plan_size == 0 and s.permissions.mode == "default"
 
 
 def test_the_web_shows_a_proof_as_one_line_and_the_terminal_too(capsys):
-    from harness.tui.plain import PlainUI
-    from harness.web.server import event_json
+    from opengo.tui.plain import PlainUI
+    from opengo.web.server import event_json
     data = ("python minigit.py init", "failed", "exit code 1")
     assert event_json("proof", data) == {"type": "note", "text": "proof failed: python minigit.py init (exit code 1)", "warn": False}
     PlainUI()("proof", data)
@@ -337,7 +337,7 @@ def load_eval():
 @pytest.mark.skipif(not __import__("shutil").which("git"), reason="the judge needs git")
 def test_the_eval_flow_goes_through_with_a_scripted_model(tmp_path, monkeypatch, capsys):
     ev = load_eval()
-    monkeypatch.setattr("harness.config.Settings", __import__("functools").partial(__import__("harness.config", fromlist=["Settings"]).Settings, plan_steps=True))      # the script builds its own Settings: the split build is what this test is about
+    monkeypatch.setattr("opengo.config.Settings", __import__("functools").partial(__import__("opengo.config", fromlist=["Settings"]).Settings, plan_steps=True))      # the script builds its own Settings: the split build is what this test is about
     nine = "\n".join([
         "minigit.py | add init | python minigit.py init | creates .minigit/HEAD",
         "minigit.py | add hash-object | python minigit.py hash-object -w file.txt | prints an id",
@@ -353,7 +353,7 @@ def test_the_eval_flow_goes_through_with_a_scripted_model(tmp_path, monkeypatch,
         replies += step(program(k), k)
     replies.append(text("All nine work."))
     scripted = ScriptedProvider(replies)
-    monkeypatch.setattr("harness.context.rolling.Rolling.start", lambda self: None)             # a digest would take a scripted reply
+    monkeypatch.setattr("opengo.context.rolling.Rolling.start", lambda self: None)             # a digest would take a scripted reply
     monkeypatch.setattr(Session, "make_provider", lambda self, model, main=False: scripted)
     found, facts = ev.build(SimpleNamespace(model="scripted", engine="ollama", window=131072))
     shown = capsys.readouterr().out

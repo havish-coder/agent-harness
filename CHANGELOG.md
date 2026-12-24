@@ -11,8 +11,9 @@ is below 1.0, minor releases may contain breaking changes.
 ## [0.11.0] - 2026-12-24
 
 ### Added
-- **The project is now called OpenGo**, and is a package: `pip install opengo`, then `opengo`. The terminal interface comes with it. The old `harness` command,
-  the `~/.harness` folder with your settings and keys, a project's `.harness` folder and the `HARNESS_...` variables all keep working unchanged.
+- **The project is now called OpenGo**, and is a package: `pip install opengo`, then `opengo`. The terminal interface comes with it. The command
+  is `opengo` instead of `harness`, and the code is the Python package `opengo` (another package on PyPI installs a `harness` folder and command). The
+  `~/.harness` folder with your settings and keys, a project's `.harness` folder and the `HARNESS_...` variables stay as they are.
 - Provider `nvidia`: NVIDIA's API catalog, with `NVIDIA_API_KEY` (`/key nvidia`, `/models nvidia`, `/provider nvidia ORG/MODEL`, the web
   drawer and `harness setup`). Keys that look like `nvapi-...` are hidden wherever they appear.
   See [models](docs/user-guide/models.md#providers).

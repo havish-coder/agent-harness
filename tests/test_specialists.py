@@ -4,12 +4,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from harness import cli
-from harness.limits import Limits
-from harness.messages import Message, Reply, Usage
-from harness.providers.base import ProviderError, TextDelta
-from harness.providers.fake import ScriptedProvider, text
-from harness.workspace import FileStamp
+from opengo import cli
+from opengo.limits import Limits
+from opengo.messages import Message, Reply, Usage
+from opengo.providers.base import ProviderError, TextDelta
+from opengo.providers.fake import ScriptedProvider, text
+from opengo.workspace import FileStamp
 from tests.test_proof_flow import (  # noqa: F401 (keep_scale is an autouse fixture there: it puts the tools' global scale back for these tests too)
     ANSWER2,
     TWO,
@@ -85,7 +85,7 @@ def calls(s):
 
 
 def test_the_flag_is_off_by_default_and_a_setting():
-    from harness.config import Settings
+    from opengo.config import Settings
     assert Settings().specialists is False
 
 
@@ -220,7 +220,7 @@ def test_a_yes_to_the_write_asks_for_it_and_nobody_to_ask_ends_the_plan(tmp_path
 
 
 def test_a_rule_or_protected_path_that_denies_stops_the_plan(tmp_path, monkeypatch):
-    from harness.security.permissions import Rule
+    from opengo.security.permissions import Rule
     s = specialists(tmp_path, monkeypatch, [block(V1)])
     s.permissions.rules.append(Rule.parse("write_file(minigit.py)", "deny", "user"))
     cli.run_turn(s, WATCH, "build a mini git")
@@ -349,8 +349,8 @@ def test_with_the_flag_off_the_main_agent_does_the_steps_as_before(tmp_path, mon
 
 
 def test_a_plan_with_a_step_that_is_not_python_gives_that_step_to_the_main_agent(tmp_path, monkeypatch):
-    from harness.messages import ToolCall
-    from harness.providers.fake import tool_calls
+    from opengo.messages import ToolCall
+    from opengo.providers.fake import tool_calls
     split = ("minigit.py | add init | python minigit.py init | creates .minigit/HEAD\nminigit.py | write the notes | python minigit.py init | creates .minigit/HEAD\n"
              "minigit.py | add hello | python minigit.py hello | prints hello world")
     split = split.replace("minigit.py | write the notes", "notes.txt | write the notes")
@@ -384,9 +384,9 @@ def test_a_file_shown_to_a_specialist_counts_as_read_only_if_it_was_there_when_t
 
 @pytest.mark.skipif(not shutil.which("git"), reason="the judge needs git")
 def test_the_eval_flow_goes_through_with_a_scripted_model_and_specialists_on(tmp_path, monkeypatch, capsys):
-    from harness.session import Session
+    from opengo.session import Session
     ev = load_eval()
-    monkeypatch.setattr("harness.config.Settings", __import__("functools").partial(__import__("harness.config", fromlist=["Settings"]).Settings, plan_steps=True))      # the script builds its own Settings: the split build is what this test is about
+    monkeypatch.setattr("opengo.config.Settings", __import__("functools").partial(__import__("opengo.config", fromlist=["Settings"]).Settings, plan_steps=True))      # the script builds its own Settings: the split build is what this test is about
     nine = "\n".join([
         "minigit.py | add init | python minigit.py init | creates .minigit/HEAD",
         "minigit.py | add hash-object | python minigit.py hash-object -w file.txt | prints an id",
@@ -400,12 +400,12 @@ def test_the_eval_flow_goes_through_with_a_scripted_model_and_specialists_on(tmp
     replies = [text("Goal: mini git.\n\n" + "\n".join(f"{i}. minigit.py: step {i}" for i in range(1, 10))), text(nine), text(nine), *[text("I cannot say.")] * 4]         # the re-split (the formats are in no step; the first is kept), then the Tester for step 7, which has no proof: 4 calls, no accepted line
     replies.append(block(program(0)))                                                       # step 1: the whole new file
     grown = [block(program(0).replace("# step 0", f"# step {k}") + f"\ndef extra{k}():\n    return {k}\n") for k in range(2, 10)]
-    from harness.messages import ToolCall
-    from harness.providers.fake import tool_calls
+    from opengo.messages import ToolCall
+    from opengo.providers.fake import tool_calls
     main_step = [tool_calls(ToolCall("c1", "run_shell", {"command": "true"})), text("Done.")]              # step 7 has no harness proof: the main agent's
     replies += [*grown[:5], *main_step, *grown[6:], text("All nine work.")]
     scripted = ScriptedProvider(replies)
-    monkeypatch.setattr("harness.context.rolling.Rolling.start", lambda self: None)
+    monkeypatch.setattr("opengo.context.rolling.Rolling.start", lambda self: None)
     monkeypatch.setattr(Session, "make_provider", lambda self, model, main=False: scripted)
     found, facts = ev.build(SimpleNamespace(model="scripted", engine="ollama", window=32768, specialists=True, out=tmp_path / "results.json"))
     shown = capsys.readouterr().out

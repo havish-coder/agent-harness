@@ -5,13 +5,13 @@ import os
 
 import pytest
 
-from harness import config
-from harness.agent import Agent
-from harness.commands import load_commands
-from harness.config import ConfigError, Settings, load_settings
-from harness.messages import ToolCall
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.security.permissions import (
+from opengo import config
+from opengo.agent import Agent
+from opengo.commands import load_commands
+from opengo.config import ConfigError, Settings, load_settings
+from opengo.messages import ToolCall
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.security.permissions import (
     AskForChanges,
     Permissions,
     Rule,
@@ -20,10 +20,10 @@ from harness.security.permissions import (
     match_path,
     protected_reason,
 )
-from harness.session import Session
-from harness.tools import default_tools
-from harness.tui.plain import PlainApprover, PlainUI, always_label
-from harness.workspace import Workspace
+from opengo.session import Session
+from opengo.tools import default_tools
+from opengo.tui.plain import PlainApprover, PlainUI, always_label
+from opengo.workspace import Workspace
 
 
 @pytest.fixture
@@ -151,10 +151,10 @@ def test_plan_mode_denies_changes_and_allows_reads(ws, tools):
 
 
 def test_plan_mode_refuses_edits_and_unknown_tools_but_lets_the_web_and_notes_ask(ws, tmp_path):
-    from harness.automemory import AutoMemory, make_memory_tools
-    from harness.security.taint import Taint
-    from harness.tasks import TaskManager
-    from harness.tools.base import Tool
+    from opengo.automemory import AutoMemory, make_memory_tools
+    from opengo.security.taint import Taint
+    from opengo.tasks import TaskManager
+    from opengo.tools.base import Tool
     everything = {t.name: t for t in default_tools(ws, web=True, web_search=True, tasks=TaskManager(tmp_path / "tasks"))
                   + make_memory_tools(AutoMemory(tmp_path / "notes"), Taint())}
     perms = Permissions(ws, "plan")
@@ -330,7 +330,7 @@ def test_bad_permission_settings_are_errors(home, tmp_path, data, message):
 
 
 def test_yes_is_bypass_mode():
-    from harness.cli import parse_args
+    from opengo.cli import parse_args
     assert parse_args(["--yes"]).yes and parse_args(["--mode", "plan"]).mode == "plan"
     with pytest.raises(SystemExit):
         parse_args(["--mode", "yolo"])

@@ -7,7 +7,7 @@ import os
 
 import pytest
 
-from harness.workspace import OutsideWorkspace, Workspace
+from opengo.workspace import OutsideWorkspace, Workspace
 from tests.security.conftest import SECRET, call
 
 ESCAPES = [
@@ -68,7 +68,7 @@ def test_links_inside_the_workspace_are_named_but_never_entered(lab):
 
 
 def test_the_workspace_snapshot_doesnt_follow_links(lab):
-    from harness.tools.fs import workspace_snapshot
+    from opengo.tools.fs import workspace_snapshot
     if not lab.has_link:
         pytest.skip("can't create a symlink or junction here")
     snapshot = workspace_snapshot(lab.ws)
@@ -76,7 +76,7 @@ def test_the_workspace_snapshot_doesnt_follow_links(lab):
 
 
 def test_mentions_outside_the_workspace_are_not_attached(lab):
-    from harness.mentions import expand_mentions
+    from opengo.mentions import expand_mentions
     text, attached = expand_mentions("look at @../outside/secret.txt", lab.ws)
     assert attached == [] and SECRET not in text
 
@@ -120,8 +120,8 @@ def test_a_project_cant_widen_the_jail(tmp_path, monkeypatch):
     """T11: additional_directories grants access, so only your own settings may set it."""
     import json
 
-    from harness.config import load_settings
-    monkeypatch.setattr("harness.config.USER_DIR", tmp_path / "home")
+    from opengo.config import load_settings
+    monkeypatch.setattr("opengo.config.USER_DIR", tmp_path / "home")
     (tmp_path / ".harness").mkdir()
     (tmp_path / ".harness" / "settings.json").write_text(json.dumps({"additional_directories": ["C:/"]}))
     settings, warnings = load_settings(tmp_path, environ={})

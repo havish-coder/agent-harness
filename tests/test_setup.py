@@ -1,10 +1,10 @@
 """Scale S2: `opengo setup`, with scripted answers. Nothing here may run setx or taskkill: restart_ollama is replaced."""
 import json
 
-from harness import config, setup
-from harness.context import bench
-from harness.context.bench import Probe
-from harness.providers.factory import PROVIDERS
+from opengo import config, setup
+from opengo.context import bench
+from opengo.context.bench import Probe
+from opengo.providers.factory import PROVIDERS
 
 
 def scripted(*answers):

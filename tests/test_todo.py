@@ -3,17 +3,17 @@ import json
 
 import pytest
 
-from harness import config
-from harness.agent import MAX_CONTINUES, MAX_NUDGES, Agent
-from harness.chats import replay
-from harness.commands import load_commands
-from harness.config import Settings
-from harness.context.compact import rebuild
-from harness.messages import Message, Reply, ToolCall, Usage
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.security.taint import Taint
-from harness.session import Session
-from harness.todo import (
+from opengo import config
+from opengo.agent import MAX_CONTINUES, MAX_NUDGES, Agent
+from opengo.chats import replay
+from opengo.commands import load_commands
+from opengo.config import Settings
+from opengo.context.compact import rebuild
+from opengo.messages import Message, Reply, ToolCall, Usage
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.security.taint import Taint
+from opengo.session import Session
+from opengo.todo import (
     MAX_CHARS,
     MAX_ITEMS,
     NUDGE,
@@ -27,9 +27,9 @@ from harness.todo import (
     result_text,
     validate,
 )
-from harness.tools.registry import ToolRegistry
-from harness.tui.plain import PlainApprover, PlainUI
-from harness.workspace import Workspace
+from opengo.tools.registry import ToolRegistry
+from opengo.tui.plain import PlainApprover, PlainUI
+from opengo.workspace import Workspace
 
 
 def items(*pairs):
@@ -253,7 +253,7 @@ def test_nobody_pushes_a_model_on_after_the_user_refused_something():
     todos = TodoList()
     refuse = ToolCall("2", "danger", {})
 
-    from harness.tools.base import tool
+    from opengo.tools.base import tool
 
     @tool(read_only=False)
     def danger() -> str:
@@ -278,7 +278,7 @@ def test_a_new_request_starts_with_a_clean_slate_for_nudging():
 
 
 def test_a_reply_cut_off_by_the_token_limit_is_not_nudged():
-    from harness.messages import Reply, Usage
+    from opengo.messages import Reply, Usage
     todos = TodoList(items(("a", "pending")))
     cut = Reply(Message("assistant", "partial"), "max_tokens", Usage())
     # every allowed continuation is cut off too (upgrade U3): the reply still ends cut off, and nobody nudges it
@@ -324,7 +324,7 @@ def make_session(tmp_path, monkeypatch, mode="default", **settings):
     monkeypatch.setattr(config, "USER_DIR", tmp_path / "home")
     root = tmp_path / "proj"
     root.mkdir(parents=True, exist_ok=True)
-    from harness.security.trust import set_trusted
+    from opengo.security.trust import set_trusted
     set_trusted(root, config.USER_DIR, True)
     base = {"save_chats": False, "auto_memory": "off", "journal": "off", "file_history": False, "permission_mode": mode}
     s = Session(Settings(**(base | settings)), Workspace(root), Quiet(), Refuses())
@@ -486,7 +486,7 @@ def test_the_whole_checklist_is_shown_not_cut_short(capsys):
 
 
 def test_the_setting_is_a_boolean_a_project_may_choose(tmp_path, monkeypatch):
-    from harness.config import ConfigError, load_settings
+    from opengo.config import ConfigError, load_settings
     monkeypatch.setattr(config, "USER_DIR", tmp_path / "home")
     root = tmp_path / "proj"
     (root / ".harness").mkdir(parents=True)
@@ -504,7 +504,7 @@ def test_the_approver_is_unused_for_the_todo_tool():
 
 # --- a numbered request becomes the list (the harness writes it) ------------------------------------------------------------
 
-from harness.todo import SEED_MIN, numbered_items  # noqa: E402
+from opengo.todo import SEED_MIN, numbered_items  # noqa: E402
 
 REQUEST = "Please do all of these:\n1. Fix the subtotal bug.\n2. Add a test for quantity 0.\n3) Update the README.\nThanks!"
 

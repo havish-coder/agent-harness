@@ -5,9 +5,9 @@ import webbrowser
 
 import pytest
 
-from harness.commands import load_commands
-from harness.graph.cli import main
-from harness.graph.view import make_map, map_data
+from opengo.commands import load_commands
+from opengo.graph.cli import main
+from opengo.graph.view import make_map, map_data
 
 FILES = {
     "app/tokens.py": '"""Count tokens </script><b>x</b>."""\n\n\ndef estimate(text):\n    return len(text)\n',

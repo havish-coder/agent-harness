@@ -16,13 +16,13 @@ pytest --cov=harness       # with a coverage report
 ```
 
 ## Scripted replies
-`harness.providers.fake.ScriptedProvider` returns replies you write, in order, and records the
+`opengo.providers.fake.ScriptedProvider` returns replies you write, in order, and records the
 requests it received:
 
 ```python
-from harness.agent import Agent
-from harness.messages import ToolCall
-from harness.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.agent import Agent
+from opengo.messages import ToolCall
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
 
 provider = ScriptedProvider([tool_calls(ToolCall("1", "read_file", {"path": "notes.txt"})),
                              text("There are 3 TODOs.")])

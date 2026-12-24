@@ -18,13 +18,13 @@ from pathlib import Path
 import httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from harness.commands import load_commands  # noqa: E402
-from harness.config import Settings  # noqa: E402
-from harness.messages import Message, Reply, Usage  # noqa: E402
-from harness.providers.base import TextDelta  # noqa: E402
-from harness.session import Session  # noqa: E402
-from harness.web.server import Hub, WebUI, start  # noqa: E402
-from harness.workspace import Workspace  # noqa: E402
+from opengo.commands import load_commands  # noqa: E402
+from opengo.config import Settings  # noqa: E402
+from opengo.messages import Message, Reply, Usage  # noqa: E402
+from opengo.providers.base import TextDelta  # noqa: E402
+from opengo.session import Session  # noqa: E402
+from opengo.web.server import Hub, WebUI, start  # noqa: E402
+from opengo.workspace import Workspace  # noqa: E402
 
 sys.stdout.reconfigure(encoding="utf-8")
 BASE = {"save_chats": False, "auto_memory": "off", "journal": "off", "file_history": False, "todo": False, "audit_log": False}
@@ -128,8 +128,8 @@ def throughput(n=20000):
 
 def approval(runs=20):
     """Lesson 55: from the click (POST /api/answer) to the tool's result in the page, and from the question being asked to the page."""
-    from harness.messages import ToolCall
-    from harness.web.server import WebApprover
+    from opengo.messages import ToolCall
+    from opengo.web.server import WebApprover
     with tempfile.TemporaryDirectory() as root:
         replies = []
         for n in range(runs):

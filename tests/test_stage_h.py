@@ -1,14 +1,14 @@
 """Stage H: an approved plan is built in one request, and recovery is a set of tools the model chooses (harness_help and four more). Fakes only: no model, no network."""
 import pytest
 
-from harness.config import TYPES, Settings
-from harness.messages import Message, ToolCall
-from harness.plan import BUILD_REQUEST
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.security.permissions import Rule
-from harness.session import EDIT_NUDGE, FAIL_NUDGE
-from harness.tools import base
-from harness.tools.recovery import HELP_MARK, NAMES, make_recovery_tools, playbook, py_files, run_check
+from opengo.config import TYPES, Settings
+from opengo.messages import Message, ToolCall
+from opengo.plan import BUILD_REQUEST
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.security.permissions import Rule
+from opengo.session import EDIT_NUDGE, FAIL_NUDGE
+from opengo.tools import base
+from opengo.tools.recovery import HELP_MARK, NAMES, make_recovery_tools, playbook, py_files, run_check
 from tests.test_plan import PLAN, propose
 from tests.test_plan import make_session as plain_session
 
@@ -145,7 +145,7 @@ def project(tmp_path):
     (tmp_path / "sub" / "deep.py").write_text("print('deep')\n", encoding="utf-8")
     (tmp_path / "node_modules").mkdir()
     (tmp_path / "node_modules" / "x.py").write_text("print(1)\n", encoding="utf-8")
-    from harness.workspace import Workspace
+    from opengo.workspace import Workspace
     return Workspace(tmp_path)
 
 

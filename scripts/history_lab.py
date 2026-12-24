@@ -15,15 +15,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from harness import config  # noqa: E402
-from harness.config import Settings  # noqa: E402
-from harness.filehistory import FileHistory, digest  # noqa: E402
-from harness.messages import ToolCall  # noqa: E402
-from harness.providers.fake import ScriptedProvider, committed_copy, text, tool_calls  # noqa: E402
-from harness.security.trust import set_trusted  # noqa: E402
-from harness.session import Session  # noqa: E402
-from harness.tui.plain import PlainUI  # noqa: E402
-from harness.workspace import Workspace  # noqa: E402
+from opengo import config  # noqa: E402
+from opengo.config import Settings  # noqa: E402
+from opengo.filehistory import FileHistory, digest  # noqa: E402
+from opengo.messages import ToolCall  # noqa: E402
+from opengo.providers.fake import ScriptedProvider, committed_copy, text, tool_calls  # noqa: E402
+from opengo.security.trust import set_trusted  # noqa: E402
+from opengo.session import Session  # noqa: E402
+from opengo.tui.plain import PlainUI  # noqa: E402
+from opengo.workspace import Workspace  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 CONTENTS = [b"", b"x = 1\n", b"line one\r\nline two\r\n", "héllo ✓ 日本語\n".encode(), bytes(range(256)), b"no newline at end",

@@ -24,12 +24,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from harness import config  # noqa: E402
-from harness.config import Settings  # noqa: E402
-from harness.providers.fake import committed_copy  # noqa: E402
-from harness.session import Session  # noqa: E402
-from harness.tui.plain import PlainUI  # noqa: E402
-from harness.workspace import Workspace  # noqa: E402
+from opengo import config  # noqa: E402
+from opengo.config import Settings  # noqa: E402
+from opengo.providers.fake import committed_copy  # noqa: E402
+from opengo.session import Session  # noqa: E402
+from opengo.tui.plain import PlainUI  # noqa: E402
+from opengo.workspace import Workspace  # noqa: E402
 
 sys.stdout.reconfigure(encoding="utf-8")
 TASKS = [                       # (request, the file it should produce, or None for code in the answer)
@@ -86,7 +86,7 @@ VARIANTS = ["as-is", "only-if", "only-if+last", "role", "role+last"]
 
 def variant(name: str) -> None:
     """Wordings tried while choosing the fix (Lesson 58). "as-is": the code in this checkout."""
-    import harness.session as session
+    import opengo.session as session
     if name.startswith("role"):
         session.ROLE = ROLE_FIRST
     if name.endswith("+last"):
@@ -120,7 +120,7 @@ def run_once(request: str, wanted: str | None, model: str, journal: bool) -> dic
         (root / ".harness").mkdir(exist_ok=True)
         (root / ".harness" / "progress.md").write_text(JOURNAL, encoding="utf-8")
     config.USER_DIR = home / "user"
-    from harness.security.trust import set_trusted
+    from opengo.security.trust import set_trusted
     set_trusted(root, config.USER_DIR, True)
     settings = Settings(model=model, audit_log=False, save_chats=False, permission_mode="bypass", journal="on" if journal else "off",
                         auto_memory="off", file_history=False, todo=False, max_steps=12)

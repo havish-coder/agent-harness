@@ -32,7 +32,7 @@ import httpx
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, os.environ.get("HARNESS_CODE", str(ROOT)))
 try:
-    from harness.tools.base import EDIT_TOOLS
+    from opengo.tools.base import EDIT_TOOLS
 except ImportError:                          # HARNESS_CODE points at a tree from before write_function
     EDIT_TOOLS = ("write_file", "edit_file")
 
@@ -290,12 +290,12 @@ def find(root: Path, name: str = "minigit.py") -> Path:
 
 
 def build(args, tag: str = "") -> tuple[Path, dict]:
-    from harness import cli, config
-    from harness.config import Settings
-    from harness.security.trust import set_trusted
-    from harness.session import Session
-    from harness.tui.plain import PlainUI
-    from harness.workspace import Workspace
+    from opengo import cli, config
+    from opengo.config import Settings
+    from opengo.security.trust import set_trusted
+    from opengo.session import Session
+    from opengo.tui.plain import PlainUI
+    from opengo.workspace import Workspace
     config.USER_DIR = Path(tempfile.mkdtemp())
     request, _, name = TASKS[getattr(args, "task", "minigit")]
     root = Path(tempfile.mkdtemp(prefix="build-")) / "mini-github"

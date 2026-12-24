@@ -1,9 +1,9 @@
 """A used-up quota or rate limit is said plainly, and every provider error is written to the audit log."""
 import httpx
 
-from harness.providers import anthropic, ollama, openai_compat
-from harness.providers.base import ProviderError
-from harness.providers.retry import RetryingProvider
+from opengo.providers import anthropic, ollama, openai_compat
+from opengo.providers.base import ProviderError
+from opengo.providers.retry import RetryingProvider
 from tests.test_retry import Flaky
 
 KEY = "AIzaSyD-secret-key-0123456789abcdefghijk"

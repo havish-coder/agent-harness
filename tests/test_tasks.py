@@ -4,19 +4,19 @@ import time
 
 import pytest
 
-import harness.tasks as tasks_module
-from harness import config
-from harness.commands import load_commands
-from harness.config import Settings
-from harness.messages import ToolCall
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.security.trust import set_trusted
-from harness.session import Session
-from harness.tasks import MAX_TASKS, TaskManager
-from harness.tools import default_tools
-from harness.tools.shell import detect_shell, make_shell_tools
-from harness.tui.plain import PlainUI
-from harness.workspace import Workspace
+import opengo.tasks as tasks_module
+from opengo import config
+from opengo.commands import load_commands
+from opengo.config import Settings
+from opengo.messages import ToolCall
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.security.trust import set_trusted
+from opengo.session import Session
+from opengo.tasks import MAX_TASKS, TaskManager
+from opengo.tools import default_tools
+from opengo.tools.shell import detect_shell, make_shell_tools
+from opengo.tui.plain import PlainUI
+from opengo.workspace import Workspace
 
 
 def py(code: str) -> str:
@@ -293,7 +293,7 @@ def test_a_background_command_is_judged_like_any_other(tmp_path, monkeypatch):
 
 def test_a_deny_rule_for_run_shell_covers_the_background_too(tmp_path, monkeypatch):
     s = make_session(tmp_path, monkeypatch, permission_mode="default", permissions={"deny": ["run_shell(python*)"]}) if False else make_session(tmp_path, monkeypatch, permission_mode="default")
-    from harness.security.permissions import Rule
+    from opengo.security.permissions import Rule
     s.permissions.rules.append(Rule.parse("run_shell(python *)", "deny", "test"))
     s.agent.provider = ScriptedProvider([tool_calls(bg("python -c \"print(1)\"")), text("ok")])
     s.agent.run("go")

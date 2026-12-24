@@ -13,9 +13,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from harness import cli, session  # noqa: E402
-from harness.messages import reply_from_dict  # noqa: E402
-from harness.providers.fake import ScriptedProvider  # noqa: E402
+from opengo import cli, session  # noqa: E402
+from opengo.messages import reply_from_dict  # noqa: E402
+from opengo.providers.fake import ScriptedProvider  # noqa: E402
 
 
 class Slow(ScriptedProvider):

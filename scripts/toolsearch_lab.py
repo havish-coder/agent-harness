@@ -17,12 +17,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from harness.agent import Agent  # noqa: E402
-from harness.context.tokens import estimate_tokens  # noqa: E402
-from harness.providers.factory import make_provider  # noqa: E402
-from harness.tools.base import Tool, tool  # noqa: E402
-from harness.tools.registry import ToolRegistry  # noqa: E402
-from harness.toolsearch import catalog_text, make_search_tool, schema_tokens  # noqa: E402
+from opengo.agent import Agent  # noqa: E402
+from opengo.context.tokens import estimate_tokens  # noqa: E402
+from opengo.providers.factory import make_provider  # noqa: E402
+from opengo.tools.base import Tool, tool  # noqa: E402
+from opengo.tools.registry import ToolRegistry  # noqa: E402
+from opengo.toolsearch import catalog_text, make_search_tool, schema_tokens  # noqa: E402
 
 SPECS = [
     ("calendar_create_event", "Create an event on the user's calendar.", {"title": "what the event is", "when": "date and time"}),

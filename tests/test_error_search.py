@@ -3,10 +3,10 @@ from pathlib import Path
 
 import pytest
 
-from harness import cli
-from harness.chats import replay
-from harness.stuck import search_query
-from harness.tools import base
+from opengo import cli
+from opengo.chats import replay
+from opengo.stuck import search_query
+from opengo.tools import base
 from tests.test_fresh_retry import FRESH, go, spy, text_done
 from tests.test_proof_flow import WATCH, drive, program, step
 

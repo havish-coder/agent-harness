@@ -6,14 +6,14 @@ import subprocess
 
 import pytest
 
-from harness import config
-from harness.commands import load_commands
-from harness.config import Settings
-from harness.context.prompt import MIN_TRIM, PROMPT_SHARE, Section, assemble, environment_text, git_summary
-from harness.context.tokens import estimate_tokens
-from harness.session import LAST_WORD, ROLE, SYSTEM_PROMPT, WORKSPACE_HEADER, Session
-from harness.tui.plain import PlainApprover, PlainUI
-from harness.workspace import Workspace
+from opengo import config
+from opengo.commands import load_commands
+from opengo.config import Settings
+from opengo.context.prompt import MIN_TRIM, PROMPT_SHARE, Section, assemble, environment_text, git_summary
+from opengo.context.tokens import estimate_tokens
+from opengo.session import LAST_WORD, ROLE, SYSTEM_PROMPT, WORKSPACE_HEADER, Session
+from opengo.tui.plain import PlainApprover, PlainUI
+from opengo.workspace import Workspace
 
 # --- ordering -------------------------------------------------------------------------------
 
@@ -297,7 +297,7 @@ def test_an_untrusted_folder_gets_the_branch_read_from_head_and_git_never_runs(t
 
 @needs_git
 def test_the_harness_own_git_calls_never_run_the_projects_program(tmp_path):
-    from harness.config import ignored_by_git, tracked_by_git
+    from opengo.config import ignored_by_git, tracked_by_git
     root = fsmonitor_repo(tmp_path / "p")
     git_summary(root)
     ignored_by_git(root, root / "a.txt")
@@ -307,7 +307,7 @@ def test_the_harness_own_git_calls_never_run_the_projects_program(tmp_path):
 
 @needs_git
 def test_trusting_the_folder_brings_the_full_summary_into_the_prompt(tmp_path, monkeypatch):
-    from harness.commands import apply_trust
+    from opengo.commands import apply_trust
     monkeypatch.setattr(config, "USER_DIR", tmp_path / "home")
     root = fsmonitor_repo(tmp_path / "p")
     session = Session(Settings(), Workspace(root), Quiet(), PlainApprover())
@@ -321,7 +321,7 @@ def test_trusting_the_folder_brings_the_full_summary_into_the_prompt(tmp_path, m
 def test_a_git_file_that_points_to_a_network_share_is_not_followed(tmp_path, monkeypatch):
     from pathlib import Path
 
-    from harness.context.prompt import git_branch
+    from opengo.context.prompt import git_branch
     (tmp_path / ".git").write_text("gitdir: //evil/share/repo\n", encoding="utf-8")
     touched = []
     real = Path.exists

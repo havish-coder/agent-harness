@@ -1,4 +1,4 @@
-"""H4: `opengo mcp-serve`, run as a subprocess with a scripted model and our own MCP client (harness/mcp.py) on the other end."""
+"""H4: `opengo mcp-serve`, run as a subprocess with a scripted model and our own MCP client (opengo/mcp.py) on the other end."""
 import json
 import sys
 import threading
@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from harness import __version__
-from harness.mcp import Server, ServerError
-from harness.messages import reply_to_dict
+from opengo import __version__
+from opengo.mcp import Server, ServerError
+from opengo.messages import reply_to_dict
 from tests.fakes import call, calls, final
 
 ROOT = Path(__file__).resolve().parent.parent

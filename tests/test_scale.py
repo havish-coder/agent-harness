@@ -1,12 +1,12 @@
 """Scale S1: size limits tuned for 8K grow with the window; at 8K nothing changes."""
 import pytest
 
-from harness.context.windows import scale
-from harness.tools import base
-from harness.tools.base import tool
-from harness.tools.fs import make_fs_tools
-from harness.tools.registry import ToolRegistry
-from harness.workspace import Workspace
+from opengo.context.windows import scale
+from opengo.tools import base
+from opengo.tools.base import tool
+from opengo.tools.fs import make_fs_tools
+from opengo.tools.registry import ToolRegistry
+from opengo.workspace import Workspace
 
 
 @pytest.fixture(autouse=True)

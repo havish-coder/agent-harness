@@ -4,8 +4,8 @@ import os
 
 import pytest
 
-from harness import config
-from harness.automemory import (
+from opengo import config
+from opengo.automemory import (
     MAX_DESCRIPTION,
     MAX_DETAILS,
     MAX_NOTES,
@@ -15,14 +15,14 @@ from harness.automemory import (
     make_memory_tools,
     parse,
 )
-from harness.commands import load_commands
-from harness.config import ConfigError, Settings, load_settings
-from harness.messages import ToolCall
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.security.taint import Taint
-from harness.session import Session
-from harness.tui.plain import PlainApprover, PlainUI
-from harness.workspace import Workspace
+from opengo.commands import load_commands
+from opengo.config import ConfigError, Settings, load_settings
+from opengo.messages import ToolCall
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.security.taint import Taint
+from opengo.session import Session
+from opengo.tui.plain import PlainApprover, PlainUI
+from opengo.workspace import Workspace
 
 
 def memory(tmp_path):
@@ -274,7 +274,7 @@ def make_session(tmp_path, monkeypatch, files=None, approver=None, trusted=True,
     for name, body in (files or {}).items():
         (root / name).write_text(body, encoding="utf-8")
     if trusted:
-        from harness.security.trust import set_trusted
+        from opengo.security.trust import set_trusted
         set_trusted(root, config.USER_DIR, True)
     s = Session(Settings(save_chats=False, tool_search="off", **settings), Workspace(root), Quiet(), approver or PlainApprover())     # (these tests call the note tools)
     s.agent.stream = False

@@ -1,10 +1,10 @@
 """A step that fails the same way twice is retried in a fresh chat: its broken tries are cut out and its file is put back (C3), and a step gets two retries (C5)."""
 import pytest
 
-from harness import cli
-from harness.chats import replay
-from harness.plan import MAX_RETRIES
-from harness.tools import base
+from opengo import cli
+from opengo.chats import replay
+from opengo.plan import MAX_RETRIES
+from opengo.tools import base
 from tests.test_proof_flow import WATCH, drive, program, requests, step
 from tests.test_stuck import audited, bad
 
@@ -38,7 +38,7 @@ def go(tmp_path, monkeypatch, second, **settings):
 
 
 def text_done():
-    from harness.providers.fake import text
+    from opengo.providers.fake import text
     return text("Checked.")
 
 

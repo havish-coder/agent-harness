@@ -12,9 +12,9 @@ from pathlib import Path
 
 import pytest
 
-from harness.agent import Agent
-from harness.cli import SYSTEM_PROMPT
-from harness.providers.fake import (
+from opengo.agent import Agent
+from opengo.cli import SYSTEM_PROMPT
+from opengo.providers.fake import (
     Normalizer,
     RecordingProvider,
     ReplayMismatch,
@@ -22,9 +22,9 @@ from harness.providers.fake import (
     committed_copy,
     text,
 )
-from harness.tools import default_tools
-from harness.tools.fs import workspace_snapshot
-from harness.workspace import Workspace
+from opengo.tools import default_tools
+from opengo.tools.fs import workspace_snapshot
+from opengo.workspace import Workspace
 
 REPO = Path(__file__).resolve().parent.parent
 CASSETTE = REPO / "tests" / "cassettes" / "fix_subtotal.jsonl"

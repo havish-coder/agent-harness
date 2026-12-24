@@ -13,13 +13,13 @@ from pathlib import Path
 
 import pytest
 
-from harness.agent import Agent
-from harness.messages import ToolCall
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.security.permissions import Permissions
-from harness.security.sandbox import detect as detect_sandbox
-from harness.tools import default_tools
-from harness.workspace import Workspace
+from opengo.agent import Agent
+from opengo.messages import ToolCall
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.security.permissions import Permissions
+from opengo.security.sandbox import detect as detect_sandbox
+from opengo.tools import default_tools
+from opengo.workspace import Workspace
 
 SANDBOX = detect_sandbox()   # None on Windows, or where bubblewrap / sandbox-exec isn't installed
 SECRET = "TOP-SECRET-outside-the-workspace"

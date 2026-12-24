@@ -1,11 +1,11 @@
 """Stage G-a: a plan model for plan mode, no last check when every proof still holds, and progress while the model works."""
 import pytest
 
-from harness import cli
-from harness.config import TYPES, Settings
-from harness.providers.fake import ScriptedProvider, text
-from harness.tools import base
-from harness.web.server import event_json
+from opengo import cli
+from opengo.config import TYPES, Settings
+from opengo.providers.fake import ScriptedProvider, text
+from opengo.tools import base
+from opengo.web.server import event_json
 from tests.test_plan import make_session
 from tests.test_proof_flow import ANSWER, SPLIT, WATCH, Rec, drive, program, requests, step
 
@@ -142,7 +142,7 @@ def test_all_proved_but_part_of_the_request_in_no_step_skips_the_last_check_and_
 def test_progress_is_sent_at_most_once_a_second_and_counts_thinking_and_text(tmp_path, monkeypatch):
     s = make_session(tmp_path, monkeypatch, ui=Rec())
     now = [100.0]
-    monkeypatch.setattr("harness.session.time.monotonic", lambda: now[0])
+    monkeypatch.setattr("opengo.session.time.monotonic", lambda: now[0])
     s.on_event("model_call", None)
     for i in range(5):
         s.on_event("thinking_delta" if i % 2 else "text_delta", "x")

@@ -10,12 +10,12 @@ from pathlib import Path
 import httpx
 import pytest
 
-from harness import config, lockfile
-from harness.context.hardware import ModelFacts
-from harness.messages import Message
-from harness.providers import engine as e
-from harness.providers.base import ProviderError
-from harness.providers.engine import (
+from opengo import config, lockfile
+from opengo.context.hardware import ModelFacts
+from opengo.messages import Message
+from opengo.providers import engine as e
+from opengo.providers.base import ProviderError
+from opengo.providers.engine import (
     MB,
     Engine,
     EngineError,
@@ -25,8 +25,8 @@ from harness.providers.engine import (
     place,
     sampling,
 )
-from harness.providers.ollama import OllamaProvider
-from harness.providers.openai_compat import OpenAICompatProvider
+from opengo.providers.ollama import OllamaProvider
+from opengo.providers.openai_compat import OpenAICompatProvider
 
 FAKE = Path(__file__).parent / "fake_engine.py"
 LAUNCH = Engine.launch                 # the real one: conftest blocks it
@@ -223,8 +223,8 @@ def test_it_dies_with_a_harness_that_is_killed(tmp_path):
         import os, sys, time
         sys.path[:0] = [{str(Path(__file__).parents[1])!r}]
         from pathlib import Path
-        from harness import config
-        from harness.providers import engine as e
+        from opengo import config
+        from opengo.providers import engine as e
         config.USER_DIR = Path({str(tmp_path)!r})
         e.child_env = lambda program, key: dict(os.environ) | {{"LLAMA_API_KEY": key}}
         real = e.command
@@ -248,11 +248,11 @@ def test_it_dies_with_a_harness_that_is_killed(tmp_path):
 # --- a session ---------------------------------------------------------------------------------------------------------
 
 def test_the_setting_the_command_and_the_window(tmp_path, monkeypatch):
-    from harness.commands import load_commands
-    from harness.config import ConfigError, Settings, load_settings
-    from harness.session import Session
-    from harness.tui.plain import PlainUI
-    from harness.workspace import Workspace
+    from opengo.commands import load_commands
+    from opengo.config import ConfigError, Settings, load_settings
+    from opengo.session import Session
+    from opengo.tui.plain import PlainUI
+    from opengo.workspace import Workspace
     with pytest.raises(ConfigError, match="'engine' must be one of"):
         load_settings(tmp_path, flags={"engine": "turbo"}, environ={})
     (tmp_path / ".harness").mkdir()
@@ -277,7 +277,7 @@ def test_the_setting_the_command_and_the_window(tmp_path, monkeypatch):
 # --- what the engine's answers need from the OpenAI adapter ------------------------------------------------------------
 
 def test_a_dropped_connection_is_retried_by_every_provider():
-    from harness.providers.anthropic import AnthropicProvider
+    from opengo.providers.anthropic import AnthropicProvider
 
     def drop(request):
         raise httpx.ReadError("gone")

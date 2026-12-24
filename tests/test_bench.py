@@ -4,10 +4,10 @@ import json
 
 import httpx
 
-from harness import config
-from harness.context import bench, hardware, windows
-from harness.context.bench import Probe, measure, search
-from harness.context.hardware import ModelFacts
+from opengo import config
+from opengo.context import bench, hardware, windows
+from opengo.context.bench import Probe, measure, search
+from opengo.context.hardware import ModelFacts
 
 GIB = 2**30
 FACTS = ModelFacts("m", 65_536, 36, 8, 128, 2_500_000_000)        # 147,456 bytes a token at f16

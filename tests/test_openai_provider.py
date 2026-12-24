@@ -4,9 +4,9 @@ import json
 import httpx
 import pytest
 
-from harness.messages import Message, ToolCall
-from harness.providers.base import ProviderError, TextDelta
-from harness.providers.openai_compat import OpenAICompatProvider
+from opengo.messages import Message, ToolCall
+from opengo.providers.base import ProviderError, TextDelta
+from opengo.providers.openai_compat import OpenAICompatProvider
 
 TOOLS = [{"name": "read_file", "description": "Read", "parameters": {"type": "object", "properties": {}}}]
 

@@ -6,12 +6,12 @@ from typing import Literal
 
 import pytest
 
-from harness.messages import ToolCall
-from harness.security.permissions import Permissions, Rule
-from harness.tools import default_tools
-from harness.tools.base import tool
-from harness.tools.fs import make_fs_tools
-from harness.tools.registry import (
+from opengo.messages import ToolCall
+from opengo.security.permissions import Permissions, Rule
+from opengo.tools import default_tools
+from opengo.tools.base import tool
+from opengo.tools.fs import make_fs_tools
+from opengo.tools.registry import (
     RESULTS_DIR,
     ToolRegistry,
     signature,
@@ -19,8 +19,8 @@ from harness.tools.registry import (
     truncate,
     validate_arguments,
 )
-from harness.tools.search import make_search_tools
-from harness.workspace import Workspace
+from opengo.tools.search import make_search_tools
+from opengo.workspace import Workspace
 
 
 @tool(read_only=True)

@@ -3,19 +3,19 @@ import json
 
 import pytest
 
-from harness import config
-from harness.agent import Agent
-from harness.audit import verify
-from harness.commands import load_commands
-from harness.config import ConfigError, Settings, load_settings
-from harness.limits import Limits
-from harness.messages import ToolCall
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.security.permissions import Permissions
-from harness.session import Session
-from harness.tools import default_tools
-from harness.tui.plain import PlainApprover, PlainUI
-from harness.workspace import Workspace
+from opengo import config
+from opengo.agent import Agent
+from opengo.audit import verify
+from opengo.commands import load_commands
+from opengo.config import ConfigError, Settings, load_settings
+from opengo.limits import Limits
+from opengo.messages import ToolCall
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.security.permissions import Permissions
+from opengo.session import Session
+from opengo.tools import default_tools
+from opengo.tui.plain import PlainApprover, PlainUI
+from opengo.workspace import Workspace
 
 KEY = "sk-lab-0123456789abcdefghijklmnop"
 
@@ -204,13 +204,13 @@ def test_limits_merge_across_layers_and_are_validated(home, tmp_path):
 
 
 def test_an_exported_chat_has_no_secrets(ws):
-    from harness.export import chat_markdown
-    from harness.messages import Message
+    from opengo.export import chat_markdown
+    from opengo.messages import Message
     md = chat_markdown([Message.user(f"my key is {KEY}"), Message("assistant", f"I saw ANTHROPIC_API_KEY={KEY}")], "t", "m")
     assert KEY not in md and md.count("[REDACTED: api key]") == 2
 
 
 def test_limits_object_defaults_match_the_settings_defaults():
-    from harness.config import DEFAULT_LIMITS
+    from opengo.config import DEFAULT_LIMITS
     limits = Limits(**{f"max_{k}": v for k, v in DEFAULT_LIMITS.items()})
     assert (limits.max_tool_calls, limits.max_cost, limits.max_tokens, limits.max_minutes) == (500, 5.0, None, None)

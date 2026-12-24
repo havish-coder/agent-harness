@@ -1,12 +1,12 @@
 """Upgrade U17: the coding loop in the prompt, the snapshot cap, the failed-run and wider unsaved-code nudges, the search budget."""
-from harness.agent import MAX_NUDGES, Agent
-from harness.context.tokens import estimate_tokens
-from harness.messages import ToolCall
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.session import SNAPSHOT_TOKENS, capped_snapshot
-from harness.tools.base import tool
-from harness.tools.registry import ToolRegistry
-from harness.workspace import Workspace
+from opengo.agent import MAX_NUDGES, Agent
+from opengo.context.tokens import estimate_tokens
+from opengo.messages import ToolCall
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.session import SNAPSHOT_TOKENS, capped_snapshot
+from opengo.tools.base import tool
+from opengo.tools.registry import ToolRegistry
+from opengo.workspace import Workspace
 from tests.test_todo import make_session
 
 # The prompt before U17 with the same settings (tests.test_todo.make_session, an empty workspace, window 8,192): measured by building a Session
@@ -125,7 +125,7 @@ def test_a_failed_command_left_alone_is_nudged_once(tmp_path, monkeypatch):
 def test_a_timeout_is_nudged(tmp_path, monkeypatch):
     s = make_session(tmp_path, monkeypatch, todo=False)
     c = ToolCall("r1", "run_shell", {"command": "sleep 99"})
-    from harness.messages import Message
+    from opengo.messages import Message
     s.agent.messages += [Message.user("go"), Message("assistant", "", [c]), Message.tool_result(c, "TIMED OUT after 120 s; stopped")]
     s.agent.turn_start = len(s.agent.messages) - 3
     assert "timed out" in s.failed_run()
@@ -190,7 +190,7 @@ def test_the_agent_alone_counts_searches():
 # --- an empty journal skeleton is not untrusted content ---------------------------------------------------------
 
 def test_an_empty_journal_skeleton_does_not_taint_but_real_content_still_does(tmp_path, monkeypatch):
-    from harness.journal import EMPTY, Journal
+    from opengo.journal import EMPTY, Journal
     from tests.test_journal import VALID
     from tests.test_journal import make_session as journal_session
     empty = journal_session(tmp_path / "a", monkeypatch, journal_text=Journal(EMPTY), trusted=False)

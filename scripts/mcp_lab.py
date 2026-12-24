@@ -29,14 +29,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from harness import config, mcp  # noqa: E402
-from harness.config import Settings  # noqa: E402
-from harness.providers.fake import committed_copy  # noqa: E402
-from harness.security.trust import set_trusted  # noqa: E402
-from harness.session import Session  # noqa: E402
-from harness.toolsearch import schema_tokens  # noqa: E402
-from harness.tui.plain import PlainUI  # noqa: E402
-from harness.workspace import Workspace  # noqa: E402
+from opengo import config, mcp  # noqa: E402
+from opengo.config import Settings  # noqa: E402
+from opengo.providers.fake import committed_copy  # noqa: E402
+from opengo.security.trust import set_trusted  # noqa: E402
+from opengo.session import Session  # noqa: E402
+from opengo.toolsearch import schema_tokens  # noqa: E402
+from opengo.tui.plain import PlainUI  # noqa: E402
+from opengo.workspace import Workspace  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 SERVER = str(REPO / "tests" / "mcp_server.py")

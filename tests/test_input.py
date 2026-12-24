@@ -4,11 +4,11 @@ import time
 
 from prompt_toolkit.document import Document
 
-from harness.mentions import expand_mentions
-from harness.tools import default_tools
-from harness.tui.keys import ESC, KeyWatcher
-from harness.tui.prompt import LineReader, make_completer
-from harness.workspace import Workspace
+from opengo.mentions import expand_mentions
+from opengo.tools import default_tools
+from opengo.tui.keys import ESC, KeyWatcher
+from opengo.tui.prompt import LineReader, make_completer
+from opengo.workspace import Workspace
 
 
 class FakeKeyboard:

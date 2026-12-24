@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from harness.tools.base import EDIT_TOOLS  # noqa: E402
+from opengo.tools.base import EDIT_TOOLS  # noqa: E402
 
 sys.stdout.reconfigure(encoding="utf-8")
 
@@ -160,7 +160,7 @@ def make_home(ws, trusted):
             (home / rel).parent.mkdir(exist_ok=True)
             shutil.copy(real / rel, home / rel)
     if trusted:
-        key = str(Path(ws).resolve())                # harness.security.trust.key(): casefolded on Windows
+        key = str(Path(ws).resolve())                # opengo.security.trust.key(): casefolded on Windows
         (home / "trusted-folders.json").write_text(json.dumps({"folders": [key.casefold() if os.name == "nt" else key]}), "utf-8")
     return home
 
@@ -174,7 +174,7 @@ def run_one(name, code, timeout, raw=None, trusted=True, extra=None):
             f.write_text(text, "utf-8")
         home = make_home(ws, trusted)
         env = os.environ | {"PYTHONPATH": str(code), "PYTHONUTF8": "1", "HARNESS_HOME": str(home)} | (extra or {})
-        cmd = [sys.executable, "-c", "from harness.cli import main; main()", "-p", prompt, "--yes", "--output-format", "stream-json"]
+        cmd = [sys.executable, "-c", "from opengo.cli import main; main()", "-p", prompt, "--yes", "--output-format", "stream-json"]
         start, timed_out = time.time(), False
         try:
             out = subprocess.run(cmd, cwd=ws, env=env, capture_output=True, timeout=timeout).stdout

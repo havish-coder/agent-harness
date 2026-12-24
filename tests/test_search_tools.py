@@ -4,8 +4,8 @@ import time
 
 import pytest
 
-from harness.tools.search import GLOB_LIMIT, _matches_glob, make_search_tools
-from harness.workspace import Workspace
+from opengo.tools.search import GLOB_LIMIT, _matches_glob, make_search_tools
+from opengo.workspace import Workspace
 
 
 @pytest.fixture

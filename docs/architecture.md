@@ -8,13 +8,13 @@ updates it.
 
 ```mermaid
 flowchart LR
-    U[User] -->|types| CLI["Terminal app<br/>harness/cli.py + tui/"]
-    U -->|browser| WEB["Web server<br/>harness/web/"]
-    CLI -->|run| A["Agent loop<br/>harness/agent.py"]
+    U[User] -->|types| CLI["Terminal app<br/>opengo/cli.py + tui/"]
+    U -->|browser| WEB["Web server<br/>opengo/web/"]
+    CLI -->|run| A["Agent loop<br/>opengo/agent.py"]
     WEB -->|run| A
-    A -->|messages + tool schemas| P["Provider<br/>harness/providers/"]
+    A -->|messages + tool schemas| P["Provider<br/>opengo/providers/"]
     P -->|HTTP| M[(Model server<br/>Ollama)]
-    A -->|tool calls| T["Tools<br/>harness/tools/"]
+    A -->|tool calls| T["Tools<br/>opengo/tools/"]
     T -->|read| W[(Workspace folder)]
     A -.->|events| CLI
     A -.->|events| WEB
@@ -78,7 +78,7 @@ sequenceDiagram
 ## Retries
 
 Interfaces wrap the provider in `RetryingProvider`
-([`harness/providers/retry.py`](../harness/providers/retry.py)). It retries errors marked
+([`opengo/providers/retry.py`](../opengo/providers/retry.py)). It retries errors marked
 `retryable` (connection failures, timeouts, 408, 409, 429, 5xx, overloaded) with exponential
 backoff and jitter, honours `Retry-After`, stops at a total waiting budget, and can hand the
 call to a fallback provider. A stream is retried only if it failed before its first piece of
@@ -107,10 +107,10 @@ flowchart TD
     RUN --> T[cap the result length] --> OUT[tool result]
 ```
 
-The checks live in [`harness/tools/registry.py`](../harness/tools/registry.py) (lookup,
-validation, running, truncation) and [`harness/agent.py`](../harness/agent.py) (the tool's
+The checks live in [`opengo/tools/registry.py`](../opengo/tools/registry.py) (lookup,
+validation, running, truncation) and [`opengo/agent.py`](../opengo/agent.py) (the tool's
 own `check`, then the permission decision and, if it says *ask*, your answer). The decision is
-made by `Permissions.decide()` in [`harness/security/permissions.py`](../harness/security/permissions.py):
+made by `Permissions.decide()` in [`opengo/security/permissions.py`](../opengo/security/permissions.py):
 deny rules first, then protected paths and ask rules, then the mode, then allow rules, then
 read-only tools; anything left asks ([ADR 0026](adr/0026-permission-modes-and-rules.md)). It is
 plain code, so the same call always gets the same answer ([ADR 0024](adr/0024-deterministic-security-decisions.md)).
@@ -118,17 +118,17 @@ A tool's check runs before the decision so you are never asked to approve a call
 
 Content that comes back from tools is handled before the model sees it: results from tools that carry
 outside text (`read_file`, `grep`, `run_shell`) are wrapped in `<untrusted>` tags and recorded in a
-**taint** list that the permission decision consults ([`harness/security/taint.py`](../harness/security/taint.py),
+**taint** list that the permission decision consults ([`opengo/security/taint.py`](../opengo/security/taint.py),
 [ADR 0028](adr/0028-fence-and-taint-untrusted-content.md)).
 
-For `run_shell`, the decision first *reads* the command ([`harness/security/shell.py`](../harness/security/shell.py),
+For `run_shell`, the decision first *reads* the command ([`opengo/security/shell.py`](../opengo/security/shell.py),
 [ADR 0027](adr/0027-read-commands-and-scrub-secrets.md)): it splits `a && b | $(c)` into the commands
 it would run and notes their risks, so deny rules can find a command wherever it hides and allow rules
 must cover every command in the line. The command then runs with secret environment variables removed
-([`harness/security/secrets.py`](../harness/security/secrets.py)).
+([`opengo/security/secrets.py`](../opengo/security/secrets.py)).
 
 Paths are confined before any of this matters: every file tool turns its path argument into a
-real location with `Workspace.path()` in [`harness/workspace.py`](../harness/workspace.py), which
+real location with `Workspace.path()` in [`opengo/workspace.py`](../opengo/workspace.py), which
 resolves `..`, absolute forms and links and refuses anything outside the workspace (the path jail,
 [ADR 0025](adr/0025-path-jail.md)). Since the tools' checks and bodies both call it, a call that
 leaves the workspace fails at the check, before you're asked.
@@ -156,7 +156,7 @@ questions to you never overlap and never come from a worker thread. See
 
 ### 1. One message format inside, many outside
 Every provider speaks its own JSON dialect. Inside the harness there is exactly one format,
-defined in [`harness/messages.py`](../harness/messages.py): `Message`, `ToolCall`, `Reply` and
+defined in [`opengo/messages.py`](../opengo/messages.py): `Message`, `ToolCall`, `Reply` and
 `Usage`. Each provider adapter translates in both directions. See
 [ADR 0003](adr/0003-provider-neutral-message-model.md).
 
@@ -175,10 +175,10 @@ The agent emits events through an `on_event(kind, data)` callback. Interfaces de
 show. See the [events reference](reference/events.md).
 
 ## Two interfaces, one session
-Both interfaces build the same `Session` (`harness/session.py`: settings, workspace, provider, tools, agent, costs) and hand it two
+Both interfaces build the same `Session` (`opengo/session.py`: settings, workspace, provider, tools, agent, costs) and hand it two
 things: a **ui**, a callable that receives every event plus a few messages (`info`, `warn`, `answer` ...), and an **approver** that
 answers "may this call run?". Slash commands run against the session, so `/cost` means the same thing in both
-(`harness.cli.handle_line`).
+(`opengo.cli.handle_line`).
 
 ```mermaid
 flowchart LR

@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from harness import config
-from harness.config import ConfigError, Settings, load_settings
-from harness.security.sandbox import (
+from opengo import config
+from opengo.config import ConfigError, Settings, load_settings
+from opengo.security.sandbox import (
     Sandbox,
     bubblewrap_argv,
     detect,
@@ -20,10 +20,10 @@ from harness.security.sandbox import (
     seatbelt_profile,
     seatbelt_quote,
 )
-from harness.session import Session
-from harness.tools import default_tools
-from harness.tui.plain import PlainApprover, PlainUI
-from harness.workspace import Workspace
+from opengo.session import Session
+from opengo.tools import default_tools
+from opengo.tui.plain import PlainApprover, PlainUI
+from opengo.workspace import Workspace
 
 
 @pytest.fixture
@@ -166,19 +166,19 @@ def home(tmp_path, monkeypatch):
 
 def test_the_session_uses_a_sandbox_when_there_is_one(home, tmp_path, monkeypatch):
     found = Sandbox("bubblewrap", "/usr/bin/bwrap")
-    monkeypatch.setattr("harness.session.detect_sandbox", lambda: found)
+    monkeypatch.setattr("opengo.session.detect_sandbox", lambda: found)
     session = Session(Settings(), Workspace(tmp_path), Quiet(), PlainApprover())
     run = {t.name: t for t in session.agent.tools}["run_shell"]
     assert session.sandbox == found and "bubblewrap sandbox" in run.description
 
 
 def test_sandbox_off_never_looks_for_one(home, tmp_path, monkeypatch):
-    monkeypatch.setattr("harness.session.detect_sandbox", lambda: pytest.fail("looked for a sandbox"))
+    monkeypatch.setattr("opengo.session.detect_sandbox", lambda: pytest.fail("looked for a sandbox"))
     assert Session(Settings(sandbox="off"), Workspace(tmp_path), Quiet(), PlainApprover()).sandbox is None
 
 
 def test_sandbox_on_without_one_warns_and_switches_commands_off(home, tmp_path, monkeypatch):
-    monkeypatch.setattr("harness.session.detect_sandbox", lambda: None)
+    monkeypatch.setattr("opengo.session.detect_sandbox", lambda: None)
     session = Session(Settings(sandbox="on"), Workspace(tmp_path), Quiet(), PlainApprover())
     assert any("sandbox is \"on\" but this machine has none" in w for w in session.ui.warnings)
     run = {t.name: t for t in session.agent.tools}["run_shell"]
@@ -186,7 +186,7 @@ def test_sandbox_on_without_one_warns_and_switches_commands_off(home, tmp_path, 
 
 
 def test_auto_without_a_sandbox_is_quiet(home, tmp_path, monkeypatch):
-    monkeypatch.setattr("harness.session.detect_sandbox", lambda: None)
+    monkeypatch.setattr("opengo.session.detect_sandbox", lambda: None)
     session = Session(Settings(sandbox="auto"), Workspace(tmp_path), Quiet(), PlainApprover())
     assert session.sandbox is None and not any("sandbox" in w for w in session.ui.warnings)
 

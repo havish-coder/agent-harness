@@ -3,9 +3,9 @@
 tests/replies/ holds two replies of qwen3:4b-instruct, word for word: both typed the calls, invented the results and said the file was saved."""
 from pathlib import Path
 
-from harness.messages import ToolCall
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.session import CODE_EXT, NOT_ASK
+from opengo.messages import ToolCall
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.session import CODE_EXT, NOT_ASK
 from tests.test_todo import make_session
 
 REPLIES = Path(__file__).parent / "replies"

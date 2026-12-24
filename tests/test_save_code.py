@@ -5,9 +5,9 @@ tests/replies/ holds the replies of qwen3:4b-instruct this was found with, word 
 import re
 from pathlib import Path
 
-from harness.messages import ToolCall
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.session import code_blocks
+from opengo.messages import ToolCall
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.session import code_blocks
 from tests.test_todo import make_session
 
 REPLIES = Path(__file__).parent / "replies"

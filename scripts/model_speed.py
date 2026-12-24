@@ -14,10 +14,10 @@ import httpx
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from harness.config import load_dotenv  # noqa: E402
-from harness.messages import Message, Reply  # noqa: E402
-from harness.providers.base import ProviderError  # noqa: E402
-from harness.providers.factory import OPENAI_COMPATIBLE, make_provider  # noqa: E402
+from opengo.config import load_dotenv  # noqa: E402
+from opengo.messages import Message, Reply  # noqa: E402
+from opengo.providers.base import ProviderError  # noqa: E402
+from opengo.providers.factory import OPENAI_COMPATIBLE, make_provider  # noqa: E402
 
 TOOL = {"name": "read_file", "description": "Read a file.", "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}}
 

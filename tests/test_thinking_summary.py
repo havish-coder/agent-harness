@@ -3,11 +3,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from harness.agent import CALL_NOW, CUT_NOTE, THOUGHT_NOTE, Agent
-from harness.messages import Message, Reply, Usage
-from harness.providers.base import ProviderError, TextDelta, ThinkingDelta
-from harness.providers.fake import text
-from harness.tools import base
+from opengo.agent import CALL_NOW, CUT_NOTE, THOUGHT_NOTE, Agent
+from opengo.messages import Message, Reply, Usage
+from opengo.providers.base import ProviderError, TextDelta, ThinkingDelta
+from opengo.providers.fake import text
+from opengo.tools import base
 from tests.test_proof_flow import Rec, make_session
 from tests.test_stuck import audited
 
@@ -194,7 +194,7 @@ def test_utility_model_summarises_unless_summary_model_is_set_and_is_dropped_on_
 def test_the_hook_is_wired_and_the_setting_loads(tmp_path, monkeypatch):
     s = make_session(tmp_path, monkeypatch)
     assert s.agent.summarise_thinking == s.summarise_thinking and s.settings.summary_model == ""
-    from harness import config
+    from opengo import config
     assert config.TYPES["summary_model"] == (str,)
 
 

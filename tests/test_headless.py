@@ -4,9 +4,9 @@ import json
 
 import pytest
 
-from harness import cli
-from harness.config import Settings
-from harness.providers.base import ProviderError
+from opengo import cli
+from opengo.config import Settings
+from opengo.providers.base import ProviderError
 from tests.fakes import ScriptedProvider, call, calls, final
 
 
@@ -14,7 +14,7 @@ from tests.fakes import ScriptedProvider, call, calls, final
 def run(tmp_path, monkeypatch, capsys):
     """run(replies, *flags) -> (exit code, stdout, stderr), with a scripted model and an empty workspace."""
     def go(replies, *flags):
-        monkeypatch.setattr("harness.session.make_provider", lambda *a, **k: replies if hasattr(replies, "chat") else ScriptedProvider(list(replies)))
+        monkeypatch.setattr("opengo.session.make_provider", lambda *a, **k: replies if hasattr(replies, "chat") else ScriptedProvider(list(replies)))
         code = 0
         try:
             cli.main(["--workspace", str(tmp_path), "--no-stream", *flags])

@@ -6,10 +6,10 @@ Reading whole files to find one function is the most expensive thing a small mod
 > where do we estimate how many tokens a message has?
 
 ● context_for(task='estimate how many tokens a message has')
-  └ harness/context/tokens.py  - path: token; name: estimate, token; doc: estimate, token
+  └ opengo/context/tokens.py  - path: token; name: estimate, token; doc: estimate, token
       27-40 estimate_tokens
       43-47 message_tokens
-● read_file(path='harness/context/tokens.py', offset=27, limit=14)
+● read_file(path='opengo/context/tokens.py', offset=27, limit=14)
 ```
 
 ## The tools

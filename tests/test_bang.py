@@ -3,16 +3,16 @@ import sys
 
 import pytest
 
-from harness import config
-from harness.cli import handle_line
-from harness.commands import load_commands
-from harness.config import Settings
-from harness.providers.fake import ScriptedProvider, text
-from harness.security.trust import set_trusted
-from harness.session import Session
-from harness.tools.shell import detect_shell
-from harness.tui.plain import PlainUI
-from harness.workspace import Workspace
+from opengo import config
+from opengo.cli import handle_line
+from opengo.commands import load_commands
+from opengo.config import Settings
+from opengo.providers.fake import ScriptedProvider, text
+from opengo.security.trust import set_trusted
+from opengo.session import Session
+from opengo.tools.shell import detect_shell
+from opengo.tui.plain import PlainUI
+from opengo.workspace import Workspace
 
 PY = f'"{sys.executable}"' if " " in sys.executable else sys.executable
 if detect_shell().name.startswith(("PowerShell", "Windows PowerShell")):
@@ -116,7 +116,7 @@ def test_bang_without_fencing_leaves_the_note_plain(tmp_path, monkeypatch):
 
 # --- edges ---------------------------------------------------------------------------------------------
 def test_bang_that_outlives_its_timeout_is_stopped_and_reported(tmp_path, monkeypatch):
-    from harness import session as session_mod
+    from opengo import session as session_mod
     s, commands = make(tmp_path, monkeypatch)
     monkeypatch.setattr(session_mod, "DEFAULT_TIMEOUT", 1)
     handle_line(s, None, commands, f"!{PY} -c \"import time; time.sleep(30)\"")
@@ -127,7 +127,7 @@ def test_bang_interrupt_propagates_and_kills_the_child(tmp_path, monkeypatch):
     import subprocess
     import time
 
-    from harness.tools import shell as shell_mod
+    from opengo.tools import shell as shell_mod
     made = []
 
     class Interrupting(subprocess.Popen):
@@ -166,7 +166,7 @@ def test_bang_is_refused_when_a_sandbox_is_required_and_missing(tmp_path, monkey
 
 
 def test_bang_note_stays_inside_the_clip_budget(tmp_path, monkeypatch):
-    from harness.tools.shell import OUTPUT_BUDGET
+    from opengo.tools.shell import OUTPUT_BUDGET
     s, commands = make(tmp_path, monkeypatch)
     handle_line(s, None, commands, f"!{PY} -c \"print('x' * 500000); import sys; print('y' * 500000, file=sys.stderr)\"")
     assert len(s.agent.pending_notes[0]) < 2 * OUTPUT_BUDGET + 1_000

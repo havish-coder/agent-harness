@@ -1,7 +1,7 @@
-"""Lesson 30: reading a shell command before it runs (harness/security/shell.py)."""
+"""Lesson 30: reading a shell command before it runs (opengo/security/shell.py)."""
 import pytest
 
-from harness.security.shell import CODE_NOTE, analyze
+from opengo.security.shell import CODE_NOTE, analyze
 
 
 def texts(command: str, dialect: str = "posix") -> list[str]:

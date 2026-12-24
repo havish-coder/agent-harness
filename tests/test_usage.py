@@ -1,9 +1,9 @@
 """Lesson 21: token accounting and cost, including prompt-cache reads and writes."""
 import pytest
 
-from harness.config import ConfigError, load_settings
-from harness.messages import Message, Reply, Usage
-from harness.usage import FREE, CostTracker, Price, format_cost, price_for
+from opengo.config import ConfigError, load_settings
+from opengo.messages import Message, Reply, Usage
+from opengo.usage import FREE, CostTracker, Price, format_cost, price_for
 
 
 def reply(model, **usage):
@@ -47,7 +47,7 @@ def test_format_cost():
 
 
 def test_prices_setting_merges_and_is_validated(tmp_path, monkeypatch):
-    from harness import config
+    from opengo import config
     monkeypatch.setattr(config, "USER_DIR", tmp_path / "home")
     (tmp_path / "home").mkdir()
     (tmp_path / "home" / "settings.json").write_text('{"prices": {"a": {"input": 1, "output": 2}}}', encoding="utf-8")
@@ -61,9 +61,9 @@ def test_prices_setting_merges_and_is_validated(tmp_path, monkeypatch):
 
 
 def test_adapters_report_cached_tokens():
-    from harness.providers.anthropic import from_anthropic
-    from harness.providers.ollama import from_ollama
-    from harness.providers.openai_compat import from_openai
+    from opengo.providers.anthropic import from_anthropic
+    from opengo.providers.ollama import from_ollama
+    from opengo.providers.openai_compat import from_openai
     o = from_ollama({"message": {"content": "x"}, "prompt_eval_count": 148, "prompt_eval_cached_count": 138,
                      "eval_count": 5, "model": "qwen3:4b-instruct"})
     assert (o.usage.input_tokens, o.usage.cache_read_tokens, o.model) == (148, 138, "qwen3:4b-instruct")

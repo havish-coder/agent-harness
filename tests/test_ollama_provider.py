@@ -4,11 +4,11 @@ import json
 import httpx
 import pytest
 
-from harness.agent import Agent
-from harness.messages import Message, ToolCall
-from harness.providers.base import ProviderError, StreamingProvider, TextDelta, ThinkingDelta
-from harness.providers.ollama import OllamaProvider
-from harness.tools.base import tool
+from opengo.agent import Agent
+from opengo.messages import Message, ToolCall
+from opengo.providers.base import ProviderError, StreamingProvider, TextDelta, ThinkingDelta
+from opengo.providers.ollama import OllamaProvider
+from opengo.tools.base import tool
 
 TOOLS = [{"name": "read_file", "description": "Read", "parameters": {"type": "object", "properties": {}}}]
 
@@ -132,7 +132,7 @@ def test_stream_can_be_turned_off():
 
 def test_output_limit_reaches_every_provider(monkeypatch):
     """A model stuck repeating itself must be stopped: Ollama alone would generate forever."""
-    from harness.providers.factory import make_provider
+    from opengo.providers.factory import make_provider
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
     monkeypatch.setenv("OPENAI_API_KEY", "test")
     assert make_provider("ollama", max_output_tokens=512).options["num_predict"] == 512

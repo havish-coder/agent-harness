@@ -1,11 +1,11 @@
 """Lesson 38: clearing old tool results to give the window back."""
 import pytest
 
-from harness import config
-from harness.agent import Agent
-from harness.commands import load_commands
-from harness.config import Settings
-from harness.context.micro import (
+from opengo import config
+from opengo.agent import Agent
+from opengo.commands import load_commands
+from opengo.config import Settings
+from opengo.context.micro import (
     MIN_TOKENS,
     STUB_START,
     TARGET_SHARE,
@@ -16,14 +16,14 @@ from harness.context.micro import (
     digested_after,
     is_stub,
 )
-from harness.context.tokens import ContextBudget, estimate_tokens
-from harness.messages import Message, Reply, ToolCall, Usage
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.session import CLEARING_RULE, Session
-from harness.tools import default_tools
-from harness.tools.base import tool
-from harness.tui.plain import PlainApprover, PlainUI
-from harness.workspace import Workspace
+from opengo.context.tokens import ContextBudget, estimate_tokens
+from opengo.messages import Message, Reply, ToolCall, Usage
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.session import CLEARING_RULE, Session
+from opengo.tools import default_tools
+from opengo.tools.base import tool
+from opengo.tui.plain import PlainApprover, PlainUI
+from opengo.workspace import Workspace
 
 CLEARABLE = {"read_file", "grep"}
 
@@ -393,8 +393,8 @@ def test_both_terminals_say_when_results_were_cleared(capsys):
 
     from rich.console import Console
 
-    from harness.context.micro import Cleared
-    from harness.tui.rich_ui import RichUI
+    from opengo.context.micro import Cleared
+    from opengo.tui.rich_ui import RichUI
     note = MicroResult([Cleared("a", "read_file", 2_000, 1_950), Cleared("b", "grep", 900, 850)])
     PlainUI()("microcompact", note)
     out = capsys.readouterr().out
@@ -429,7 +429,7 @@ def test_a_task_that_reads_then_acts_is_cleared_and_never_needs_a_summary(ws):
 def test_a_file_read_again_after_its_result_was_cleared_returns_its_text(tmp_path, monkeypatch):
     """Reading the same lines twice normally says "unchanged since you read these earlier". Once the first result has been
     replaced by a note (or summarised away), that is no longer true and the model needs the text."""
-    from harness.context.micro import MicroResult
+    from opengo.context.micro import MicroResult
     s = make_session(tmp_path, monkeypatch)
     read = next(t for t in s.agent.tools if t.name == "read_file")
     first = s.agent.tools.invoke(read, {"path": "part0.txt"})
@@ -437,7 +437,7 @@ def test_a_file_read_again_after_its_result_was_cleared_returns_its_text(tmp_pat
     s.on_event("microcompact", MicroResult())
     assert "row 000" in s.agent.tools.invoke(read, {"path": "part0.txt"})
     assert "unchanged since you read" in s.agent.tools.invoke(read, {"path": "part0.txt"})       # and it is tracked again
-    from harness.context.compact import Compaction
+    from opengo.context.compact import Compaction
     s.on_event("compact", Compaction("Done: x", 3, 900, 300))
     assert "row 000" in s.agent.tools.invoke(read, {"path": "part0.txt"})
 
@@ -505,7 +505,7 @@ def test_the_agent_clears_at_the_start_of_each_request_and_the_setting_turns_it_
 
 
 def test_the_chat_log_replays_to_the_same_cleared_conversation(tmp_path, monkeypatch):
-    from harness.chats import replay
+    from opengo.chats import replay
     s = make_session(tmp_path, monkeypatch, context_window=100_000)
     s.agent.provider = ScriptedProvider([item for r in range(3) for item in (
         tool_calls(ToolCall(f"a{r}", "read_file", {"path": f"part{r}.txt"})), tool_calls(ToolCall(f"b{r}", "read_file", {"path": f"part{r + 1}.txt"})), text(f"done {r}"))])

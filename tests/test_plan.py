@@ -3,11 +3,11 @@ import os
 
 import pytest
 
-from harness import config
-from harness.commands import Send, load_commands
-from harness.config import Settings
-from harness.messages import ToolCall
-from harness.plan import (
+from opengo import config
+from opengo.commands import Send, load_commands
+from opengo.config import Settings
+from opengo.messages import ToolCall
+from opengo.plan import (
     CHOICES,
     IMPLEMENT,
     MAX_PLAN_CHARS,
@@ -21,12 +21,12 @@ from harness.plan import (
     steps,
     title_of,
 )
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.session import Session
-from harness.tools.base import tool
-from harness.tools.registry import ToolRegistry
-from harness.tui.plain import PlainUI
-from harness.workspace import Workspace
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.session import Session
+from opengo.tools.base import tool
+from opengo.tools.registry import ToolRegistry
+from opengo.tui.plain import PlainUI
+from opengo.workspace import Workspace
 
 PLAN = """Goal: fix the subtotal bug.
 1. Edit shop/cart.py: multiply price by quantity in subtotal().
@@ -160,7 +160,7 @@ def make_session(tmp_path, monkeypatch, mode="default", files=None, ui=None, **s
     root.mkdir(parents=True, exist_ok=True)
     for name, content in (files or {}).items():
         (root / name).write_text(content, encoding="utf-8")
-    from harness.security.trust import set_trusted
+    from opengo.security.trust import set_trusted
     set_trusted(root, config.USER_DIR, True)
     base = {"save_chats": False, "auto_memory": "off", "journal": "off", "file_history": False, "permission_mode": mode, "plan_steps": True}  # the split-and-prove build; stage H's default has its own tests
     s = Session(Settings(**(base | settings)), Workspace(root), ui or Quiet(), NoApprover())
@@ -423,7 +423,7 @@ def test_the_terminal_runs_the_follow_up_at_once(tmp_path, monkeypatch):
     from contextlib import nullcontext
     from types import SimpleNamespace
 
-    from harness import cli
+    from opengo import cli
     s = make_session(tmp_path, monkeypatch, mode="plan", files={"cart.py": "x = 1\n"})
     s.ui.answers = ["a"]
     s.agent.provider = ScriptedProvider([text(ANSWER), tool_calls(ToolCall("w", "write_file", {"path": "done.txt", "content": "ok"})),
@@ -467,7 +467,7 @@ def test_the_mode_command_also_remembers_for_plan_off(tmp_path, monkeypatch):
 
 
 def test_the_terminal_sends_what_the_command_returns(tmp_path, monkeypatch):
-    from harness import cli
+    from opengo import cli
     s = make_session(tmp_path, monkeypatch)
     sent = []
     monkeypatch.setattr(cli, "run_turn", lambda session, watcher, message: sent.append(message))
@@ -563,7 +563,7 @@ def carry_out(tmp_path, monkeypatch, *replies, key="a", **settings):
     from contextlib import nullcontext
     from types import SimpleNamespace
 
-    from harness import cli
+    from opengo import cli
     s = make_session(tmp_path, monkeypatch, mode="plan", **settings)
     s.ui.answers = [key]
     s.agent.provider = ScriptedProvider(list(replies))
@@ -646,7 +646,7 @@ def test_topics_are_split_into_steps_that_are_proved(tmp_path, monkeypatch):
     from contextlib import nullcontext
     from types import SimpleNamespace
 
-    from harness import cli
+    from opengo import cli
     cli.run_turn(s, SimpleNamespace(watching=nullcontext), "build a tiny git")
     asked = [m.content for m in s.agent.messages if m.role == "user" and m.checkpoint]
     assert [a[:11] for a in asked[1:]] == ["Step 1 of 3", "Step 2 of 3", "Step 3 of 3", "All 3 steps"] and "Prove it with: python minigit.py init" in asked[1]
@@ -685,7 +685,7 @@ def test_after_the_plan_ends_the_mode_goes_back_to_default_but_every_step_ran_wi
     from contextlib import nullcontext
     from types import SimpleNamespace
 
-    from harness import cli
+    from opengo import cli
     s = make_session(tmp_path, monkeypatch, mode="plan")
     seen = watch_modes(s)
     s.ui.answers = ["a"]
@@ -699,12 +699,12 @@ def test_a_plan_with_no_steps_still_runs_its_implement_request_with_the_approved
     from contextlib import nullcontext
     from types import SimpleNamespace
 
-    from harness import cli
+    from opengo import cli
     s = make_session(tmp_path, monkeypatch, mode="plan")
     seen = watch_modes(s)
     s.ui.answers = ["a"]
     s.agent.provider = ScriptedProvider([text("Goal: tidy up\n\n- delete the old file\n- rename the folder\n- fix the imports"), text("Done.")])
-    monkeypatch.setattr("harness.session.looks_like_plan", lambda answer: True)
+    monkeypatch.setattr("opengo.session.looks_like_plan", lambda answer: True)
     cli.run_turn(s, SimpleNamespace(watching=nullcontext), "plan it")
     assert seen == ["plan", "accept-edits"] and s.permissions.mode == "default"
 
@@ -713,7 +713,7 @@ def test_a_plan_approved_inside_a_turn_with_exit_plan_mode_also_ends(tmp_path, m
     from contextlib import nullcontext
     from types import SimpleNamespace
 
-    from harness import cli
+    from opengo import cli
     s = make_session(tmp_path, monkeypatch, mode="plan")
     s.ui.answers = ["a"]
     s.agent.provider = ScriptedProvider([tool_calls(ToolCall("p", "exit_plan_mode", {"plan": PLAN})), *(text("ok") for _ in range(16))])
@@ -726,7 +726,7 @@ def test_it_never_goes_to_a_looser_mode_than_the_one_before_the_plan(tmp_path, m
     from contextlib import nullcontext
     from types import SimpleNamespace
 
-    from harness import cli
+    from opengo import cli
     s = make_session(tmp_path, monkeypatch, mode=before)
     s.enter_plan()
     s.ui.answers = ["a"]
@@ -748,7 +748,7 @@ def test_stopping_the_plan_also_goes_back(tmp_path, monkeypatch, how):
     from contextlib import nullcontext
     from types import SimpleNamespace
 
-    from harness import cli
+    from opengo import cli
     s = make_session(tmp_path, monkeypatch, mode="plan")
     s.ui.answers = ["a"]
     calls = []

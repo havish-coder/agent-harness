@@ -1,9 +1,9 @@
 """Lesson 10: read_file returns numbered, bounded, honest output."""
 import pytest
 
-from harness.tools import fs
-from harness.tools.fs import UNCHANGED, make_fs_tools, workspace_snapshot
-from harness.workspace import Workspace
+from opengo.tools import fs
+from opengo.tools.fs import UNCHANGED, make_fs_tools, workspace_snapshot
+from opengo.workspace import Workspace
 
 
 @pytest.fixture

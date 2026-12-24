@@ -6,20 +6,20 @@ from pathlib import Path
 import httpx
 import pytest
 
-from harness import config
-from harness.agent import NO_APPROVER, Agent
-from harness.cli import ask_trust, trust_question
-from harness.commands import load_commands
-from harness.config import Settings
-from harness.messages import ToolCall
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.security.permissions import Permissions
-from harness.security.trust import is_answered, is_trusted
-from harness.session import Session
-from harness.tools import default_tools
-from harness.tui.plain import PlainApprover, PlainUI
-from harness.web.server import Hub, WebApprover, WebUI, start
-from harness.workspace import Workspace
+from opengo import config
+from opengo.agent import NO_APPROVER, Agent
+from opengo.cli import ask_trust, trust_question
+from opengo.commands import load_commands
+from opengo.config import Settings
+from opengo.messages import ToolCall
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.security.permissions import Permissions
+from opengo.security.trust import is_answered, is_trusted
+from opengo.session import Session
+from opengo.tools import default_tools
+from opengo.tui.plain import PlainApprover, PlainUI
+from opengo.web.server import Hub, WebApprover, WebUI, start
+from opengo.workspace import Workspace
 
 OFF = {"save_chats": False, "auto_memory": "off", "journal": "off", "file_history": False, "todo": False}
 
@@ -115,7 +115,7 @@ def test_untrust_command_is_an_answer_too(project):
 
 
 def test_trust_flag_helper_does_not_save(project):
-    from harness.commands import apply_trust
+    from opengo.commands import apply_trust
     s = make(project)
     apply_trust(s, True, save=False)
     assert s.permissions.taint.trusted and not is_trusted(project, config.USER_DIR)

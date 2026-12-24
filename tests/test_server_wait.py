@@ -4,10 +4,10 @@ import random
 import httpx
 import pytest
 
-from harness.messages import Message
-from harness.providers.base import ProviderError
-from harness.providers.openai_compat import http_error, server_wait
-from harness.providers.retry import RetryingProvider
+from opengo.messages import Message
+from opengo.providers.base import ProviderError
+from opengo.providers.openai_compat import http_error, server_wait
+from opengo.providers.retry import RetryingProvider
 
 GEMINI_429 = """[{
   "error": {

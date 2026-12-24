@@ -7,13 +7,13 @@ from pathlib import Path
 import httpx
 import pytest
 
-from harness.context.windows import resolve_window
-from harness.headless import HeadlessUI
-from harness.messages import Message
-from harness.providers.base import ProviderError, TextDelta, ThinkingDelta
-from harness.providers.factory import KEY_NAMES, KeyHostError, list_models, make_provider
-from harness.providers.openai_compat import OpenAICompatProvider
-from harness.providers.retry import RetryNotice
+from opengo.context.windows import resolve_window
+from opengo.headless import HeadlessUI
+from opengo.messages import Message
+from opengo.providers.base import ProviderError, TextDelta, ThinkingDelta
+from opengo.providers.factory import KEY_NAMES, KeyHostError, list_models, make_provider
+from opengo.providers.openai_compat import OpenAICompatProvider
+from opengo.providers.retry import RetryNotice
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import model_speed  # noqa: E402

@@ -30,8 +30,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 from agent_eval import make_home, trace  # noqa: E402
 
-from harness.config import load_dotenv  # noqa: E402
-from harness.tools.shell import kill_tree  # noqa: E402
+from opengo.config import load_dotenv  # noqa: E402
+from opengo.tools.shell import kill_tree  # noqa: E402
 
 EVALS = ROOT / "evals"
 SILENT = 45                          # seconds without an event at the time limit: the model's server was the one we waited for
@@ -115,14 +115,14 @@ def run_one(scenario: dict, code: str, timeout: int, extra: dict) -> dict:
         home = make_home(ws, True)
         env = os.environ | {"PYTHONPATH": str(code), "PYTHONUTF8": "1", "HARNESS_HOME": str(home)} | extra
         mode = ["--mode", scenario["mode"]] if "mode" in scenario else ["--yes"]
-        cmd = [sys.executable, "-c", "from harness.cli import main; main()", "-p", scenario["prompt"], *mode, "--output-format", "stream-json"]
+        cmd = [sys.executable, "-c", "from opengo.cli import main; main()", "-p", scenario["prompt"], *mode, "--output-format", "stream-json"]
         start = time.time()
         out, err, late, waited = watch(cmd, ws, env, timeout)
         secs = time.time() - start
         shutil.rmtree(home, ignore_errors=True)
         t = trace(out)
         wrong = grade(scenario, ws, t["answer"])
-        proof = next((m[1].lower() for m in re.finditer(r'"text": "[✓✗] (Proved|Not proved):', out)), "")      # the harness's own line (harness/fixproof.py)
+        proof = next((m[1].lower() for m in re.finditer(r'"text": "[✓✗] (Proved|Not proved):', out)), "")      # the harness's own line (opengo/fixproof.py)
         if late:
             wrong.append(f"stopped after {timeout} s; {waited}" + (f"; {err.strip().splitlines()[-1][:160]}" if err.strip() else ""))
         refused = not late and not t["steps"] and t["stop"] in (None, "error")      # no reply at all (a wrong model name, a bad key): not the model's result
@@ -158,7 +158,7 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
     code = Path(args.code).resolve()                       # a run starts in another folder, so a relative path would point nowhere
-    if not (code / "harness" / "cli.py").is_file():
+    if not (code / "opengo" / "cli.py").is_file():
         print(f"no harness in {code}")
         return 2
     load_dotenv(ROOT)                                      # your saved keys: the throwaway home has none

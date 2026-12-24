@@ -3,13 +3,13 @@ import json
 
 import httpx
 
-from harness.agent import LOOP_NOTE, MAX_LOOPS, Agent
-from harness.messages import Message, Reply, Usage
-from harness.providers.anthropic import AnthropicProvider
-from harness.providers.base import LOOP_MARK, TextDelta, looping
-from harness.providers.fake import ScriptedProvider, text
-from harness.providers.ollama import OllamaProvider
-from harness.providers.openai_compat import OpenAICompatProvider
+from opengo.agent import LOOP_NOTE, MAX_LOOPS, Agent
+from opengo.messages import Message, Reply, Usage
+from opengo.providers.anthropic import AnthropicProvider
+from opengo.providers.base import LOOP_MARK, TextDelta, looping
+from opengo.providers.fake import ScriptedProvider, text
+from opengo.providers.ollama import OllamaProvider
+from opengo.providers.openai_compat import OpenAICompatProvider
 
 FUNCTION = "".join(f"    step_{i} = load(objects, {i})\n" for i in range(40))          # 1,200 characters, none of it a repeat
 
@@ -92,9 +92,9 @@ def test_a_normal_stream_is_untouched():
 
 
 def test_the_same_call_four_times_ends_the_request():
-    from harness.messages import ToolCall
-    from harness.providers.fake import tool_calls
-    from harness.tools.base import tool
+    from opengo.messages import ToolCall
+    from opengo.providers.fake import tool_calls
+    from opengo.tools.base import tool
 
     @tool(read_only=True)
     def look(path: str) -> str:

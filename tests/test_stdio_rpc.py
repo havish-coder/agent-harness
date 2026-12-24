@@ -1,4 +1,4 @@
-"""The stdio JSON-RPC server side (harness/stdio_rpc.py), over in-memory pipes, plus the rule that a child never inherits our stdin."""
+"""The stdio JSON-RPC server side (opengo/stdio_rpc.py), over in-memory pipes, plus the rule that a child never inherits our stdin."""
 import json
 import os
 import subprocess
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from harness.stdio_rpc import INVALID_PARAMS, Closed, Rpc, RpcError
+from opengo.stdio_rpc import INVALID_PARAMS, Closed, Rpc, RpcError
 from tests.test_shell_tool import py
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -142,8 +142,8 @@ def test_notifications_from_two_threads_never_interleave(wire):
 def test_a_child_of_run_shell_does_not_inherit_stdin(tmp_path):
     """Run in a process whose stdin holds a message: the shell child must see none of it, and the parent must still be able to read all of it."""
     code = ("import sys\n"
-            "from harness.tools.shell import make_shell_tools\n"
-            "from harness.workspace import Workspace\n"
+            "from opengo.tools.shell import make_shell_tools\n"
+            "from opengo.workspace import Workspace\n"
             "run = {t.name: t for t in make_shell_tools(Workspace(sys.argv[1]))}['run_shell'].fn\n"
             "out = run(command=sys.argv[2])\n"
             "print('CHILD', 'MESSAGE' in out)\n"

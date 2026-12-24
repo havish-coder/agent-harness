@@ -3,7 +3,7 @@ from typing import Literal
 
 import pytest
 
-from harness.tools.base import Tool, parameters_schema, tool
+from opengo.tools.base import Tool, parameters_schema, tool
 
 
 def test_schema_from_hints_and_docstring():

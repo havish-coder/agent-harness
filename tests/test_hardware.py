@@ -1,6 +1,6 @@
 """Lesson 59: sizing the context window from the GPU's memory and the model's shape. No GPU or Ollama needed: their answers are faked."""
-from harness.context import hardware
-from harness.context.hardware import (
+from opengo.context import hardware
+from opengo.context.hardware import (
     CEILING,
     FLOOR,
     ModelFacts,
@@ -88,8 +88,8 @@ def test_what_cant_be_found_out_gives_8k():
 # --- the window in a session (Lesson 59) -------------------------------------------------------------------------------
 
 def test_resolve_window_by_provider(monkeypatch, tmp_path):
-    from harness import config
-    from harness.context import windows
+    from opengo import config
+    from opengo.context import windows
     monkeypatch.setattr(config, "USER_DIR", tmp_path)                  # no saved measurement of a real model may answer instead
     assert windows.resolve_window("ollama", "m", 20_000) == (20_000, "set to 20,000")                     # a number always wins
     assert windows.resolve_window("ollama", "m", "auto", "http://gpu-box.lan:11434")[0] == FLOOR          # another computer: not measured
@@ -108,14 +108,14 @@ def test_resolve_window_by_provider(monkeypatch, tmp_path):
 
 
 def test_the_window_changes_while_the_chat_goes_on(tmp_path, monkeypatch):
-    from harness import config
-    from harness.commands import load_commands
-    from harness.config import Settings
-    from harness.context import windows
-    from harness.context.prompt import PROMPT_SHARE
-    from harness.session import Session
-    from harness.tui.plain import PlainUI
-    from harness.workspace import Workspace
+    from opengo import config
+    from opengo.commands import load_commands
+    from opengo.config import Settings
+    from opengo.context import windows
+    from opengo.context.prompt import PROMPT_SHARE
+    from opengo.session import Session
+    from opengo.tui.plain import PlainUI
+    from opengo.workspace import Workspace
     monkeypatch.setattr(config, "USER_DIR", tmp_path / "home")
     s = Session(Settings(save_chats=False, auto_memory="off", journal="off"), Workspace(tmp_path), PlainUI(), None)
     assert s.window == 8192 and s.provider.inner.options["num_ctx"] == 8192 and "auto" in s.window_reason
@@ -137,13 +137,13 @@ def test_the_window_changes_while_the_chat_goes_on(tmp_path, monkeypatch):
 
 def test_a_smaller_window_mid_chat_clears_old_results_instead_of_stopping(tmp_path, monkeypatch):
     """/window 8192 under a conversation that has outgrown it: the next request makes room and goes on (the context guide says so)."""
-    from harness import config
-    from harness.config import Settings
-    from harness.messages import ToolCall
-    from harness.providers.fake import ScriptedProvider, text, tool_calls
-    from harness.session import Session
-    from harness.tui.plain import PlainUI
-    from harness.workspace import Workspace
+    from opengo import config
+    from opengo.config import Settings
+    from opengo.messages import ToolCall
+    from opengo.providers.fake import ScriptedProvider, text, tool_calls
+    from opengo.session import Session
+    from opengo.tui.plain import PlainUI
+    from opengo.workspace import Workspace
     monkeypatch.setattr(config, "USER_DIR", tmp_path / "home")
     for n in range(6):
         (tmp_path / f"part{n}.txt").write_text("".join(f"row {i:03}: value {(i * 7919 + n) % 99991:05} ok\n" for i in range(75)), encoding="utf-8")

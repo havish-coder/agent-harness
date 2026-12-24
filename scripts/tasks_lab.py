@@ -26,14 +26,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from todo_lab import REPO, SaysYes  # noqa: E402
 
-from harness import config  # noqa: E402
-from harness.config import Settings  # noqa: E402
-from harness.providers.fake import committed_copy  # noqa: E402
-from harness.security.trust import set_trusted  # noqa: E402
-from harness.session import Session  # noqa: E402
-from harness.tools.shell import detect_shell  # noqa: E402
-from harness.tui.plain import PlainUI  # noqa: E402
-from harness.workspace import Workspace  # noqa: E402
+from opengo import config  # noqa: E402
+from opengo.config import Settings  # noqa: E402
+from opengo.providers.fake import committed_copy  # noqa: E402
+from opengo.security.trust import set_trusted  # noqa: E402
+from opengo.session import Session  # noqa: E402
+from opengo.tools.shell import detect_shell  # noqa: E402
+from opengo.tui.plain import PlainUI  # noqa: E402
+from opengo.workspace import Workspace  # noqa: E402
 
 SLOW = "python -c \"import time; time.sleep(25); print('build ok')\""
 PROMPTS = {
@@ -54,8 +54,8 @@ class Quiet(PlainUI):
 
 
 def latency() -> None:
-    from harness.tasks import TaskManager
-    from harness.tools.shell import run_command
+    from opengo.tasks import TaskManager
+    from opengo.tools.shell import run_command
     home = Path(tempfile.mkdtemp())
     try:
         shell, cwd = detect_shell(), home

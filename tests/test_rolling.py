@@ -6,23 +6,23 @@ from types import SimpleNamespace
 
 import pytest
 
-from harness import config
-from harness.agent import Agent
-from harness.chats import replay
-from harness.cli import handle_line
-from harness.commands import load_commands
-from harness.config import Settings
-from harness.context.compact import is_summary
-from harness.context.rolling import DIGEST_NOTE, FOLD_NOTE, Roll, Rolling, describe
-from harness.context.tokens import ContextBudget, estimate_tokens, message_tokens
-from harness.messages import Message, Reply, ToolCall, Usage
-from harness.providers.base import TextDelta
-from harness.security.taint import Taint
-from harness.session import Session
-from harness.tools.base import tool
-from harness.tui.plain import PlainApprover, PlainUI
-from harness.web.server import Hub, WebApp, WebUI
-from harness.workspace import Workspace
+from opengo import config
+from opengo.agent import Agent
+from opengo.chats import replay
+from opengo.cli import handle_line
+from opengo.commands import load_commands
+from opengo.config import Settings
+from opengo.context.compact import is_summary
+from opengo.context.rolling import DIGEST_NOTE, FOLD_NOTE, Roll, Rolling, describe
+from opengo.context.tokens import ContextBudget, estimate_tokens, message_tokens
+from opengo.messages import Message, Reply, ToolCall, Usage
+from opengo.providers.base import TextDelta
+from opengo.security.taint import Taint
+from opengo.session import Session
+from opengo.tools.base import tool
+from opengo.tui.plain import PlainApprover, PlainUI
+from opengo.web.server import Hub, WebApp, WebUI
+from opengo.workspace import Workspace
 
 NOTE = DIGEST_NOTE.split("{")[0]            # how a digest request begins
 
@@ -378,7 +378,7 @@ def test_the_web_worker_shares_the_lock(tmp_path, monkeypatch):
 
 def test_the_journal_checkpoint_waits_for_the_lock(tmp_path, monkeypatch):
     called = []
-    monkeypatch.setattr("harness.session.update_journal", lambda *a, **k: called.append(1) or SimpleNamespace(ok=False, reason="stub"))
+    monkeypatch.setattr("opengo.session.update_journal", lambda *a, **k: called.append(1) or SimpleNamespace(ok=False, reason="stub"))
     s = make_session(tmp_path, monkeypatch, journal="on")
     with s.gpu_lock:
         t = threading.Thread(target=lambda: s.checkpoint("test"), daemon=True)

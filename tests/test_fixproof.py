@@ -1,13 +1,13 @@
 """A fix is proved when the same test failed before it, passes after it, and is still the same test. The harness runs it; the model's word is not asked."""
 import pytest
 
-from harness import fixproof
-from harness.fixproof import FixProof, is_test_command, is_test_file, judge, line, reason, without_fix
-from harness.messages import ToolCall
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.security.permissions import CHANGES, Decision
-from harness.tui.plain import PlainUI
-from harness.web.server import event_json
+from opengo import fixproof
+from opengo.fixproof import FixProof, is_test_command, is_test_file, judge, line, reason, without_fix
+from opengo.messages import ToolCall
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.security.permissions import CHANGES, Decision
+from opengo.tui.plain import PlainUI
+from opengo.web.server import event_json
 from tests.test_plan import make_session
 from tests.test_proof_flow import Rec
 
@@ -194,7 +194,7 @@ def test_a_model_that_edits_first_still_gets_its_proof(tmp_path, monkeypatch):
 
 
 def test_the_copy_is_only_for_reported_bugs_and_never_beside_a_sandbox(tmp_path, monkeypatch):
-    monkeypatch.setattr("harness.session.without_fix", lambda *a: pytest.fail("ran"))
+    monkeypatch.setattr("opengo.session.without_fix", lambda *a: pytest.fail("ran"))
     assert fix(tmp_path / "a", monkeypatch, *edit(), shell(), text("Done."), ask="make add return the sum")[1] == []
     s = fix(tmp_path / "b", monkeypatch, text("Hello."), ask="fix calc.py")[0]
     s.sandbox, s.fix = object(), FixProof(changed=["calc.py"], passing=COMMAND)

@@ -5,11 +5,11 @@ from types import SimpleNamespace
 import pytest
 from rich.console import Console
 
-from harness import config
-from harness.agent import Agent
-from harness.commands import load_commands
-from harness.config import Settings
-from harness.context.compact import (
+from opengo import config
+from opengo.agent import Agent
+from opengo.commands import load_commands
+from opengo.config import Settings
+from opengo.context.compact import (
     CONTINUE_NOTE,
     RESULT_CAPS,
     SUMMARY_START,
@@ -25,16 +25,16 @@ from harness.context.compact import (
     summarise,
     summary_budget,
 )
-from harness.context.tokens import ContextBudget, estimate_tokens, message_tokens
-from harness.messages import Message, Reply, ToolCall, Usage
-from harness.providers.base import ProviderError
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.security.taint import Taint
-from harness.session import Session
-from harness.tools.base import tool
-from harness.tui.plain import PlainApprover, PlainUI
-from harness.tui.rich_ui import RichUI
-from harness.workspace import Workspace
+from opengo.context.tokens import ContextBudget, estimate_tokens, message_tokens
+from opengo.messages import Message, Reply, ToolCall, Usage
+from opengo.providers.base import ProviderError
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.security.taint import Taint
+from opengo.session import Session
+from opengo.tools.base import tool
+from opengo.tui.plain import PlainApprover, PlainUI
+from opengo.tui.rich_ui import RichUI
+from opengo.workspace import Workspace
 
 
 def filler(tokens: int) -> str:
@@ -345,7 +345,7 @@ def test_an_error_after_a_summary_rolls_the_turn_back_to_just_after_it():
 
 def test_microcompaction_still_comes_first(tmp_path):
     """Results of tools that can be asked again are cleared before any model call is spent on a summary."""
-    from harness.tools import default_tools
+    from opengo.tools import default_tools
     ws = Workspace(tmp_path)
     rows = "\n".join(f"row {i:03}: value {i * 7919 % 100000:05} status ok" for i in range(130))
     for n in range(6):
@@ -488,7 +488,7 @@ def test_both_terminals_announce_a_summary(capsys):
 
 def test_automatic_summaries_stop_after_three_failures_in_a_row():
     """A model that can't summarise would otherwise be asked again before every step (a real harness measured thousands)."""
-    from harness.context.compact import MAX_FAILURES
+    from opengo.context.compact import MAX_FAILURES
     agent, provider, events = make_agent([], conversation(8))
     for _ in range(MAX_FAILURES):
         assert agent.compact() is None
@@ -544,7 +544,7 @@ def test_an_overflow_makes_room_and_the_call_is_tried_again():
 
 
 def test_an_overflow_with_microcompact_alone_clears_and_retries(tmp_path):
-    from harness.tools import default_tools
+    from opengo.tools import default_tools
     agent, events = overflow_agent(1, [text("the answer")], default_tools(Workspace(tmp_path)), microcompact=True)
     assert agent.run("go") == "the answer" and "overflow_retry" in events and agent.compactions == 0
 
@@ -709,7 +709,7 @@ def test_both_terminals_and_the_web_say_when_a_summary_may_have_lost_detail(caps
     console = Console(file=io.StringIO(), record=True, force_terminal=True, width=120, color_system=None, legacy_windows=False)
     RichUI(console, spinner=False)("compact", done)
     assert "the summary may have lost detail: a wrong citation was left out" in console.export_text()
-    from harness.web.server import event_json
+    from opengo.web.server import event_json
     note = event_json("compact", done)
     assert note["warn"] and "may have lost detail: a wrong citation" in note["text"]
     assert not event_json("compact", Compaction("Done: x", 12, 6_200, 2_100))["warn"]

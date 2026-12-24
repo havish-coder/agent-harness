@@ -1,6 +1,6 @@
 """/btw: a side question answered from the conversation so far, kept nowhere."""
-from harness.commands import load_commands
-from harness.messages import Message, Reply, ToolCall, Usage
+from opengo.commands import load_commands
+from opengo.messages import Message, Reply, ToolCall, Usage
 from tests.test_proof_flow import Rec, make_session
 
 

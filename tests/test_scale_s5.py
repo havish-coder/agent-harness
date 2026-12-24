@@ -10,20 +10,20 @@ from pathlib import Path
 
 import pytest
 
-from harness import cli, lockfile
-from harness.audit import AuditLog, verify
-from harness.chats import ChatLocked, ChatStore
-from harness.graph import index
-from harness.graph.index import connect, update
-from harness.tools.registry import ToolRegistry
-from harness.web import server as web_server
+from opengo import cli, lockfile
+from opengo.audit import AuditLog, verify
+from opengo.chats import ChatLocked, ChatStore
+from opengo.graph import index
+from opengo.graph.index import connect, update
+from opengo.tools.registry import ToolRegistry
+from opengo.web import server as web_server
 
 ROOT = str(Path(__file__).resolve().parent.parent)
 
 
 def hold(path):
     """A second process that holds the lock on `path` until it is killed."""
-    code = "import os, sys, time; from pathlib import Path; from harness import lockfile; assert lockfile.acquire(Path(sys.argv[1])); print('ready', os.getpid(), flush=True); time.sleep(60)"
+    code = "import os, sys, time; from pathlib import Path; from opengo import lockfile; assert lockfile.acquire(Path(sys.argv[1])); print('ready', os.getpid(), flush=True); time.sleep(60)"
     child = subprocess.Popen([sys.executable, "-c", code, str(path)], cwd=ROOT, stdout=subprocess.PIPE, text=True)
     ready, child.pid_inside = child.stdout.readline().split()           # (a venv's python.exe on Windows starts the real one: kill that)
     assert ready == "ready"
@@ -51,7 +51,7 @@ def test_a_lock_held_by_another_process_is_seen_and_dies_with_it(tmp_path):
 def test_a_lock_is_shared_inside_one_process_and_exclusive_to_others(tmp_path):
     path = tmp_path / "a.lock"
     assert lockfile.acquire(path) and lockfile.acquire(path) and not lockfile.is_locked(path)
-    probe = [sys.executable, "-c", "import sys; from pathlib import Path; from harness import lockfile; sys.exit(lockfile.is_locked(Path(sys.argv[1])))", str(path)]
+    probe = [sys.executable, "-c", "import sys; from pathlib import Path; from opengo import lockfile; sys.exit(lockfile.is_locked(Path(sys.argv[1])))", str(path)]
     lockfile.release(path)
     assert subprocess.run(probe, cwd=ROOT).returncode == 1          # still held once
     lockfile.release(path)
@@ -85,7 +85,7 @@ def test_a_chat_being_written_is_locked_for_other_terminals_and_not_for_this_one
     store = ChatStore(tmp_path / "home", tmp_path / "proj")
     chat = store.new("m")
     chat.write({"t": "title", "title": "x"})
-    probe = [sys.executable, "-c", "import sys; from pathlib import Path; from harness import lockfile; sys.exit(lockfile.is_locked(Path(sys.argv[1])))",
+    probe = [sys.executable, "-c", "import sys; from pathlib import Path; from opengo import lockfile; sys.exit(lockfile.is_locked(Path(sys.argv[1])))",
              str(chat.path.with_suffix(".lock"))]
     assert subprocess.run(probe, cwd=ROOT).returncode == 1
     assert store.find(chat.id).id == chat.id                         # our own chat: /resume of it is fine
@@ -125,7 +125,7 @@ def test_two_logs_on_one_file_write_one_chain(tmp_path):
 
 def test_two_processes_writing_the_audit_log_do_not_fork_the_chain(tmp_path):
     path = tmp_path / "audit" / "2026-11.jsonl"
-    code = ("import sys; from pathlib import Path; from harness.audit import AuditLog\n"
+    code = ("import sys; from pathlib import Path; from opengo.audit import AuditLog\n"
             "log = AuditLog(Path(sys.argv[1]), sys.argv[2])\n"
             "for i in range(40): log.write('decision', n=i)\n")
     procs = [subprocess.Popen([sys.executable, "-c", code, str(path), name], cwd=ROOT) for name in "ab"]
@@ -194,7 +194,7 @@ def test_starting_in_the_home_folder_warns(tmp_path, monkeypatch, capsys):
 
 
 def test_graph_build_defaults_to_the_current_folder(repo, monkeypatch, capsys):
-    from harness.graph.cli import main
+    from opengo.graph.cli import main
     monkeypatch.chdir(repo)
     assert main(["build"]) == 0 and "1 files" in capsys.readouterr().out
     assert main(["build"]) == 0                                       # a second run is fine too
@@ -203,11 +203,11 @@ def test_graph_build_defaults_to_the_current_folder(repo, monkeypatch, capsys):
 # --- the web port ------------------------------------------------------------------------------
 
 def test_a_taken_default_port_falls_back_to_a_free_one_but_a_chosen_port_is_an_error(tmp_path, monkeypatch):
-    from harness import config
-    from harness.config import Settings
-    from harness.session import Session
-    from harness.tui.plain import PlainUI
-    from harness.workspace import Workspace
+    from opengo import config
+    from opengo.config import Settings
+    from opengo.session import Session
+    from opengo.tui.plain import PlainUI
+    from opengo.workspace import Workspace
     monkeypatch.setattr(config, "USER_DIR", tmp_path / "home")
     (tmp_path / "proj").mkdir()
     session = Session(Settings(save_chats=False, auto_memory="off", journal="off", file_history=False), Workspace(tmp_path / "proj"), PlainUI(), None)

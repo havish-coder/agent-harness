@@ -1,13 +1,13 @@
 """'Stuck' is the same ERROR coming back, not the same arguments: a small model rewrites its code and gets the same failure."""
 import pytest
 
-from harness import cli
-from harness.agent import MAX_SAME_ERROR, SAME_ERROR_NOTE, Agent
-from harness.messages import ToolCall
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.security.taint import fence
-from harness.stuck import failure_signature
-from harness.tools.base import tool
+from opengo import cli
+from opengo.agent import MAX_SAME_ERROR, SAME_ERROR_NOTE, Agent
+from opengo.messages import ToolCall
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.security.taint import fence
+from opengo.stuck import failure_signature
+from opengo.tools.base import tool
 from tests.test_proof_flow import WATCH, drive, program, step
 
 # --- the signature ------------------------------------------------------------------------------------------------------------------

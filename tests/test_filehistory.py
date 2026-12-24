@@ -5,18 +5,18 @@ import time
 
 import pytest
 
-from harness import config
-from harness import filehistory as fh
-from harness.chats import replay
-from harness.commands import load_commands
-from harness.config import ConfigError, Settings, load_settings
-from harness.filehistory import FileHistory, clean_name, digest, line_counts, listing, outcome_text, parse_log
-from harness.messages import Message, ToolCall, message_from_dict, message_to_dict
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.session import Session
-from harness.tools.edit import EditError, make_edit_tools
-from harness.tui.plain import PlainApprover, PlainUI
-from harness.workspace import Workspace
+from opengo import config
+from opengo import filehistory as fh
+from opengo.chats import replay
+from opengo.commands import load_commands
+from opengo.config import ConfigError, Settings, load_settings
+from opengo.filehistory import FileHistory, clean_name, digest, line_counts, listing, outcome_text, parse_log
+from opengo.messages import Message, ToolCall, message_from_dict, message_to_dict
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.session import Session
+from opengo.tools.edit import EditError, make_edit_tools
+from opengo.tui.plain import PlainApprover, PlainUI
+from opengo.workspace import Workspace
 
 
 @pytest.fixture
@@ -403,7 +403,7 @@ def edit_tools(ws, hist):
 
 
 def mark_read(ws, rel):
-    from harness.tools.fs import read_lines
+    from opengo.tools.fs import read_lines
     read_lines(ws, rel)
 
 
@@ -479,7 +479,7 @@ def make_session(tmp_path, monkeypatch, files=None, **settings):
     for name, content in (files or {}).items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text(content, encoding="utf-8")
-    from harness.security.trust import set_trusted
+    from opengo.security.trust import set_trusted
     set_trusted(root, config.USER_DIR, True)
     base = {"save_chats": False, "auto_memory": "off", "journal": "off", "permission_mode": "bypass"}
     s = Session(Settings(**(base | settings)), Workspace(root), Quiet(), PlainApprover())

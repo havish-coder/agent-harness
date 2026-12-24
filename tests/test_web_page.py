@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 NODE = shutil.which("node")
-SCRIPT = Path(__file__).resolve().parents[1] / "harness" / "web" / "static" / "markdown.js"
+SCRIPT = Path(__file__).resolve().parents[1] / "opengo" / "web" / "static" / "markdown.js"
 RUN = """
 const fs = require("fs"), vm = require("vm");
 const page = {}; vm.createContext(page);
@@ -88,7 +88,7 @@ def test_code_is_highlighted_and_still_escaped():
 
 # --- the run graph's layout (Lesson 60) ----------------------------------------------------------------------------------
 
-GRAPH = Path(__file__).resolve().parents[1] / "harness" / "web" / "static" / "graph.js"
+GRAPH = Path(__file__).resolve().parents[1] / "opengo" / "web" / "static" / "graph.js"
 SCENARIO = """
 const fs = require("fs"), vm = require("vm");
 const page = {}; vm.createContext(page);

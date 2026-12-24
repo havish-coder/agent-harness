@@ -3,14 +3,14 @@ import json
 
 import pytest
 
-from harness.advisor import CAPS, PREFIX, parse
-from harness.commands import load_commands
-from harness.config import load_settings
-from harness.messages import Message, Reply, ToolCall, Usage
-from harness.providers.base import ProviderError
-from harness.providers.factory import KeyHostError
-from harness.providers.fake import ScriptedProvider, text, tool_calls
-from harness.web.server import event_json
+from opengo.advisor import CAPS, PREFIX, parse
+from opengo.commands import load_commands
+from opengo.config import load_settings
+from opengo.messages import Message, Reply, ToolCall, Usage
+from opengo.providers.base import ProviderError
+from opengo.providers.factory import KeyHostError
+from opengo.providers.fake import ScriptedProvider, text, tool_calls
+from opengo.web.server import event_json
 from tests.test_plan import make_session
 from tests.test_proof_flow import Rec
 

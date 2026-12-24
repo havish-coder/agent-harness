@@ -149,7 +149,7 @@ The model reads text. Text results and text resources are passed on; **images, a
 ## What isn't supported
 Servers on the web (Streamable HTTP, OAuth logins), resources and prompts as their own features (a tool may still return a resource), a server
 asking the model questions (sampling), a server asking you questions (elicitation), roots, per-server time limits, and running servers inside
-the [command sandbox](sandbox.md). Each is a later addition to `harness/mcp.py`.
+the [command sandbox](sandbox.md). Each is a later addition to `opengo/mcp.py`.
 
 ## What it measured
 With `qwen3:4b-instruct` (`scripts/mcp_lab.py`, 5 runs per row):

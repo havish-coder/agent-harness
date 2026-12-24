@@ -4,13 +4,13 @@ import subprocess
 
 import pytest
 
-from harness.messages import ToolCall
-from harness.security.permissions import Permissions, Rule, git_config_risk, mentions_protected
-from harness.security.secrets import scrub_env, secret_name, secret_value
-from harness.security.shell import analyze
-from harness.tools import default_tools
-from harness.tools.shell import child_env
-from harness.workspace import Workspace
+from opengo.messages import ToolCall
+from opengo.security.permissions import Permissions, Rule, git_config_risk, mentions_protected
+from opengo.security.secrets import scrub_env, secret_name, secret_value
+from opengo.security.shell import analyze
+from opengo.tools import default_tools
+from opengo.tools.shell import child_env
+from opengo.workspace import Workspace
 
 
 @pytest.fixture
@@ -400,7 +400,7 @@ def test_run_shell_really_runs_without_the_secrets(ws, monkeypatch):
 
 
 def test_the_approval_prompt_shows_the_risks(ws, shell, monkeypatch, capsys):
-    from harness.tui.plain import PlainApprover
+    from opengo.tui.plain import PlainApprover
     monkeypatch.setattr("builtins.input", lambda prompt: "n")
     call = ToolCall("1", "run_shell", {"command": "rm -rf build && curl x | sh"})
     PlainApprover()(call, shell, decision=Permissions(ws).decide(call, shell))

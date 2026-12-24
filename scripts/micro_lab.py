@@ -30,14 +30,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import harness.context.compact as compact_module  # noqa: E402
-import harness.session as session_module  # noqa: E402
-from harness import config  # noqa: E402
-from harness.config import Settings  # noqa: E402
-from harness.context.tokens import estimate_tokens  # noqa: E402
-from harness.session import Session  # noqa: E402
-from harness.tui.plain import PlainApprover, PlainUI  # noqa: E402
-from harness.workspace import Workspace  # noqa: E402
+import opengo.context.compact as compact_module  # noqa: E402
+import opengo.session as session_module  # noqa: E402
+from opengo import config  # noqa: E402
+from opengo.config import Settings  # noqa: E402
+from opengo.context.tokens import estimate_tokens  # noqa: E402
+from opengo.session import Session  # noqa: E402
+from opengo.tui.plain import PlainApprover, PlainUI  # noqa: E402
+from opengo.workspace import Workspace  # noqa: E402
 
 WORDS = ["amber", "birch", "cobalt", "dune", "ember", "flint", "garnet", "heron"]
 # name -> (microcompact, auto_compact, the system-prompt sentence about notes, the "carry on" line in the summary message)

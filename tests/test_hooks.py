@@ -6,11 +6,11 @@ import sys
 
 import pytest
 
-from harness.hooks import HookError, Hooks, check_hooks, collect
-from harness.messages import ToolCall
-from harness.security.permissions import Permissions
-from harness.tools import default_tools
-from harness.workspace import Workspace
+from opengo.hooks import HookError, Hooks, check_hooks, collect
+from opengo.messages import ToolCall
+from opengo.security.permissions import Permissions
+from opengo.tools import default_tools
+from opengo.workspace import Workspace
 
 
 @pytest.fixture

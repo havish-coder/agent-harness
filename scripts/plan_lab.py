@@ -28,13 +28,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from todo_lab import REPO, TASK, SaysYes, parts  # noqa: E402
 
-from harness import config  # noqa: E402
-from harness.config import Settings  # noqa: E402
-from harness.providers.fake import committed_copy  # noqa: E402
-from harness.security.trust import set_trusted  # noqa: E402
-from harness.session import Session  # noqa: E402
-from harness.tui.plain import PlainUI  # noqa: E402
-from harness.workspace import Workspace  # noqa: E402
+from opengo import config  # noqa: E402
+from opengo.config import Settings  # noqa: E402
+from opengo.providers.fake import committed_copy  # noqa: E402
+from opengo.security.trust import set_trusted  # noqa: E402
+from opengo.session import Session  # noqa: E402
+from opengo.tui.plain import PlainUI  # noqa: E402
+from opengo.workspace import Workspace  # noqa: E402
 
 COVERS = ["cart.py", "test", "readme", "changelog", "py.typed", "docstring"]
 

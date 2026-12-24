@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from harness.tools.shell import (
+from opengo.tools.shell import (
     DROPPED,
     KEEP_BYTES,
     OUTPUT_BUDGET,
@@ -14,7 +14,7 @@ from harness.tools.shell import (
     make_shell_tools,
     read_ends,
 )
-from harness.workspace import Workspace
+from opengo.workspace import Workspace
 
 PY = f'"{sys.executable}"' if " " in sys.executable else sys.executable
 if detect_shell().name.startswith(("PowerShell", "Windows PowerShell")):
@@ -88,7 +88,7 @@ def test_description_names_the_shell(tmp_path):
 def test_interrupt_kills_the_command(tmp_path, monkeypatch):
     import subprocess
 
-    from harness.tools import shell as shell_mod
+    from opengo.tools import shell as shell_mod
     made = []
 
     class Interrupting(subprocess.Popen):

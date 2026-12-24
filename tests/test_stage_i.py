@@ -10,9 +10,9 @@ from pathlib import Path
 import httpx
 import pytest
 
-from harness import commands as cmds
-from harness import config
-from harness.config import (
+from opengo import commands as cmds
+from opengo import config
+from opengo.config import (
     Settings,
     forget_key,
     key_source,
@@ -21,16 +21,16 @@ from harness.config import (
     restrict_to_owner,
     save_key,
 )
-from harness.messages import Message, ToolCall
-from harness.providers.base import ProviderError
-from harness.providers.factory import KEY_NAMES, KeyHostError, key_host, list_models, make_provider
-from harness.security.permissions import Permissions, names_key_file
-from harness.security.redact import KNOWN, redact, redacted, register_secret
-from harness.session import Session
-from harness.tools import base as tools_base
-from harness.tools import default_tools
-from harness.web.server import Hub, WebUI
-from harness.workspace import Workspace
+from opengo.messages import Message, ToolCall
+from opengo.providers.base import ProviderError
+from opengo.providers.factory import KEY_NAMES, KeyHostError, key_host, list_models, make_provider
+from opengo.security.permissions import Permissions, names_key_file
+from opengo.security.redact import KNOWN, redact, redacted, register_secret
+from opengo.session import Session
+from opengo.tools import base as tools_base
+from opengo.tools import default_tools
+from opengo.web.server import Hub, WebUI
+from opengo.workspace import Workspace
 from tests.test_web_server import answer, web  # noqa: F401  (the fixture)
 
 KEY = "AIzaSyFAKEFAKEFAKEFAKEFAKEFAKEFAKEFAKE12"      # the shape of a Gemini key
@@ -252,7 +252,7 @@ def test_the_key_route_refuses_while_a_request_runs(web):      # noqa: F811
 
 def test_the_page_lists_models_without_the_key_or_the_servers_words(web, monkeypatch):      # noqa: F811
     w = web([])
-    monkeypatch.setattr("harness.web.server.list_models", lambda provider, *a: ["m1", "m2"] if provider == "gemini" else (_ for _ in ()).throw(
+    monkeypatch.setattr("opengo.web.server.list_models", lambda provider, *a: ["m1", "m2"] if provider == "gemini" else (_ for _ in ()).throw(
         ProviderError("couldn't list models: HTTP 401")))
     assert w.client.get("/api/models?provider=gemini").json() == {"models": ["m1", "m2"]}
     assert w.client.get("/api/models?provider=openai").json() == {"models": [], "error": "couldn't list models: HTTP 401"}
@@ -373,8 +373,8 @@ def test_the_hidden_prompt_of_the_plain_and_rich_terminals(monkeypatch):
 
     from rich.console import Console
 
-    from harness.tui.plain import PlainUI
-    from harness.tui.rich_ui import RichUI
+    from opengo.tui.plain import PlainUI
+    from opengo.tui.rich_ui import RichUI
     monkeypatch.setattr(getpass, "getpass", lambda prompt: f"  {ODD}  ")
     assert PlainUI().ask_secret("key?") == ODD                                          # stripped
     monkeypatch.setattr(getpass, "getpass", lambda prompt: (_ for _ in ()).throw(EOFError()))
@@ -383,13 +383,13 @@ def test_the_hidden_prompt_of_the_plain_and_rich_terminals(monkeypatch):
     console = Console(file=io.StringIO(), force_terminal=True, width=80, color_system=None, legacy_windows=False)
     monkeypatch.setattr(console, "input", lambda prompt="", **k: asked.update(k) or f" {ODD} ")
     assert RichUI(console, spinner=False).ask_secret("key?") == ODD and asked == {"password": True}
-    from harness.web.server import WebUI
+    from opengo.web.server import WebUI
     assert not hasattr(WebUI, "ask_secret")                                              # the page has its own field
 
 
 def test_provider_and_key_lines_are_not_kept_in_the_prompt_history(tmp_path):
     pytest.importorskip("prompt_toolkit")
-    from harness.tui.prompt import quiet_history
+    from opengo.tui.prompt import quiet_history
     history = quiet_history(tmp_path / "history")
     for line in ("hello", "/key gemini", "  /provider gemini x", "/model m"):
         history.append_string(line)
@@ -517,7 +517,7 @@ def test_switching_back_gives_the_old_provider_its_own_window_and_models_again(t
 
 
 def test_earlier_calls_are_priced_by_the_provider_they_ran_on(tmp_path, monkeypatch):
-    from harness.messages import Reply, Usage
+    from opengo.messages import Reply, Usage
     monkeypatch.setenv("GEMINI_API_KEY", KEY)
     s = make_session(tmp_path)
     s.costs.add(Reply(Message("assistant", "x"), "end", Usage(10, 5), model="qwen3:4b-instruct"))
@@ -559,14 +559,14 @@ def test_a_failed_switch_changes_nothing(tmp_path, monkeypatch):
 
 
 def test_a_switch_that_mentions_gemini_signatures_gets_a_hint():
-    from harness.providers.openai_compat import http_error
+    from opengo.providers.openai_compat import http_error
     r = httpx.Response(400, json={"error": {"message": "Function call is missing a thought_signature in functionCall parts"}})
     assert "/compact or /reset" in str(http_error(r))
     assert "/compact" not in str(http_error(httpx.Response(400, json={"error": {"message": "bad"}})))
 
 
 def test_window_reasons_for_the_known_cloud_models():
-    from harness.context.windows import resolve_window
+    from opengo.context.windows import resolve_window
     assert resolve_window("gemini", "gemini-3.5-flash-lite", "auto") == (1_000_000, "auto: 1,000,000 (the model's window)")
     assert resolve_window("anthropic", "claude-sonnet-5-5", "auto")[0] == 1_000_000
     assert resolve_window("gemini", "gemini-3.5-flash-lite", 50_000)[0] == 50_000          # a number you set wins
@@ -575,7 +575,7 @@ def test_window_reasons_for_the_known_cloud_models():
 # --- context_budget: what clearing and summarising are planned against ---------------------------------------------------
 
 def test_the_budget_is_the_whole_window_unless_you_set_a_number():
-    from harness.context.windows import planning_budget
+    from opengo.context.windows import planning_budget
     assert planning_budget(1_000_000) == (1_000_000, "") and planning_budget(32_000) == (32_000, "")
     assert planning_budget(1_000_000, 50_000)[0] == 50_000                # a number is honoured ...
     assert planning_budget(1_000_000, 2_000_000) == (1_000_000, "")       # ... and capped at the window
@@ -605,7 +605,7 @@ def test_a_number_for_the_budget_comes_from_the_settings(tmp_path, monkeypatch):
     assert s.context.window == 20_000
     s.switch_provider("gemini", "gemini-3.5-flash-lite")
     assert s.context.window == 20_000 and s.context.reserve <= 5_000
-    from harness.config import ConfigError, load_settings
+    from opengo.config import ConfigError, load_settings
     (tmp_path / "w").mkdir()
     with pytest.raises(ConfigError, match="context_budget"):
         load_settings(tmp_path / "w", flags={"context_budget": 100}, environ={})

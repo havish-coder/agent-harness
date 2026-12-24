@@ -5,14 +5,14 @@ import sys
 
 import pytest
 
-from harness.context.tokens import estimate_tokens
-from harness.graph import query
-from harness.graph.index import connect, update
-from harness.graph.py import parse
-from harness.mcp import connect as mcp_connect
-from harness.mcp import make_tools
-from harness.tools import default_tools
-from harness.workspace import Workspace
+from opengo.context.tokens import estimate_tokens
+from opengo.graph import query
+from opengo.graph.index import connect, update
+from opengo.graph.py import parse
+from opengo.mcp import connect as mcp_connect
+from opengo.mcp import make_tools
+from opengo.tools import default_tools
+from opengo.workspace import Workspace
 
 FILES = {
     ".gitignore": "secret/\n*.log\n",
@@ -260,7 +260,7 @@ def test_a_tool_refreshes_the_index_for_a_file_made_after_the_last_question(repo
     assert "no symbol" in tools["find_symbol"].fn("late_arrival")                      # builds the index
     (repo / "late.py").write_text("def late_arrival():\n    pass\n", encoding="utf-8")
     assert "no symbol" in tools["find_symbol"].fn("late_arrival")                      # within two seconds: not refreshed yet
-    import harness.graph.tools as graph_tools
+    import opengo.graph.tools as graph_tools
     graph_tools.REFRESH_SECONDS = -1
     try:
         assert "late.py:1" in tools["find_symbol"].fn("late_arrival")
@@ -279,7 +279,7 @@ def test_the_session_offers_the_tools_and_the_prompt_sentence_only_with_the_sett
 # --- MCP -------------------------------------------------------------------------------------------------------------------------
 
 def test_the_graph_server_answers_a_real_mcp_client(repo):
-    spec = {"command": sys.executable, "args": ["-m", "harness.cli", "graph", "serve", "--workspace", str(repo)]}
+    spec = {"command": sys.executable, "args": ["-m", "opengo.cli", "graph", "serve", "--workspace", str(repo)]}
     server = mcp_connect("graph", spec, repo, repo / "logs")
     try:
         assert {t["name"] for t in server.tools} == {"context_for", "find_symbol", "read_symbol", "related", "repo_map"}

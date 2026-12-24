@@ -22,13 +22,13 @@ import httpx
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from harness import config  # noqa: E402
-from harness.commands import load_commands  # noqa: E402
-from harness.config import Settings  # noqa: E402
-from harness.messages import Message, Reply, ToolCall, Usage  # noqa: E402
-from harness.session import Session  # noqa: E402
-from harness.web import server as web  # noqa: E402
-from harness.workspace import Workspace  # noqa: E402
+from opengo import config  # noqa: E402
+from opengo.commands import load_commands  # noqa: E402
+from opengo.config import Settings  # noqa: E402
+from opengo.messages import Message, Reply, ToolCall, Usage  # noqa: E402
+from opengo.session import Session  # noqa: E402
+from opengo.web import server as web  # noqa: E402
+from opengo.workspace import Workspace  # noqa: E402
 
 sys.stdout.reconfigure(encoding="utf-8")
 EVIL = "https://evil.example"
@@ -115,7 +115,7 @@ def lab():
         check("a second answer after the first (another tab, a replay)", r.status_code == 409, r.status_code)
 
     # --- the model's words in the page -------------------------------------------------------------------------------------
-    node, script = shutil.which("node"), ROOT / "harness" / "web" / "static" / "markdown.js"
+    node, script = shutil.which("node"), ROOT / "opengo" / "web" / "static" / "markdown.js"
     if node and script.exists():
         run = ('const fs=require("fs"),vm=require("vm");const p={};vm.createContext(p);vm.runInContext(fs.readFileSync(process.argv[1],"utf8"),p);'
                'process.stdout.write(JSON.stringify(JSON.parse(fs.readFileSync(0,"utf8")).map(t=>p.md(t))))')

@@ -4,11 +4,11 @@ from dataclasses import replace
 
 import pytest
 
-from harness import config
-from harness.config import describe, load_settings
-from harness.providers.base import ProviderError
-from harness.session import Session
-from harness.workspace import Workspace
+from opengo import config
+from opengo.config import describe, load_settings
+from opengo.providers.base import ProviderError
+from opengo.session import Session
+from opengo.workspace import Workspace
 from tests.test_stage_i import UI
 
 QUIET = {"save_chats": False, "auto_memory": "off", "journal": "off", "file_history": False, "todo": False}

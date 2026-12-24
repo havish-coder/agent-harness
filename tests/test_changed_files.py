@@ -3,12 +3,12 @@ import os
 
 import pytest
 
-from harness import config
-from harness.config import Settings
-from harness.security.trust import set_trusted
-from harness.session import Session
-from harness.tui.plain import PlainUI
-from harness.workspace import SEEN_MAX, Workspace
+from opengo import config
+from opengo.config import Settings
+from opengo.security.trust import set_trusted
+from opengo.session import Session
+from opengo.tui.plain import PlainUI
+from opengo.workspace import SEEN_MAX, Workspace
 
 
 class Quiet(PlainUI):
@@ -104,7 +104,7 @@ def test_a_deleted_file_is_skipped(s):
 
 
 def test_the_agent_gets_the_note_between_steps(s):
-    from harness.providers.fake import ScriptedProvider, text
+    from opengo.providers.fake import ScriptedProvider, text
     f = s.ws.root / "a.txt"
     f.write_text("one\n", encoding="utf-8")
     tool(s, "read_file", path="a.txt")
@@ -129,9 +129,9 @@ def make_session(tmp_path, monkeypatch, files=None, **settings):
 
 
 def test_a_rewind_that_restores_a_file_leaves_no_changed_since_you_read_it_note(tmp_path, monkeypatch):
-    from harness.commands import load_commands
-    from harness.messages import ToolCall
-    from harness.providers.fake import ScriptedProvider, text, tool_calls
+    from opengo.commands import load_commands
+    from opengo.messages import ToolCall
+    from opengo.providers.fake import ScriptedProvider, text, tool_calls
     s = make_session(tmp_path, monkeypatch, files={"a.txt": "one\n"}, file_history=True)
     s.agent.provider = ScriptedProvider([tool_calls(ToolCall("r", "read_file", {"path": "a.txt"})),
                                          tool_calls(ToolCall("e", "edit_file", {"path": "a.txt", "old_string": "one", "new_string": "two"})),
@@ -144,8 +144,8 @@ def test_a_rewind_that_restores_a_file_leaves_no_changed_since_you_read_it_note(
 
 
 def test_a_sub_agents_reads_do_not_make_notes_for_the_parent(tmp_path, monkeypatch):
-    from harness.messages import ToolCall
-    from harness.providers.fake import ScriptedProvider, text, tool_calls
+    from opengo.messages import ToolCall
+    from opengo.providers.fake import ScriptedProvider, text, tool_calls
     s = make_session(tmp_path, monkeypatch, files={"secret.txt": "one\n"})
     s.provider.inner = ScriptedProvider([tool_calls(ToolCall("d", "delegate", {"agent": "explore", "task": "look"})),
                                          tool_calls(ToolCall("r", "read_file", {"path": "secret.txt"})),

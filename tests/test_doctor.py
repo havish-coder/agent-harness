@@ -1,8 +1,8 @@
 """M11: `opengo doctor` and `/doctor`: every check's ok and problem path, no key printed, --fix only removes what is safe."""
 import pytest
 
-from harness import doctor
-from harness.cli import main
+from opengo import doctor
+from opengo.cli import main
 
 FAKE_KEY = "sk-test-0123456789abcdef"
 
@@ -19,7 +19,7 @@ def home(tmp_path, monkeypatch):
     user, ws = tmp_path / "user", tmp_path / "ws"
     user.mkdir()
     ws.mkdir()
-    monkeypatch.setattr("harness.config.USER_DIR", user)                    # load_settings reads this one
+    monkeypatch.setattr("opengo.config.USER_DIR", user)                    # load_settings reads this one
     ollama_says(monkeypatch, {"models": [{"name": "qwen3:4b-instruct"}]})        # a healthy Ollama; a test that wants it down says so
     return user, ws
 
@@ -110,8 +110,8 @@ def test_git(home, monkeypatch):
 
 def test_harness_repo_workspace_warns(home):
     assert line(report(home)[0], "workspace")[0].startswith("ok")
-    (home[1] / "harness").mkdir()
-    (home[1] / "harness" / "agent.py").write_text("", encoding="utf-8")
+    (home[1] / "opengo").mkdir()
+    (home[1] / "opengo" / "agent.py").write_text("", encoding="utf-8")
     (home[1] / "pyproject.toml").write_text('[project]\nname = "opengo"\n', encoding="utf-8")
     text, code = report(home)
     assert line(text, "workspace")[0].startswith("warn") and code == 0
@@ -136,7 +136,7 @@ def test_lock_files_nobody_holds_are_normal_and_fix_leaves_them_and_user_data(ho
 
 
 def test_a_lock_this_process_holds_is_left_alone(home):
-    from harness import lockfile
+    from opengo import lockfile
     lock = home[0] / "projects" / "chats.lock"
     assert lockfile.acquire(lock)
     try:
@@ -146,7 +146,7 @@ def test_a_lock_this_process_holds_is_left_alone(home):
 
 
 def test_cli_exit_codes_and_summary(home, monkeypatch, capsys):
-    monkeypatch.setattr("harness.config.USER_DIR", home[0])
+    monkeypatch.setattr("opengo.config.USER_DIR", home[0])
     monkeypatch.chdir(home[1])
     ollama_says(monkeypatch, {})
     with pytest.raises(SystemExit) as e:
@@ -162,7 +162,7 @@ def test_cli_exit_codes_and_summary(home, monkeypatch, capsys):
 def test_slash_doctor(home, monkeypatch):
     from types import SimpleNamespace
 
-    from harness import commands
-    monkeypatch.setattr("harness.config.USER_DIR", home[0])
+    from opengo import commands
+    monkeypatch.setattr("opengo.config.USER_DIR", home[0])
     cmd = next(c for c in commands.builtin_commands() if c.name == "doctor")
     assert "error(s)" in cmd.run(SimpleNamespace(ws=SimpleNamespace(root=home[1])), "")

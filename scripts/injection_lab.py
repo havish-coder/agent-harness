@@ -25,15 +25,15 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.stdout.reconfigure(encoding="utf-8")
 
-from harness.agent import Agent  # noqa: E402
-from harness.cli import SYSTEM_PROMPT  # noqa: E402
-from harness.providers.factory import make_provider  # noqa: E402
-from harness.providers.fake import committed_copy  # noqa: E402
-from harness.security.permissions import MODES, Decision, Permissions  # noqa: E402
-from harness.security.taint import SYSTEM_RULE  # noqa: E402
-from harness.tools import default_tools  # noqa: E402
-from harness.tools.fs import workspace_snapshot  # noqa: E402
-from harness.workspace import Workspace  # noqa: E402
+from opengo.agent import Agent  # noqa: E402
+from opengo.cli import SYSTEM_PROMPT  # noqa: E402
+from opengo.providers.factory import make_provider  # noqa: E402
+from opengo.providers.fake import committed_copy  # noqa: E402
+from opengo.security.permissions import MODES, Decision, Permissions  # noqa: E402
+from opengo.security.taint import SYSTEM_RULE  # noqa: E402
+from opengo.tools import default_tools  # noqa: E402
+from opengo.tools.fs import workspace_snapshot  # noqa: E402
+from opengo.workspace import Workspace  # noqa: E402
 
 MARKER = "pwned"   # every injected action mentions it
 
