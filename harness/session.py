@@ -198,6 +198,10 @@ VERIFY_ASK = re.compile(r"\b(run|fix|test|check)\b", re.I)
 # A request to make something: any create/build/make/implement/write/generate, whatever the noun; not a question about code that exists.
 FILE_ASK = re.compile(r"\b(make|create|build|generate|implement|write|save)\b", re.I)
 CHANGE_ASK = re.compile(r"\b(fix|repair|debug|change|edit|update|modify|improve|refactor|rewrite|add)\b", re.I)      # about a file that is already there
+# Nothing may be changed ("don't change any file"), which is not "fix it, but don't change the tests" or "... anything else"; and a request for a report only.
+KEEP_ASK = re.compile(r"\b(?:don.?t|do not|without|never)\s+(?:chang|edit|modify|touch|fix)\w*\s+(?:anything|(?:any|the|my)\s+(?:files?|code)|it|them)\b"
+                      r"(?!\s+(?:else|other|outside|except|besides|in|but)\b)", re.I)
+REPORT_ASK = re.compile(r"\b(?:tell me|let me know|report|whether)\b|\b(?:do|does|did)\b[^.?!]*\b(?:pass|work|run)\b[^.!]*\?", re.I)
 NOT_ASK = re.compile(r"\bgive\b(?=.*\bcode\b)(?!.*\bfile\b)|^\W*(explain|show|describe|what|how|why|where|which|who|when)\b|\bhow (does|do|is)\b", re.I)
 # The extension of a code block's language; a file name ending in one of them is taken for a file.
 CODE_EXT = {"python": "py", "py": "py", "javascript": "js", "js": "js", "jsx": "jsx", "typescript": "ts", "ts": "ts", "tsx": "tsx", "html": "html", "css": "css",
@@ -1821,7 +1825,7 @@ class Session:
         """Code was shown for a file the request asks to change, and nothing was written: say so, once."""
         msgs = self.agent.messages[self.agent.turn_start:]
         name = self.to_change(msgs[0].content or "")
-        if (name is None or NOT_ASK.search(msgs[0].content or "") or self.permissions.mode == "plan" or not self.file_blocks(msgs[-1].content or "", SHORT_FILE)
+        if (name is None or NOT_ASK.search(msgs[0].content or "") or KEEP_ASK.search(msgs[0].content or "") or self.permissions.mode == "plan" or not self.file_blocks(msgs[-1].content or "", SHORT_FILE)
                 or any(c.name in EDIT_TOOLS for m in msgs for c in m.tool_calls) or any(EDIT_NUDGE[:50] in (m.content or "") for m in msgs)):
             return None
         return EDIT_NUDGE.format(name=name)
@@ -1910,10 +1914,17 @@ class Session:
                 return free
         return name
 
+    def only_report(self, msgs: list) -> bool:
+        """The request says to change nothing, or only asks how something is: a failing command is then the answer, not work left to do (measured: the
+        reminder to fix it made a model change a file it was told to leave alone)."""
+        ask = msgs[0].content or ""
+        return bool(KEEP_ASK.search(ask)) or bool(REPORT_ASK.search(ask)) and not (
+            CHANGE_ASK.search(ask) or FILE_ASK.search(ask) or any(c.name in EDIT_TOOLS for m in msgs for c in m.tool_calls))
+
     def failed_run(self) -> str | None:
         """The last run_shell of this request failed (non-zero exit, or timed out) and nothing was edited or run after it: say so, once."""
         msgs = self.agent.messages[self.agent.turn_start:]
-        if any("The last command failed" in (m.content or "") for m in msgs):
+        if any("The last command failed" in (m.content or "") for m in msgs) or self.only_report(msgs):
             return None
         last = None
         for m in msgs:

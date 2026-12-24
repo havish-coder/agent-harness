@@ -19,6 +19,10 @@ is below 1.0, minor releases may contain breaking changes.
 - Scenario evals: `scripts/eval.py` runs 14 small jobs ([`evals/`](evals/README.md)) with hidden tests on any model and counts how many were solved
   and how many answers claimed success falsely.
 
+### Fixed
+- Asked only for a report ("run the tests and tell me if they pass, don't change any file"), the harness no longer tells the model to fix a command that
+  failed. That reminder made a model edit a file it was told to leave alone (found by the new evals).
+
 ### Changed
 - `harness setup` takes a window size it didn't measure (any size of at least 4,096), with a warning that it may be slower or
   not fit in memory; before, only sizes in the table were accepted. The measurement says from which size on it skipped sizes that

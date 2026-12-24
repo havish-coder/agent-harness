@@ -136,6 +136,17 @@ def test_off_and_a_plain_request_say_nothing(tmp_path, monkeypatch):
     assert fix(tmp_path / "b", monkeypatch, text("It subtracts."), ask="what does calc.py do?")[1:] == ([], [])
 
 
+REPORT = "Run the tests with `python -m unittest` and tell me if they pass."
+
+
+@pytest.mark.parametrize("ask, sent_back", [
+    (REPORT + " Don't change any file.", False), (REPORT, False), ("Run the tests without changing anything.", False), ("Do the tests pass? Do not touch the code.", False),
+    ("Run the tests and fix what fails. Don't change the tests.", True), ("Run the tests and fix calc.py, but don't change anything else.", True), ("run the tests", True)])
+def test_a_failed_command_is_not_a_reason_to_fix_what_was_only_asked_about(tmp_path, monkeypatch, ask, sent_back):
+    s, _, _ = fix(tmp_path, monkeypatch, shell(), text("test_add fails."), text("test_add fails: add subtracts."), ask=ask)
+    assert bool(s.agent.nudges) is sent_back
+
+
 def test_how_it_is_shown(capsys):
     good, bad = (COMMAND, "proved", "before the fix: x; it passes now"), (COMMAND, "not proved", "it still fails: x")
     assert line(good).startswith("✓ Proved: `python") and line(bad).startswith("✗ Not proved: `python")
