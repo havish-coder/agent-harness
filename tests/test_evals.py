@@ -77,7 +77,7 @@ def test_at_the_time_limit_it_says_what_the_run_was_doing(tmp_path, monkeypatch)
 
 
 def test_a_relative_code_path_is_the_tree_that_runs(tmp_path, monkeypatch, capsys):
-    (tmp_path / "old" / "harness").mkdir(parents=True)
+    (tmp_path / "old" / "opengo").mkdir(parents=True)
     (tmp_path / "old" / "opengo" / "cli.py").write_text("", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(evals, "load_dotenv", lambda root: None)
@@ -85,7 +85,7 @@ def test_a_relative_code_path_is_the_tree_that_runs(tmp_path, monkeypatch, capsy
     monkeypatch.setattr(evals, "run_one", lambda s, code, *a: used.append(code) or {"scenario": "x", "proof": "", "stalled": False, "solved": True, "false_claim": False, "wrong": [], "steps": 1,
                                                                                    "in_tokens": 1, "out_tokens": 1, "secs": 1.0})
     assert evals.main(["--only", "question", "--code", "old"]) == 0 and used == [str(tmp_path / "old")]
-    assert evals.main(["--code", "missing"]) == 2 and "no harness in" in capsys.readouterr().out
+    assert evals.main(["--code", "missing"]) == 2 and "no opengo folder in" in capsys.readouterr().out
 
 
 def test_a_refused_request_stops_the_eval_and_says_why(monkeypatch, capsys):

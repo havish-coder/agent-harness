@@ -159,7 +159,7 @@ def main(argv=None) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     code = Path(args.code).resolve()                       # a run starts in another folder, so a relative path would point nowhere
     if not (code / "opengo" / "cli.py").is_file():
-        print(f"no harness in {code}")
+        print(f"no opengo folder in {code}")
         return 2
     load_dotenv(ROOT)                                      # your saved keys: the throwaway home has none
     extra = {f"HARNESS_{k.upper()}": v for k, _, v in (kv.partition("=") for kv in args.set)}
