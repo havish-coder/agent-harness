@@ -1,15 +1,22 @@
 """NVIDIA's API catalog is a provider like the other OpenAI-compatible ones: its own key, sent only to its own server."""
 import json
+import sys
 import time
+from pathlib import Path
 
 import httpx
 import pytest
 
 from harness.context.windows import resolve_window
+from harness.headless import HeadlessUI
 from harness.messages import Message
 from harness.providers.base import ProviderError, TextDelta, ThinkingDelta
 from harness.providers.factory import KEY_NAMES, KeyHostError, list_models, make_provider
 from harness.providers.openai_compat import OpenAICompatProvider
+from harness.providers.retry import RetryNotice
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import model_speed  # noqa: E402
 
 MODEL = "qwen/qwen4-35b-a3b"
 
@@ -95,3 +102,27 @@ def test_thinking_is_read_under_either_name(field):
     provider.http = httpx.Client(base_url=provider.base_url, transport=httpx.MockTransport(lambda r: httpx.Response(200, text=body)))
     items = list(provider.stream([Message.user("hi")], []))
     assert items[:2] == [ThinkingDelta("hmm"), TextDelta("ok")]
+
+
+def test_a_retry_is_said_in_words(capsys):
+    HeadlessUI().retry(RetryNotice(3, 2.47, ProviderError("the model's server sent nothing for 90 seconds")))
+    assert capsys.readouterr().err == "the model's server sent nothing for 90 seconds: trying again in 2 s\n"
+
+
+def test_the_speed_check_lists_the_models_that_answer_first(key, monkeypatch, capsys):
+    def server(request):
+        model = json.loads(request.content)["model"]
+        if model == "a/silent":
+            raise httpx.ReadTimeout("quiet")
+        call = {"tool_calls": [{"index": 0, "id": "1", "function": {"name": "read_file", "arguments": "{}"}}]} if model == "b/tools" else {"content": "Sure!"}
+        return httpx.Response(200, text=f"data: {json.dumps({'choices': [{'delta': call}]})}\n\ndata: [DONE]\n\n")
+
+    def make(name, model, **kw):
+        p = OpenAICompatProvider(model)
+        p.http = httpx.Client(base_url=p.base_url, transport=httpx.MockTransport(server))
+        return p
+    monkeypatch.setattr(model_speed, "make_provider", make)
+    monkeypatch.setattr(model_speed, "load_dotenv", lambda root: None)
+    assert model_speed.main(["nvidia", "a/silent", "c/talks", "b/tools", "--wait", "5"]) == 0
+    first, *rest = capsys.readouterr().out.splitlines()
+    assert "b/tools" in first and "ok, called" in first and any("did NOT call" in x for x in rest) and any("sent nothing for 5 seconds" in x for x in rest)

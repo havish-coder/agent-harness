@@ -52,7 +52,8 @@ class HeadlessUI:
         print(f"error: {text}", file=sys.stderr)
 
     def retry(self, notice):
-        print(f"retrying: {notice}", file=sys.stderr)
+        what = "switching to the fallback model" if notice.fallback else f"trying again in {notice.delay:.0f} s"
+        print(f"{notice.error}: {what}", file=sys.stderr)
 
     def usage_line(self, text):
         pass
