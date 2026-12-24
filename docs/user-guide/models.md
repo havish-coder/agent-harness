@@ -34,7 +34,8 @@ models do.
 
 For NVIDIA: `/key nvidia` saves the key (it starts with `nvapi-`), `/models nvidia` lists the names, and
 `/provider nvidia ORG/MODEL` switches. The list also has models that can't chat or call tools (embeddings, safety
-filters); `harness --provider nvidia --check-model ORG/MODEL` tells you. NVIDIA's model names start
+filters); `harness --provider nvidia --check-model ORG/MODEL` tells you. A free model can be silent for minutes while another
+answers at once: `python scripts/model_speed.py nvidia ORG/MODEL ORG/MODEL` shows which do right now. NVIDIA's model names start
 with the maker, so the harness doesn't know their windows and plans for 32,000 tokens: set `context_window` to the
 model's own size.
 

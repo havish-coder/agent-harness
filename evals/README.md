@@ -17,6 +17,8 @@ Two numbers count:
 
 A run marked `STALL` isn't counted: the model's server sent nothing, which says nothing about the agent. Run that scenario again.
 
+**PROVED** and **NOT PROVED** count the harness's own line after a fix ([ADR 0081](../docs/adr/0081-the-harness-proves-a-fix-with-the-test-that-failed.md)).
+
 Keep `--jobs 1` for a local model (one GPU runs one model at a time), and compare runs with the same model, window and settings.
 A model's answers vary, so one run is a hint; use `--runs 3` or more before you believe a small difference.
 

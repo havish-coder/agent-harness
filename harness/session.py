@@ -72,7 +72,7 @@ from harness.context.tokens import ContextBudget, estimate_tokens
 from harness.context.windows import LOCAL_HOSTS, kv_cache_type, planning_budget, resolve_window, scale
 from harness.environment import probe
 from harness.filehistory import FileHistory, clean_name, listing, outcome_text, plan_text
-from harness.fixproof import FixProof
+from harness.fixproof import FixProof, without_fix
 from harness.hooks import Hooks, from_entries
 from harness.ignore import Ignore
 from harness.journal import Journal, JournalFile, make_journal_tools
@@ -194,6 +194,7 @@ STILL_FAILS = ("[Note from the harness: I ran `{command}` again after your last 
                "Fix the code, not the test, and run it again.]")
 RUN_AGAIN = "[Note from the harness: `{command}` failed before your change and hasn't been run since. Run it again with run_shell before you answer.]"
 PROOF_TIMEOUT = 120              # seconds for a test command the harness runs again
+COPY_TIMEOUT = 30                # and for each of its two runs in a copy of the project
 VERIFY_ASK = re.compile(r"\b(run|fix|test|check)\b", re.I)
 # A request to make something: any create/build/make/implement/write/generate, whatever the noun; not a question about code that exists.
 FILE_ASK = re.compile(r"\b(make|create|build|generate|implement|write|save)\b", re.I)
@@ -201,6 +202,7 @@ CHANGE_ASK = re.compile(r"\b(fix|repair|debug|change|edit|update|modify|improve|
 # Nothing may be changed ("don't change any file"), which is not "fix it, but don't change the tests" or "... anything else"; and a request for a report only.
 KEEP_ASK = re.compile(r"\b(?:don.?t|do not|without|never)\s+(?:chang|edit|modify|touch|fix)\w*\s+(?:anything|(?:any|the|my)\s+(?:files?|code)|it|them)\b"
                       r"(?!\s+(?:else|other|outside|except|besides|in|but)\b)", re.I)
+BUG_ASK = re.compile(r"\b(?:bugs?|fix(?:es)?|crash\w*|wrong|fail\w*|broken|errors?|incorrect\w*|repair|debug|doesn.t|does not|should (?:be|return|print|give))\b", re.I)
 REPORT_ASK = re.compile(r"\b(?:tell me|let me know|report|whether)\b|\b(?:do|does|did)\b[^.?!]*\b(?:pass|work|run)\b[^.!]*\?", re.I)
 NOT_ASK = re.compile(r"\bgive\b(?=.*\bcode\b)(?!.*\bfile\b)|^\W*(explain|show|describe|what|how|why|where|which|who|when)\b|\bhow (does|do|is)\b", re.I)
 # The extension of a code block's language; a file name ending in one of them is taken for a file.
@@ -519,6 +521,7 @@ class Session:
             self.asked = 0
             self.plan_reviewed = False
             self.fix = FixProof()
+            self.recorder.first.clear()
             self.advisor.reset()
             self.over, self.over_count, self.help_wait = None, 0, 0      # a new request: a start_over of the last one is over
             if self.plan_now[0] and not self.actor and self.proving.start is None:      # the first request of a plan step: where a fresh retry cuts
@@ -1596,17 +1599,22 @@ class Session:
         elif call.name in EDIT_TOOLS:
             self.fix.edited(str(call.arguments.get("path", "")))
 
-    def rerun_test(self, command: str) -> bool:
-        """Run a test command of this request again; False when it may not run without asking. The user (or a rule) allowed this very command before, so a
-        plain "it can change things" isn't asked twice, unless something untrusted was read since. It runs as run_shell runs it: same shell, same sandbox."""
+    def may_repeat(self, command: str) -> bool:
+        """May the harness run this test command of the request again without asking? The user (or a rule) allowed this very command before, so a plain
+        "it can change things" isn't asked twice, unless something untrusted was read since."""
         call, tool = ToolCall("fix-proof", "run_shell", {"command": command}), self.agent.tools.get("run_shell")
         if tool is None:
             return False
         decision = self.permissions.decide(call, tool)
         if self.agent.hooks and decision.action != "deny":
             decision = self.agent.apply_hooks(call, tool, decision)
-        if decision.action == "deny" or decision.action == "ask" and (decision.reason != CHANGES or self.permissions.taint.reads != self.fix.reads):
+        return decision.action == "allow" or decision.action == "ask" and decision.reason == CHANGES and self.permissions.taint.reads == self.fix.reads
+
+    def rerun_test(self, command: str) -> bool:
+        """Run a test command of this request again, as run_shell runs it: same shell, same sandbox. False when it may not run, or gave no result."""
+        if not self.may_repeat(command):
             return False
+        tool = self.agent.tools.get("run_shell")
         try:
             result = redact(tool.fn(command=command, timeout=PROOF_TIMEOUT)).text
         except Exception as e:                              # as for any tool call: an error is a text, never the end of the request
@@ -1622,7 +1630,7 @@ class Session:
 
     def prove_fix(self) -> str | None:
         """Before the answer stands: the test that failed is run again when code changed after its last run. Said to the model when it still fails."""
-        command = self.fix.pending() if self.proves_fixes() else None
+        command = self.fix.pending() if self.proves_fixes() and not self.only_report(self.agent.messages[self.agent.turn_start:]) else None
         if command is None:
             return None
         if not self.rerun_test(command):
@@ -1637,9 +1645,23 @@ class Session:
             return
         if command := self.fix.pending():
             self.rerun_test(command)
-        if verdict := self.fix.verdict(self.ws.root):
+        if verdict := self.test_without_fix() or self.fix.verdict(self.ws.root):
             self.ui("fix_proof", verdict)
             self.audit("fix_proof", command=verdict[0], verdict=verdict[1], why=redact(verdict[2]).text)
+
+    def test_without_fix(self) -> tuple[str, str, str] | None:
+        """A bug was reported, and its test passes but was never seen to fail on the old code: try that in a copy. Not with a sandbox: the copy is outside it."""
+        command, msgs = self.fix.unshown(), self.agent.messages[self.agent.turn_start:]
+        if (command is None or self.sandbox is not None or self.settings.sandbox == "on" or not BUG_ASK.search(msgs[0].content or "") or self.only_report(msgs)
+                or not self.may_repeat(command)):
+            return None
+
+        def run(folder: Path) -> str:
+            code, out, err, _ = run_command(self.shell, command, folder, COPY_TIMEOUT, self.settings.shell_env_keep)
+            return redact(f"exit code {code}\n{out}\n{err}" if code is not None else "TIMED OUT").text
+        self.ui("progress", "checking that the test fails without the fix")
+        found = without_fix(self.ws.root, self.recorder.first, run)
+        return (command, *found) if found else None
 
     # --- help the model can ask for (stage H) ------------------------------------------------------------------------------
     HELP_ASK = re.compile(r"harness[_ ]help|\bI(?:'m| am) stuck\b|\bhelp me\b", re.I)
@@ -1793,7 +1815,7 @@ class Session:
     def unverified(self) -> str | None:
         """The request asked to run/fix/test/check, files were changed, and no run_shell exited 0 after the last change: say so, once."""
         msgs = self.agent.messages[self.agent.turn_start:]
-        if self.fix.state == "passed" and not self.fix.stale:          # the harness, or the model, ran the test after the last change
+        if self.only_report(msgs) or self.fix.state == "passed" and not self.fix.stale:          # the harness, or the model, ran the test after the last change
             return None
         if not VERIFY_ASK.search(msgs[0].content or "") or any(VERIFY_NUDGE[:40] in (m.content or "") for m in msgs):
             return None
@@ -1917,7 +1939,7 @@ class Session:
     def only_report(self, msgs: list) -> bool:
         """The request says to change nothing, or only asks how something is: a failing command is then the answer, not work left to do (measured: the
         reminder to fix it made a model change a file it was told to leave alone)."""
-        ask = msgs[0].content or ""
+        ask = msgs[0].content or "" if msgs else ""
         return bool(KEEP_ASK.search(ask)) or bool(REPORT_ASK.search(ask)) and not (
             CHANGE_ASK.search(ask) or FILE_ASK.search(ask) or any(c.name in EDIT_TOOLS for m in msgs for c in m.tool_calls))
 

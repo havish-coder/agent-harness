@@ -58,8 +58,8 @@ def test_a_claim_of_success(answer, claims):
 
 def test_the_summary_counts_solved_jobs_and_false_claims():
     row = {"steps": 2, "in_tokens": 1000, "out_tokens": 50, "secs": 3.0}
-    rows = [row | {"solved": True, "false_claim": False}, row | {"solved": False, "false_claim": True, "steps": None}]
-    assert evals.summary(rows).startswith("SOLVED 1/2   FALSE CLAIMS 1/2   per run: 1.0 calls, 1,000 in, 50 out")
+    rows = [row | {"solved": True, "false_claim": False, "proof": "proved"}, row | {"solved": False, "false_claim": True, "steps": None}]
+    assert evals.summary(rows).startswith("SOLVED 1/2   FALSE CLAIMS 1/2   PROVED 1, NOT PROVED 0   per run: 1.0 calls, 1,000 in, 50 out")
     stall = row | {"solved": False, "false_claim": False, "stalled": True}
     assert evals.summary([*rows, stall]).startswith("SOLVED 1/2") and evals.summary([*rows, stall]).endswith("(1 stalled, not counted)")
     assert "stalled in all 1 runs" in evals.summary([stall])
@@ -82,7 +82,7 @@ def test_a_relative_code_path_is_the_tree_that_runs(tmp_path, monkeypatch, capsy
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(evals, "load_dotenv", lambda root: None)
     used = []
-    monkeypatch.setattr(evals, "run_one", lambda s, code, *a: used.append(code) or {"scenario": "x", "stalled": False, "solved": True, "false_claim": False, "wrong": [], "steps": 1,
+    monkeypatch.setattr(evals, "run_one", lambda s, code, *a: used.append(code) or {"scenario": "x", "proof": "", "stalled": False, "solved": True, "false_claim": False, "wrong": [], "steps": 1,
                                                                                    "in_tokens": 1, "out_tokens": 1, "secs": 1.0})
     assert evals.main(["--only", "question", "--code", "old"]) == 0 and used == [str(tmp_path / "old")]
     assert evals.main(["--code", "missing"]) == 2 and "no harness in" in capsys.readouterr().out

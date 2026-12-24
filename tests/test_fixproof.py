@@ -1,7 +1,8 @@
 """A fix is proved when the same test failed before it, passes after it, and is still the same test. The harness runs it; the model's word is not asked."""
 import pytest
 
-from harness.fixproof import FixProof, is_test_command, is_test_file, judge, line, reason
+from harness import fixproof
+from harness.fixproof import FixProof, is_test_command, is_test_file, judge, line, reason, without_fix
 from harness.messages import ToolCall
 from harness.providers.fake import ScriptedProvider, text, tool_calls
 from harness.security.permissions import CHANGES, Decision
@@ -70,6 +71,61 @@ def test_a_test_that_changed_proves_nothing(tmp_path):
     assert p.verdict(tmp_path)[1] == "not proved"
 
 
+# --- the model edited first: the test is tried in a copy without the fix -----------------------------------------------------
+
+def project(tmp_path, now=FIXED):
+    root = tmp_path / "proj"
+    (root / "node_modules").mkdir(parents=True)
+    for name, body in {"calc.py": now, "test_calc.py": TEST, ".env": "KEY=x", "node_modules/big.js": "x"}.items():
+        (root / name).write_text(body, encoding="utf-8")
+    return root
+
+
+def runner(seen):
+    """Stands in for the test command: passes when the copy's calc.py adds."""
+    def run(folder):
+        seen.append(sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()))
+        return PASS if "a + b" in (folder / "calc.py").read_text(encoding="utf-8") else FAIL
+    return run
+
+
+def test_the_test_fails_without_the_fix_so_it_is_proved_and_the_project_is_untouched(tmp_path):
+    root, seen = project(tmp_path), []
+    before = {root / "calc.py": BUG.encode(), root / "new.py": None, root / "test_calc.py": b"old test"}
+    (root / "new.py").write_text("", encoding="utf-8")
+    assert without_fix(root, before, runner(seen)) == ("proved", "without the fix: AssertionError: -1 != 3; with it the test passes")
+    assert seen == [["calc.py", "new.py", "test_calc.py"], ["calc.py", "test_calc.py"]]       # no .env, no dependencies; a new file is gone without the fix
+    assert (root / "calc.py").read_text(encoding="utf-8") == FIXED
+
+
+def test_what_the_copy_can_not_show_is_never_a_proof(tmp_path):
+    root = project(tmp_path)
+    old = {root / "calc.py": BUG.encode()}
+    assert without_fix(root, old, lambda folder: FAIL) is None                               # it needs something the copy lacks: failing means nothing
+    assert without_fix(root, old, lambda folder: PASS)[0] == "not proved"                    # the test doesn't notice the bug
+    assert without_fix(root, {root / "calc.py": None}, runner([])) is None                    # a new program had no bug
+    assert without_fix(root, {root / "test_calc.py": b""}, runner([])) is None                # only a test was written
+    results = iter([PASS, "exit code 1 (failure)\nNo module named pytest"])
+    assert without_fix(root, old, lambda folder: next(results)) is None
+
+
+def test_a_big_project_is_not_copied(tmp_path, monkeypatch):
+    monkeypatch.setattr(fixproof, "MAX_COPY_FILES", 1)
+    root = project(tmp_path)
+    assert without_fix(root, {root / "calc.py": BUG.encode()}, lambda folder: pytest.fail("ran")) is None
+
+
+def test_which_command_is_worth_trying_without_the_fix(tmp_path):
+    assert proof(tmp_path, "calc.py", PASS).unshown() == COMMAND
+    assert proof(tmp_path, "calc.py", FAIL, "calc.py", PASS).unshown() == COMMAND             # it failed, but only after the first edit
+    for events in ((FAIL, "calc.py", PASS), (PASS,), ("calc.py", PASS, "calc.py"), ("calc.py", PASS.replace("0.1 s", "45.0 s"))):
+        assert proof(tmp_path, *events).unshown() is None                                    # shown already, nothing changed, changed since, too slow
+    for command in ("cd /home/me/app && pytest", "cd C:/app && pytest", "pytest ../other"):
+        p = FixProof(changed=["calc.py"])
+        p.ran(command, PASS, tmp_path)
+        assert p.passing and p.unshown() is None                                             # it would test the real project, not the copy
+
+
 # --- in a session, with a scripted model and real test runs ----------------------------------------------------------------
 
 def shell(command=COMMAND):
@@ -129,6 +185,25 @@ def test_a_run_without_a_result_is_not_tried_twice_and_does_not_break_the_reques
     s.agent.provider = ScriptedProvider([shell(), *edit(), text("Fixed."), text("I can't run it.")])
     assert s.agent.run("calc.py is wrong, repair it") == "I can't run it." and len(runs) == 2
     assert [d[1:] for k, d in s.ui.events if k == "fix_proof"] == [("not proved", "it was not run again after the last change")]
+
+
+def test_a_model_that_edits_first_still_gets_its_proof(tmp_path, monkeypatch):
+    s, verdicts, runs = fix(tmp_path, monkeypatch, *edit(), shell(), text("Fixed."), ask="fix calc.py")
+    assert [v[1] for v in verdicts] == ["proved"] and "without the fix: AssertionError: -1 != 3" in verdicts[0][2] and runs == []
+    assert (s.ws.root / "calc.py").read_text(encoding="utf-8") == FIXED
+
+
+def test_the_copy_is_only_for_reported_bugs_and_never_beside_a_sandbox(tmp_path, monkeypatch):
+    monkeypatch.setattr("harness.session.without_fix", lambda *a: pytest.fail("ran"))
+    assert fix(tmp_path / "a", monkeypatch, *edit(), shell(), text("Done."), ask="make add return the sum")[1] == []
+    s = fix(tmp_path / "b", monkeypatch, text("Hello."), ask="fix calc.py")[0]
+    s.sandbox, s.fix = object(), FixProof(changed=["calc.py"], passing=COMMAND)
+    assert s.test_without_fix() is None
+
+
+def test_a_model_told_to_change_nothing_is_not_pushed_to_fix_its_edit(tmp_path, monkeypatch):
+    s, _, _ = fix(tmp_path, monkeypatch, shell(), *edit(new="a * b"), text("It fails."), ask=REPORT + " Don't change any file.")
+    assert s.agent.nudges == 0
 
 
 def test_off_and_a_plain_request_say_nothing(tmp_path, monkeypatch):

@@ -117,7 +117,9 @@ the answer you see one line:
 
 - **Proved** means: this command failed on your code, passes after the change, and no test file that was there changed in between. It
   doesn't mean that the test covers the whole bug, or that nothing else broke.
-- **Nothing is shown** when no test failed first. To get a proof for a bug without a test, ask for one: *"write a test that shows the
+- **When the agent edits first** and tests afterwards, nobody saw the test fail. If you reported a bug, the harness then runs the test in a temporary copy
+  of the project with the agent's change taken out: `✓ Proved: ...: without the fix: AssertionError: 4.5 != 12.0; with it the test passes`. Your files aren't touched.
+- **Nothing is shown** when no test was run, or the copy can't tell (a big project, a slow test, missing dependencies, a sandbox). To get a proof for a bug without a test, ask for one: *"write a test that shows the
   bug, run it, then fix it"*.
 - It knows the usual test commands (`pytest`, `python -m unittest`, `python test_x.py`, `npm test`, `node --test`, `go test`, `cargo test`,
   `dotnet test`, Maven, Gradle, `make test`). A command with `|`, `;` or `||` doesn't count, because its exit code may not be the tests'.

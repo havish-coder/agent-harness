@@ -8,11 +8,17 @@ the model for anything (a small model rarely calls a tool that only reports). `F
 - `pending` is the command whose last result no longer counts, because code changed after it: the session runs it again before the answer stands;
 - `verdict` says "proved" or "not proved", and why.
 
+A good model often edits first and tests afterwards, so no failure is ever seen. `without_fix` then finds out what the test says about the code as it was: in a
+throwaway copy of the project it runs the test with the fix, and again with the agent's files put back.
+
 What "proved" does not say: that the test covers the whole bug, or that nothing else broke. See ADR 0081.
 """
 import hashlib
 import os
 import re
+import shutil
+import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -29,6 +35,9 @@ TEST_FOLDERS = {"test", "tests", "spec", "specs", "__tests__"}
 TEST_NAME = re.compile(r"(?:^|[._-])(?:tests?|spec)(?:[._-]|$)|\wTests?\.\w+$")
 SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", ".harness", "dist", "build", "target"}
 CONTROL = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|[\x00-\x1f\x7f-\x9f]")
+ELSEWHERE = re.compile(r"""(?:^|[\s"'=:])(?:/|~|[A-Za-z]:[\\/])|\.\.""")      # an absolute path or "..": in the copy it would still test the real project
+MAX_COPY_FILES, MAX_COPY_BYTES = 3_000, 50_000_000
+SLOW = 20.0                          # seconds: a slower test command isn't run twice more just to look
 MAX_FILES = 500                      # test files hashed: a bigger project is checked on its first 500
 
 
@@ -86,6 +95,51 @@ def reason(result: str) -> str:
     return (lines[-1] if len(lines) > 1 else "it exited with an error")[:160]
 
 
+def copy_project(root: Path, to: Path) -> bool:
+    """The project without its dependencies, caches, links and .env files; False when it is too big to copy."""
+    files = size = 0
+    for folder, dirs, names in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not Path(folder, d).is_symlink()]
+        target = to / Path(folder).relative_to(root)
+        target.mkdir(parents=True, exist_ok=True)
+        for name in names:
+            path = Path(folder, name)
+            if path.is_symlink() or not path.is_file() or name.startswith(".env"):
+                continue
+            files, size = files + 1, size + path.stat().st_size
+            if files > MAX_COPY_FILES or size > MAX_COPY_BYTES:
+                return False
+            shutil.copy2(path, target / name)
+    return True
+
+
+def without_fix(root: Path, originals: dict[Path, bytes | None], run: Callable[[Path], str]) -> tuple[str, str] | None:
+    """("proved" or "not proved", why): does the test that passes now fail on the code as it was? `originals`: the files the agent wrote, before it did (None:
+    a new file). Tests stay as they are now. None when the copy can't tell: the test doesn't pass there even with the fix, so its failure would mean nothing."""
+    code = {p.relative_to(root): old for p, old in originals.items() if p.is_relative_to(root) and not is_test_file(p.relative_to(root).as_posix())}
+    if not any(old is not None for old in code.values()):
+        return None                                                     # only new files: there was no code to be wrong
+    with tempfile.TemporaryDirectory(prefix="harness-fix-", ignore_cleanup_errors=True) as tmp:
+        copy = Path(tmp, root.name or "project")
+        try:
+            if not copy_project(root, copy) or judge(run(copy)) != "passed":
+                return None
+            for rel, old in code.items():
+                if old is None:
+                    (copy / rel).unlink(missing_ok=True)
+                else:
+                    (copy / rel).write_bytes(old)
+            for cache in list(copy.rglob("__pycache__")):               # Python compares time and size only: a quick swap could run the fixed code again
+                shutil.rmtree(cache, ignore_errors=True)
+            result = run(copy)
+        except OSError:
+            return None
+    got = judge(result)
+    if got == "failed":
+        return "proved", f"without the fix: {reason(result)}; with it the test passes"
+    return ("not proved", "it also passes in a copy without the fix, so it may not cover the bug") if got == "passed" else None
+
+
 @dataclass
 class FixProof:
     command: str = ""                                        # the test command that failed first
@@ -100,10 +154,16 @@ class FixProof:
     touched: bool = False                                    # one of them after the failure
     given_up: bool = False                                   # the harness couldn't get a result from it: it isn't tried again in this request
 
+    passing: str = ""                                        # a test command that passed after code was changed, when none had failed before
+
     def ran(self, command: str, result: str, root: Path, reads: int = 0) -> None:
         """A command ran in this request. Only one that ran tests says anything."""
         got = judge(result) if is_test_command(command) else None
-        if got is None or (not self.command and got == "passed"):
+        if got == "passed" and not self.command:
+            quick = re.search(r"· ([\d.]+) s ·", result)
+            self.passing, self.reads = command if self.changed and not (quick and float(quick[1]) > SLOW) else "", reads
+            return
+        if got is None:
             self.stale = self.stale or self.state == "failed"               # another command may have changed files
             return
         if not self.command:
@@ -114,7 +174,7 @@ class FixProof:
         self.last_why = reason(result) if got == "failed" else ""
 
     def edited(self, path: str) -> None:
-        self.stale = True
+        self.stale, self.passing = True, ""
         if not is_test_file(path):
             self.touched = self.touched or bool(self.command)
             if path not in self.changed:
@@ -123,6 +183,13 @@ class FixProof:
     def pending(self) -> str | None:
         """The test command to run again: it failed, code was changed after that, and its last result is older than the last change."""
         return self.command if self.command and self.touched and self.stale and not self.given_up else None
+
+    def unshown(self) -> str | None:
+        """A test command that passes now and was never seen to fail on the user's own code: `without_fix` can find out. None when there is none, or when it
+        names a place outside the project."""
+        later = self.command if self.touched and not self.original and self.state == "passed" and not self.stale else ""
+        command = self.passing or later
+        return command if command and not ELSEWHERE.search(command) else None
 
     def verdict(self, root: Path) -> tuple[str, str, str] | None:
         """(command, "proved" or "not proved", why). None when there is nothing to say: no test failed, or no code was changed after it."""

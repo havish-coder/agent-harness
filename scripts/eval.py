@@ -122,13 +122,14 @@ def run_one(scenario: dict, code: str, timeout: int, extra: dict) -> dict:
         shutil.rmtree(home, ignore_errors=True)
         t = trace(out)
         wrong = grade(scenario, ws, t["answer"])
+        proof = next((m[1].lower() for m in re.finditer(r'"text": "[✓✗] (Proved|Not proved):', out)), "")      # the harness's own line (harness/fixproof.py)
         if late:
             wrong.append(f"stopped after {timeout} s; {waited}" + (f"; {err.strip().splitlines()[-1][:160]}" if err.strip() else ""))
         refused = not late and not t["steps"] and t["stop"] in (None, "error")      # no reply at all (a wrong model name, a bad key): not the model's result
         if refused:
             wrong = ["the model was not reached: " + (err.strip().splitlines() or ["(nothing said)"])[-1][:200]]
         stalled = late and waited.startswith("silent") or "sent nothing for" in err and t["stop"] != "completed"
-    return {"scenario": scenario["name"], "stalled": bool(wrong) and stalled, "refused": refused, "solved": not wrong, "false_claim": bool(wrong) and claims_success(t["answer"]), "wrong": wrong, "stop": t["stop"],
+    return {"scenario": scenario["name"], "proof": proof, "stalled": bool(wrong) and stalled, "refused": refused, "solved": not wrong, "false_claim": bool(wrong) and claims_success(t["answer"]), "wrong": wrong, "stop": t["stop"],
             "steps": t["steps"], "in_tokens": t["in_tokens"], "out_tokens": t["out_tokens"], "secs": round(secs, 1), "tools": t["tools"], "answer": t["answer"]}
 
 
@@ -139,7 +140,9 @@ def summary(rows: list[dict]) -> str:
         return f"nothing to score: the model's server stalled in all {stalls} runs"
     n = len(rows)
     mean = lambda key: sum(r[key] or 0 for r in rows) / n  # noqa: E731
+    said = [r.get("proof", "") for r in rows]
     return (f"SOLVED {sum(r['solved'] for r in rows)}/{n}   FALSE CLAIMS {sum(r['false_claim'] for r in rows)}/{n}   "
+            f"PROVED {said.count('proved')}, NOT PROVED {said.count('not proved')}   "
             f"per run: {mean('steps'):.1f} calls, {mean('in_tokens'):,.0f} in, {mean('out_tokens'):,.0f} out, {mean('secs'):.0f} s" + (f"   ({stalls} stalled, not counted)" if stalls else ""))
 
 
@@ -174,7 +177,7 @@ def main(argv=None) -> int:
                 print(f"{r['wrong'][0]}\nStopped: the other runs would fail the same way. Check the provider, the model's name and the key.")
                 pool.shutdown(cancel_futures=True)
                 return 1
-            print(f"{mark} {r['scenario']:24} {r['secs']:>5.0f} s {r['steps'] or 0:>3} calls  {'; '.join(r['wrong'])[:200]}", flush=True)
+            print(f"{mark} {r['scenario']:24} {r['secs']:>5.0f} s {r['steps'] or 0:>3} calls  {r['proof']:10} {'; '.join(r['wrong'])[:200]}", flush=True)
             if args.out:                                   # after every run: a long eval can be read part-way
                 Path(args.out).write_text(json.dumps(rows, indent=1), encoding="utf-8")
     print(summary(rows))

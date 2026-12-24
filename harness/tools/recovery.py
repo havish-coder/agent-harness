@@ -48,9 +48,11 @@ class Undo:
 
     def __init__(self, ws, inner=None):
         self.ws, self.inner, self.before = ws, inner, {}
+        self.first: dict = {}                 # this request's files as they were before the agent's first write (None: it wasn't there): fixproof.py
 
     def record(self, p, before, after, tool, created_dirs=()):
         self.before[p] = (before, digest(after))
+        self.first.setdefault(p, before)
         return self.inner.record(p, before, after, tool, created_dirs) if self.inner else True
 
     def restore(self, path: str) -> str:

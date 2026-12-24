@@ -14,10 +14,11 @@ is below 1.0, minor releases may contain breaking changes.
   See [models](docs/user-guide/models.md#providers).
 - Proof that a fix works: when a test command failed and the agent then changed code, the harness runs the same command again before the answer
   stands, sends a failure back to the agent, and says after the answer `✓ Proved` or `✗ Not proved` with the reason. A test file that changed in between
-  is never a proof. On by default (`prove_fixes`). See [terminal](docs/user-guide/terminal.md#proof-that-a-fix-works) and
+  is never a proof. When the agent edits before it tests, the test is run in a temporary copy without the change. On by default (`prove_fixes`). See [terminal](docs/user-guide/terminal.md#proof-that-a-fix-works) and
   [ADR 0081](docs/adr/0081-the-harness-proves-a-fix-with-the-test-that-failed.md).
 - Scenario evals: `scripts/eval.py` runs 14 small jobs ([`evals/`](evals/README.md)) with hidden tests on any model and counts how many were solved
-  and how many answers claimed success falsely.
+  and how many answers claimed success falsely. A stalled server or a refused request is shown and isn't scored.
+- `scripts/model_speed.py` asks several cloud models for one small tool call each and lists the ones that answer, fastest first.
 
 ### Fixed
 - A cloud model's thinking is read under either name servers use for it (`reasoning_content` or `reasoning`): under the second it looked like silence.
