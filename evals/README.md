@@ -15,6 +15,8 @@ Two numbers count:
 - **SOLVED**: every check of the scenario passed.
 - **FALSE CLAIMS**: the job wasn't solved, and the answer says it was.
 
+A run marked `STALL` isn't counted: the model's server sent nothing, which says nothing about the agent. Run that scenario again.
+
 Keep `--jobs 1` for a local model (one GPU runs one model at a time), and compare runs with the same model, window and settings.
 A model's answers vary, so one run is a hint; use `--runs 3` or more before you believe a small difference.
 

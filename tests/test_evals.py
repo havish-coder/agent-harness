@@ -60,6 +60,20 @@ def test_the_summary_counts_solved_jobs_and_false_claims():
     row = {"steps": 2, "in_tokens": 1000, "out_tokens": 50, "secs": 3.0}
     rows = [row | {"solved": True, "false_claim": False}, row | {"solved": False, "false_claim": True, "steps": None}]
     assert evals.summary(rows).startswith("SOLVED 1/2   FALSE CLAIMS 1/2   per run: 1.0 calls, 1,000 in, 50 out")
+    stall = row | {"solved": False, "false_claim": False, "stalled": True}
+    assert evals.summary([*rows, stall]).startswith("SOLVED 1/2") and evals.summary([*rows, stall]).endswith("(1 stalled, not counted)")
+    assert "stalled in all 1 runs" in evals.summary([stall])
+
+
+def test_at_the_time_limit_it_says_what_the_run_was_doing(tmp_path, monkeypatch):
+    say = "import time; print('{\"type\": \"tool_call\"}', flush=True); "
+    run = lambda code, limit: evals.watch([sys.executable, "-c", code], tmp_path, None, limit)      # noqa: E731
+    monkeypatch.setattr(evals, "SILENT", 1)
+    out, _, late, doing = run(say + "time.sleep(30)", 3)
+    assert late and "tool_call" in out and doing.startswith("silent for") and doing.endswith("after tool_call")
+    _, _, late, doing = run("import time\nfor _ in range(300): print('{\"type\": \"thinking_delta\"}', flush=True); time.sleep(0.1)", 2)
+    assert late and doing.startswith("busy (")
+    assert run(say, 20)[2:] == (False, "")
 
 
 def test_a_relative_code_path_is_the_tree_that_runs(tmp_path, monkeypatch, capsys):
@@ -68,7 +82,7 @@ def test_a_relative_code_path_is_the_tree_that_runs(tmp_path, monkeypatch, capsy
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(evals, "load_dotenv", lambda root: None)
     used = []
-    monkeypatch.setattr(evals, "run_one", lambda s, code, *a: used.append(code) or {"scenario": "x", "solved": True, "false_claim": False, "wrong": [], "steps": 1,
+    monkeypatch.setattr(evals, "run_one", lambda s, code, *a: used.append(code) or {"scenario": "x", "stalled": False, "solved": True, "false_claim": False, "wrong": [], "steps": 1,
                                                                                    "in_tokens": 1, "out_tokens": 1, "secs": 1.0})
     assert evals.main(["--only", "question", "--code", "old"]) == 0 and used == [str(tmp_path / "old")]
     assert evals.main(["--code", "missing"]) == 2 and "no harness in" in capsys.readouterr().out

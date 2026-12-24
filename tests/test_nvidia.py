@@ -1,13 +1,15 @@
 """NVIDIA's API catalog is a provider like the other OpenAI-compatible ones: its own key, sent only to its own server."""
 import json
+import time
 
 import httpx
 import pytest
 
 from harness.context.windows import resolve_window
 from harness.messages import Message
-from harness.providers.base import ProviderError
+from harness.providers.base import ProviderError, TextDelta, ThinkingDelta
 from harness.providers.factory import KEY_NAMES, KeyHostError, list_models, make_provider
+from harness.providers.openai_compat import OpenAICompatProvider
 
 MODEL = "qwen/qwen4-35b-a3b"
 
@@ -57,3 +59,39 @@ def test_the_model_list_and_the_key_stays_with_nvidia(key):
 
 def test_an_unknown_window_says_to_set_it():
     assert resolve_window("nvidia", "nvidia/some-model", "auto") == (32_000, "auto: 32,000 (unknown model: set context_window)")
+
+
+def test_a_silent_stream_is_given_up_after_90_seconds_and_can_be_tried_again(key):
+    provider = make_provider("nvidia", MODEL)
+    seen = []
+
+    def silent(request):
+        seen.append(request.extensions["timeout"])
+        raise httpx.ReadTimeout("quiet")
+    provider.http = httpx.Client(base_url=provider.base_url, transport=httpx.MockTransport(silent))
+    with pytest.raises(ProviderError, match="sent nothing for 90 seconds") as e:
+        list(provider.stream([Message.user("hi")], []))
+    assert e.value.retryable and seen[0]["read"] == 90 and seen[0]["connect"] == 10
+    assert OpenAICompatProvider("m").stall == 300                                    # a server that hides its thinking is silent for long
+
+
+def test_a_line_kept_open_with_comments_only_is_silent_too():
+    provider = OpenAICompatProvider("m", stall=0.05)
+
+    class Pings(httpx.SyncByteStream):
+        def __iter__(self):
+            for _ in range(100):
+                time.sleep(0.02)
+                yield b": ping\n\n"
+    provider.http = httpx.Client(base_url=provider.base_url, transport=httpx.MockTransport(lambda r: httpx.Response(200, stream=Pings())))
+    with pytest.raises(ProviderError, match="sent nothing"):
+        list(provider.stream([Message.user("hi")], []))
+
+
+@pytest.mark.parametrize("field", ["reasoning", "reasoning_content"])
+def test_thinking_is_read_under_either_name(field):
+    provider = OpenAICompatProvider("m")
+    body = "".join(f"data: {json.dumps({'choices': [{'delta': d}]})}\n\n" for d in ({field: "hmm"}, {"content": "ok"})) + "data: [DONE]\n\n"
+    provider.http = httpx.Client(base_url=provider.base_url, transport=httpx.MockTransport(lambda r: httpx.Response(200, text=body)))
+    items = list(provider.stream([Message.user("hi")], []))
+    assert items[:2] == [ThinkingDelta("hmm"), TextDelta("ok")]

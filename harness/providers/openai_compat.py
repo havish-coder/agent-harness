@@ -12,6 +12,7 @@ Differences from Ollama's native API that this adapter handles:
 """
 import json
 import re
+import time
 import uuid
 from collections.abc import Iterator
 
@@ -35,11 +36,13 @@ FINISH = {"stop": "end", "tool_calls": "tool_calls", "function_call": "tool_call
 class OpenAICompatProvider:
     def __init__(self, model: str, base_url: str = "https://api.openai.com/v1", api_key: str | None = None,
                  temperature: float | None = None, max_tokens: int | None = None, timeout: float = 300,
-                 extra: dict | None = None, transport: httpx.BaseTransport | None = None):
+                 extra: dict | None = None, transport: httpx.BaseTransport | None = None, stall: float | None = None):
         self.model = model
         self.base_url = base_url.rstrip("/")
         self.temperature = temperature
         self.max_tokens = max_tokens
+        self.stall = stall or timeout          # seconds a stream may send nothing before it counts as lost
+        self.wait = httpx.Timeout(timeout, connect=10, read=self.stall)
         self.extra = extra or {}               # more request fields, for a server that knows them (the direct engine's sampling)
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         self.http = httpx.Client(base_url=self.base_url, headers=headers, transport=transport,
@@ -79,14 +82,21 @@ class OpenAICompatProvider:
 
     def stream(self, messages: list[Message], tools: list[dict]) -> Iterator[StreamItem]:
         text, finish, usage, timings = "", None, {}, {}
+        heard = time.monotonic()               # when the last data came: a server may keep the line open with comments and send nothing
         seen = 0                               # chunks since the last look for a loop
         calls: dict[int, dict] = {}            # index → {"id", "name", "arguments" (joined fragments), "extra"}
         try:
-            with self.http.stream("POST", "/chat/completions", json=self.body(messages, tools, stream=True)) as r:
+            with self.http.stream("POST", "/chat/completions", json=self.body(messages, tools, stream=True), timeout=self.wait) as r:
                 if r.is_error:
                     r.read()
                     raise http_error(r)
-                for data in sse_data(r.iter_lines()):
+                for line in r.iter_lines():
+                    data = next(sse_data([line]), None)
+                    if data is None:
+                        if time.monotonic() - heard > self.stall:
+                            raise httpx.ReadTimeout("only comments")
+                        continue
+                    heard = time.monotonic()
                     if data == "[DONE]":
                         break
                     try:
@@ -98,8 +108,8 @@ class OpenAICompatProvider:
                     usage, timings = chunk.get("usage") or usage, chunk.get("timings") or timings
                     for choice in chunk.get("choices", []):
                         delta = choice.get("delta") or {}
-                        if delta.get("reasoning_content"):
-                            yield ThinkingDelta(delta["reasoning_content"])
+                        if thought := delta.get("reasoning_content") or delta.get("reasoning"):      # the name depends on the server
+                            yield ThinkingDelta(thought)
                         if delta.get("content"):
                             text += delta["content"]
                             yield TextDelta(delta["content"])
@@ -124,7 +134,7 @@ class OpenAICompatProvider:
         except httpx.ConnectError:
             raise ProviderError(f"cannot connect to {self.base_url}", retryable=True) from None
         except httpx.TimeoutException:
-            raise ProviderError("the model took too long to respond", retryable=True) from None
+            raise ProviderError(f"the model's server sent nothing for {self.stall:.0f} seconds", retryable=True) from None
         except httpx.TransportError as e:            # the connection dropped, perhaps in the middle of the answer
             raise ProviderError(f"the connection to the model was lost ({type(e).__name__})", retryable=True) from None
         message = {"content": text, "tool_calls": [

@@ -20,6 +20,8 @@ is below 1.0, minor releases may contain breaking changes.
   and how many answers claimed success falsely.
 
 ### Fixed
+- A cloud model's thinking is read under either name servers use for it (`reasoning_content` or `reasoning`): under the second it looked like silence.
+- With `nvidia`, a stream that sends nothing for 90 seconds is given up and tried again (it was 5 minutes).
 - Asked only for a report ("run the tests and tell me if they pass, don't change any file"), the harness no longer tells the model to fix a command that
   failed. That reminder made a model edit a file it was told to leave alone (found by the new evals).
 

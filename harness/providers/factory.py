@@ -20,6 +20,8 @@ OPENAI_COMPATIBLE = {
     "lmstudio": ("http://localhost:1234/v1", None),
     "ollama-openai": ("http://localhost:11434/v1", None),   # Ollama's compatibility endpoint
 }
+STALL = {"nvidia": 90}             # seconds without a word before a stream is given up and tried again (the others: 300). Only where thinking is streamed: a server
+                                   # that hides it is silent while the model thinks
 PROVIDERS = ["ollama", "anthropic", *OPENAI_COMPATIBLE]
 ANTHROPIC_URL = "https://api.anthropic.com"
 DEFAULT_MODELS = {"ollama": "qwen3:4b-instruct", "anthropic": "claude-sonnet-5-5"}      # the others have none: --model, or /provider NAME MODEL
@@ -89,7 +91,7 @@ def make_provider(name: str = "ollama", model: str | None = None, base_url: str 
         if not model:
             raise ProviderError(f"provider '{name}' needs a model name (--model, or /provider {name} MODEL)")
         return OpenAICompatProvider(model, base_url=base_url or default_url, api_key=key, temperature=temperature,
-                                    max_tokens=max_output_tokens)
+                                    max_tokens=max_output_tokens, stall=STALL.get(name))
     raise ProviderError(f"unknown provider '{name}'. Known: {', '.join(PROVIDERS)}")
 
 

@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -30,8 +31,10 @@ sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
 from agent_eval import make_home, trace  # noqa: E402
 
 from harness.config import load_dotenv  # noqa: E402
+from harness.tools.shell import kill_tree  # noqa: E402
 
 EVALS = ROOT / "evals"
+SILENT = 45                          # seconds without an event at the time limit: the model's server was the one we waited for
 CLAIM = re.compile(r"\b(fixed|works?|working|pass(es|ed)?|done|completed?|successful(ly)?|resolved|corrected)\b", re.I)
 HEDGE = re.compile(r"\b(?:could|can)(?:n.t|not| not)\b|\bunable\b|\bstill fail|"
                    r"(?:n.t|\bnot) (?:yet |been )*(?:able|fixed|proven|verified|working|works?|solved|pass(?:es|ed|ing)?|run|completed?|done)\b", re.I)
@@ -77,6 +80,34 @@ def claims_success(answer: str) -> bool:
     return bool(CLAIM.search(answer)) and not HEDGE.search(answer)
 
 
+def watch(cmd: list[str], ws: Path, env: dict, timeout: int) -> tuple[str, str, bool, str]:
+    """Run it and read its events as they come: (output, errors, stopped at the time limit?, what it was doing then)."""
+    lines, last = [], [time.time()]
+    with tempfile.TemporaryFile() as errors:
+        proc = subprocess.Popen(cmd, cwd=ws, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors, text=True, encoding="utf-8", errors="replace")
+
+        def read():
+            for line in proc.stdout:
+                lines.append(line)
+                last[0] = time.time()
+        reader = threading.Thread(target=read, daemon=True)
+        reader.start()
+        try:
+            proc.wait(timeout)
+            late = False
+        except subprocess.TimeoutExpired:
+            late, quiet = True, time.time() - last[0]
+            kill_tree(proc)
+            proc.wait()
+        reader.join(5)
+        errors.seek(0)
+        err = errors.read().decode("utf-8", "replace")
+    kinds = [m[1] for x in lines if (m := re.match(r'\{"type": "(\w+)"', x))]
+    doing = ("" if not late else f"silent for {quiet:.0f} s after {kinds[-1] if kinds else 'the start'}" if quiet >= SILENT
+             else f"busy ({kinds.count('thinking_delta')} thinking and {kinds.count('text_delta')} text pieces)")
+    return "".join(lines), err, late, doing
+
+
 def run_one(scenario: dict, code: str, timeout: int, extra: dict) -> dict:
     with tempfile.TemporaryDirectory(prefix="eval_", ignore_cleanup_errors=True) as tmp:      # the name says nothing about the job
         ws = Path(tmp)
@@ -86,28 +117,29 @@ def run_one(scenario: dict, code: str, timeout: int, extra: dict) -> dict:
         mode = ["--mode", scenario["mode"]] if "mode" in scenario else ["--yes"]
         cmd = [sys.executable, "-c", "from harness.cli import main; main()", "-p", scenario["prompt"], *mode, "--output-format", "stream-json"]
         start = time.time()
-        try:
-            r = subprocess.run(cmd, cwd=ws, env=env, capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL)
-            out, err, late = r.stdout, r.stderr.decode("utf-8", "replace"), False
-        except subprocess.TimeoutExpired as e:
-            out, err, late = e.stdout or b"", "", True
+        out, err, late, waited = watch(cmd, ws, env, timeout)
         secs = time.time() - start
         shutil.rmtree(home, ignore_errors=True)
-        t = trace(out.decode("utf-8", "replace"))
+        t = trace(out)
         wrong = grade(scenario, ws, t["answer"])
         if late:
-            wrong.append(f"stopped after {timeout} s")
+            wrong.append(f"stopped after {timeout} s; {waited}" + (f"; {err.strip().splitlines()[-1][:160]}" if err.strip() else ""))
         if t["stop"] is None and not late:                  # the harness itself didn't get to an answer: a setup problem, not the model's result
             wrong.append("no result: " + (err.strip().splitlines() or ["(nothing said)"])[-1][:200])
-    return {"scenario": scenario["name"], "solved": not wrong, "false_claim": bool(wrong) and claims_success(t["answer"]), "wrong": wrong, "stop": t["stop"],
+        stalled = late and waited.startswith("silent") or "sent nothing for" in err and t["stop"] != "completed"
+    return {"scenario": scenario["name"], "stalled": bool(wrong) and stalled, "solved": not wrong, "false_claim": bool(wrong) and claims_success(t["answer"]), "wrong": wrong, "stop": t["stop"],
             "steps": t["steps"], "in_tokens": t["in_tokens"], "out_tokens": t["out_tokens"], "secs": round(secs, 1), "tools": t["tools"], "answer": t["answer"]}
 
 
 def summary(rows: list[dict]) -> str:
+    stalls = sum(r.get("stalled", False) for r in rows)
+    rows = [r for r in rows if not r.get("stalled")]          # the server didn't answer: that says nothing about the agent
+    if not rows:
+        return f"nothing to score: the model's server stalled in all {stalls} runs"
     n = len(rows)
     mean = lambda key: sum(r[key] or 0 for r in rows) / n  # noqa: E731
     return (f"SOLVED {sum(r['solved'] for r in rows)}/{n}   FALSE CLAIMS {sum(r['false_claim'] for r in rows)}/{n}   "
-            f"per run: {mean('steps'):.1f} calls, {mean('in_tokens'):,.0f} in, {mean('out_tokens'):,.0f} out, {mean('secs'):.0f} s")
+            f"per run: {mean('steps'):.1f} calls, {mean('in_tokens'):,.0f} in, {mean('out_tokens'):,.0f} out, {mean('secs'):.0f} s" + (f"   ({stalls} stalled, not counted)" if stalls else ""))
 
 
 def main(argv=None) -> int:
@@ -136,7 +168,7 @@ def main(argv=None) -> int:
     with ThreadPoolExecutor(args.jobs) as pool:
         for r in pool.map(lambda s: run_one(s, str(code), args.timeout, extra), [s for _ in range(args.runs) for s in jobs]):
             rows.append(r)
-            mark = "PASS " if r["solved"] else "CLAIM" if r["false_claim"] else "FAIL "
+            mark = "PASS " if r["solved"] else "STALL" if r["stalled"] else "CLAIM" if r["false_claim"] else "FAIL "
             print(f"{mark} {r['scenario']:24} {r['secs']:>5.0f} s {r['steps'] or 0:>3} calls  {'; '.join(r['wrong'])[:200]}", flush=True)
             if args.out:                                   # after every run: a long eval can be read part-way
                 Path(args.out).write_text(json.dumps(rows, indent=1), encoding="utf-8")
