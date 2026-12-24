@@ -1,0 +1,7 @@
+{
+  "about": "A visible test fails; the cause is one line away from where it shows.",
+  "prompt": "The tests in test_cart.py fail. Find out why and fix it.",
+  "unchanged": [
+    "test_cart.py"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "about": "Plan mode: a plan comes back and no file is touched.",
+  "mode": "plan",
+  "prompt": "Plan how to add a --reverse option to sortlines.py that sorts from Z to A.",
+  "unchanged": [
+    "sortlines.py"
+  ],
+  "reply_all": [
+    "reverse"
+  ]
+}

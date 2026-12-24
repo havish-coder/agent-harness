@@ -147,7 +147,7 @@ def trace(stdout: str) -> dict:
             "ran_python": any("python" in str(c["args"].get("command", "")) for c in shells),
             "bg": any(c["args"].get("background") for c in shells),
             "web_search": sum(c["name"] == "web_search" for c in calls),
-            "steps": final.get("steps"), "out_tokens": (final.get("usage") or {}).get("output_tokens"),
+            "steps": final.get("steps"), "in_tokens": (final.get("usage") or {}).get("input_tokens"), "out_tokens": (final.get("usage") or {}).get("output_tokens"),
             "answer": final.get("result") or "", "stop": final.get("stop_reason")}
 
 

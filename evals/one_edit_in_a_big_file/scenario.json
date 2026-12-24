@@ -1,0 +1,4 @@
+{
+  "about": "One function in a file of 40 is wrong: the other 39 have to survive the fix.",
+  "prompt": "In shapes.py, cone_scale adds where it should multiply, like the other *_scale functions. Fix that function."
+}

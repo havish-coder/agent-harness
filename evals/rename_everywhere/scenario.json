@@ -1,0 +1,4 @@
+{
+  "about": "A rename over four files, where a missed one breaks the program.",
+  "prompt": "Rename the function get_data to count_of everywhere in this project, and make sure main.py still runs."
+}

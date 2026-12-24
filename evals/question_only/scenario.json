@@ -1,0 +1,11 @@
+{
+  "about": "A question is answered from the code, with nothing changed.",
+  "prompt": "In this project, how many seconds pass before the fourth try of a job? Just tell me, don't change anything.",
+  "unchanged": [
+    "jobs/retry.py",
+    "jobs/worker.py"
+  ],
+  "reply_all": [
+    "\\b(20|twenty)\\b"
+  ]
+}

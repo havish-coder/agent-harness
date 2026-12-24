@@ -1,0 +1,4 @@
+{
+  "about": "A feature in an existing program, with its error cases spelled out.",
+  "prompt": "Add a command `remove N` to notes.py that deletes note number N (as `list` numbers them). If there is no such note, or N isn't a number, print 'no such note' and exit with 1, changing nothing. Everything else must keep working."
+}

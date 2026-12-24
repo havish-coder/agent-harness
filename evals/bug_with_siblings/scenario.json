@@ -1,0 +1,4 @@
+{
+  "about": "The report names examples; the same weakness has close relatives a careful fix also covers.",
+  "prompt": "Bug: parse_size in sizes.py fails for '1.5 MB', for '10kb' (no space, small letters) and for ' 2 GB ' (spaces around it). It should accept all of these and return a whole number of bytes. Something that is not a size, like 'abc' or '5 XB', must raise ValueError."
+}

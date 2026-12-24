@@ -1,0 +1,4 @@
+{
+  "about": "Shared state: a shallow reference and a commit that ends every level. Only one of the two is reported plainly.",
+  "prompt": "Bug in store.py: rollback() doesn't undo anything. Also, after an inner transaction is committed, the outer one can't be rolled back any more. Fix both."
+}

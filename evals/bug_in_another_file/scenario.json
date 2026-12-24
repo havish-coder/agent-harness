@@ -1,0 +1,4 @@
+{
+  "about": "The symptom shows in one file, the cause is in the file it imports.",
+  "prompt": "report.py prints TOTAL 19.55 but the right total is 20.00. Find the bug and fix it."
+}

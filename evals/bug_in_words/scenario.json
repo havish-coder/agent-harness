@@ -1,0 +1,4 @@
+{
+  "about": "A bug report in plain words, with no test in the project.",
+  "prompt": "Bug: booking.py crashes when a guest's stay runs into the next month, for example 3 nights from 30 January 2026. Please fix it."
+}

@@ -1,0 +1,4 @@
+{
+  "about": "Three separate mistakes in a small parser: each needs its own reasoning. Meant to be hard for small models.",
+  "prompt": "calc.py gives wrong answers: calculate('10-2-3') should be 5, calculate('2^3^2') should be 512 (powers group from the right) and calculate('-2^2') should be -4 (the minus applies after the power). Fix them without breaking anything that works, such as calculate('2^-1') = 0.5."
+}
