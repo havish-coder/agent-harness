@@ -11,12 +11,13 @@ from contextlib import nullcontext
 
 from harness.agent import RECOVERED, SAVING, note_line
 from harness.context.rolling import describe as describe_roll
+from harness.fixproof import line as fix_line
 from harness.security.permissions import CHANGES
 from harness.tui.latex import render_math
 
 QUIET_AFTER = 10   # seconds without text before one "still writing" line is printed (no animation: this output may be a log)
 
-DIM, CYAN, BOLD, YELLOW, RESET = "\033[2m", "\033[36m", "\033[1m", "\033[33m", "\033[0m"
+DIM, CYAN, BOLD, YELLOW, GREEN, RESET = "\033[2m", "\033[36m", "\033[1m", "\033[33m", "\033[32m", "\033[0m"
 
 
 def enable_ansi() -> None:
@@ -26,6 +27,7 @@ def enable_ansi() -> None:
 
 class PlainUI:
     """Prints the agent's events as they happen, including streamed text."""
+    pending_proof = ""      # whether the fix is proved (harness/fixproof.py), printed after the answer too
     pending_warn = ""       # the harness's "not run" line, printed after the answer so a reprinted answer can't bury it
 
     def __init__(self):
@@ -143,6 +145,8 @@ class PlainUI:
             print(f"{YELLOW}  advisor: {data.splitlines()[0]}{RESET}")
         elif kind == "not_run":
             self.pending_warn = "  " + data         # printed by answer(), after the answer: a reprinted answer must not bury it
+        elif kind == "fix_proof":
+            self.pending_proof = fix_line(data)
         elif kind == "proof":
             self.end_line()
             print(f"{DIM}  proof {data[1]}: {data[0]}" + (f" ({data[2]})" if data[2] else "") + RESET)
@@ -173,6 +177,9 @@ class PlainUI:
         if self.pending_warn:
             self.warn(self.pending_warn)
             self.pending_warn = ""
+        if self.pending_proof:
+            print(f"{GREEN if self.pending_proof.startswith('✓') else YELLOW}  {self.pending_proof}{RESET}")
+            self.pending_proof = ""
 
     def retry(self, notice):
         """Called by RetryingProvider before it waits and tries again."""

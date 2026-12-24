@@ -9,6 +9,7 @@ import sys
 from contextlib import nullcontext
 from types import SimpleNamespace
 
+from harness.fixproof import line as fix_line
 from harness.providers.base import ProviderError
 
 
@@ -28,6 +29,8 @@ class HeadlessUI:
             self.steps += 1
         elif kind == "not_run":
             print(data, file=sys.stderr)
+        elif kind == "fix_proof":
+            print(fix_line(data), file=sys.stderr)
         if self.fmt == "stream-json":
             # not at the top: the server imports cli, which imports this
             from harness.web.server import event_json

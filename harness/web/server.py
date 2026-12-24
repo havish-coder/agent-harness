@@ -49,6 +49,7 @@ from harness.commands import apply_trust, load_commands, resume_text
 from harness.config import ConfigError, describe, key_source, load_dotenv, load_settings, save_key
 from harness.context.prompt import git_branch
 from harness.context.rolling import describe as describe_roll
+from harness.fixproof import line as fix_line
 from harness.providers.base import ProviderError
 from harness.providers.factory import DEFAULT_MODELS, PROVIDERS, key_host, key_var, list_models
 from harness.security.permissions import CHANGES, MODE_HELP
@@ -132,6 +133,7 @@ NOTES = {                  # events the page shows as one line
     "microcompact": lambda m: f"cleared {len(m.cleared)} tool results" + (" from earlier requests" if m.earlier_requests else "") + f" (~{m.saved:,} tokens)",
     "nudge": lambda note: f"{note_line(note)} — asking the agent to carry on",
     "not_run": lambda line: line,
+    "fix_proof": fix_line,
     "notice": lambda text: text,
     "proof": lambda d: f"proof {d[1]}: {d[0]}" + (f" ({d[2]})" if d[2] else ""),
     "specialist": lambda d: f"{d[0]}, step {d[1]}, call {d[2]}: {d[3]}",
@@ -182,7 +184,7 @@ def event_json(kind: str, data) -> dict | None:
     if kind == "advisor":                # "no_change" is not shown: only a correction is
         return None if data == "no_change" else {"type": "note", "text": f"advisor: {data}", "warn": True}
     if kind in NOTES:
-        return {"type": "note", "text": NOTES[kind](data), "warn": kind == "not_run" or bool(getattr(data, "degraded", False))}
+        return {"type": "note", "text": NOTES[kind](data), "warn": kind == "not_run" or kind == "fix_proof" and data[1] != "proved" or bool(getattr(data, "degraded", False))}
     return None
 
 

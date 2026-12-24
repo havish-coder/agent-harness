@@ -72,6 +72,7 @@ from harness.context.tokens import ContextBudget, estimate_tokens
 from harness.context.windows import LOCAL_HOSTS, kv_cache_type, planning_budget, resolve_window, scale
 from harness.environment import probe
 from harness.filehistory import FileHistory, clean_name, listing, outcome_text, plan_text
+from harness.fixproof import FixProof
 from harness.hooks import Hooks, from_entries
 from harness.ignore import Ignore
 from harness.journal import Journal, JournalFile, make_journal_tools
@@ -189,6 +190,10 @@ EDIT_NUDGE = ("[Note from the harness: you showed the code but {name} is unchang
 FAIL_NUDGE = ("[Note from the harness: The last command failed ({status}). Read the error, fix it with write_function (Python) or edit_file, and run it again "
               "- or say why it can't be fixed. Stuck? Call harness_help.]")
 VERIFY_NUDGE = ("[Note from the harness: You changed files but didn't run them. Run it with run_shell to check before you answer.]")
+STILL_FAILS = ("[Note from the harness: I ran `{command}` again after your last change, and it still fails:\n{output}\n"
+               "Fix the code, not the test, and run it again.]")
+RUN_AGAIN = "[Note from the harness: `{command}` failed before your change and hasn't been run since. Run it again with run_shell before you answer.]"
+PROOF_TIMEOUT = 120              # seconds for a test command the harness runs again
 VERIFY_ASK = re.compile(r"\b(run|fix|test|check)\b", re.I)
 # A request to make something: any create/build/make/implement/write/generate, whatever the noun; not a question about code that exists.
 FILE_ASK = re.compile(r"\b(make|create|build|generate|implement|write|save)\b", re.I)
@@ -320,6 +325,7 @@ class Session:
         self.build_pending, self.build_ref = False, None   # stage H: the build request of an approved plan (the message), where start_over cuts the chat back to
         self.over: str | None = None                     # start_over was called: what went wrong; the chat is cut at the next step
         self.over_count, self.help_wait, self.max_before = 0, 0, None      # start_overs in this request; failures until the playbook is added again; the step limit before a build
+        self.fix = FixProof()                            # the test that failed in this request, and whether it passes now
         self.plan_reviewed = False                       # exit_plan_mode was used in this request: the harness doesn't offer the plan again
         self.todos = TodoList()                          # the agent's checklist for the request in hand (Lesson 44)
         self.history: FileHistory | None = None          # copies of files before the agent changes them, for /undo and /rewind (Lesson 43)
@@ -493,7 +499,11 @@ class Session:
 
     def on_event(self, kind, data):
         if kind == "turn_end":                 # only the chat log needs it: no screen, no audit entry
-            return self.save_event(kind, data)
+            try:
+                self.show_verdict()
+            finally:
+                self.save_event(kind, data)
+            return
         self.account(kind, data)
         if kind == "compacting" and self.unjournaled and self.journal_active():
             self.checkpoint("before the conversation is summarised")
@@ -504,6 +514,7 @@ class Session:
         if kind == "message" and data.role == "user" and data.checkpoint:
             self.asked = 0
             self.plan_reviewed = False
+            self.fix = FixProof()
             self.advisor.reset()
             self.over, self.over_count, self.help_wait = None, 0, 0      # a new request: a start_over of the last one is over
             if self.plan_now[0] and not self.actor and self.proving.start is None:      # the first request of a plan step: where a fresh retry cuts
@@ -516,6 +527,8 @@ class Session:
             self.build_ref, self.build_pending = data, False      # the build request: the user message after a yes in the chat, or the exit_plan_mode result
         self.record(kind, data)
         self.ui(kind, data)
+        if kind == "tool_result":
+            self.note_fix(*data)
         if kind == "tool_call":
             self.advisor.call()                # the main agent's calls only: a sub-agent's go through sub_event
         if kind == "model_call":
@@ -1563,7 +1576,62 @@ class Session:
         """Open todos first, then calls typed as text and files only claimed, then a command that failed and was left (upgrade U17)."""
         if self.permissions.mode == "plan":
             return self.typed_call() or self.no_plan()
-        return self.asked_for_help() or (self.open_todos() if self.settings.todo and not self.plan_size else None) or self.typed_call() or self.unedited() or self.idle_step() or self.failed_run() or self.unverified()
+        return self.asked_for_help() or (self.open_todos() if self.settings.todo and not self.plan_size else None) or self.typed_call() or self.unedited() or self.idle_step() or self.prove_fix() or self.failed_run() or self.unverified()
+
+    # --- proof that a fix works (ADR 0081) ------------------------------------------------------------------------------------
+    def proves_fixes(self) -> bool:
+        """The main agent only, and not while a plan is built: its steps have their own proofs (ADR 0073)."""
+        return self.settings.prove_fixes and not self.actor and not self.plan_size and self.permissions.mode != "plan"
+
+    def note_fix(self, call: ToolCall, result: str) -> None:
+        """Tell FixProof about a command that ran or a file that was written."""
+        if not self.proves_fixes() or call.id in self.not_run or result.startswith("Error"):
+            return
+        if call.name == "run_shell":
+            self.fix.ran(str(call.arguments.get("command", "")), unfenced(result), self.ws.root, self.permissions.taint.reads)
+        elif call.name in EDIT_TOOLS:
+            self.fix.edited(str(call.arguments.get("path", "")))
+
+    def rerun_test(self, command: str) -> bool:
+        """Run a test command of this request again; False when it may not run without asking. The user (or a rule) allowed this very command before, so a
+        plain "it can change things" isn't asked twice, unless something untrusted was read since. It runs as run_shell runs it: same shell, same sandbox."""
+        call, tool = ToolCall("fix-proof", "run_shell", {"command": command}), self.agent.tools.get("run_shell")
+        if tool is None:
+            return False
+        decision = self.permissions.decide(call, tool)
+        if self.agent.hooks and decision.action != "deny":
+            decision = self.agent.apply_hooks(call, tool, decision)
+        if decision.action == "deny" or decision.action == "ask" and (decision.reason != CHANGES or self.permissions.taint.reads != self.fix.reads):
+            return False
+        result = redact(tool.fn(command=command, timeout=PROOF_TIMEOUT)).text
+        self.fix.ran(command, result, self.ws.root, self.permissions.taint.reads)
+        self.fix_output = result
+        if self.fix.stale:                                  # it timed out, or ran no test: no result
+            return False
+        self.ui("proof", (command, self.fix.state, self.fix.last_why))
+        self.audit("fix_run", command=command, result=self.fix.state)
+        return True
+
+    def prove_fix(self) -> str | None:
+        """Before the answer stands: the test that failed is run again when code changed after its last run. Said to the model when it still fails."""
+        command = self.fix.pending() if self.proves_fixes() else None
+        if command is None:
+            return None
+        if not self.rerun_test(command):
+            return RUN_AGAIN.format(command=command)
+        if self.fix.state == "failed":
+            return STILL_FAILS.format(command=command, output=fence(self.fix_output[-2_000:], "output of the test"))
+        return None
+
+    def show_verdict(self) -> None:
+        """At the end of a request that finished: proved or not, shown after the answer. The last change is tested first, if it wasn't yet."""
+        if self.agent.stop_reason != "completed" or not self.proves_fixes():
+            return
+        if command := self.fix.pending():
+            self.rerun_test(command)
+        if verdict := self.fix.verdict(self.ws.root):
+            self.ui("fix_proof", verdict)
+            self.audit("fix_proof", command=verdict[0], verdict=verdict[1], why=redact(verdict[2]).text)
 
     # --- help the model can ask for (stage H) ------------------------------------------------------------------------------
     HELP_ASK = re.compile(r"harness[_ ]help|\bI(?:'m| am) stuck\b|\bhelp me\b", re.I)
@@ -1717,6 +1785,8 @@ class Session:
     def unverified(self) -> str | None:
         """The request asked to run/fix/test/check, files were changed, and no run_shell exited 0 after the last change: say so, once."""
         msgs = self.agent.messages[self.agent.turn_start:]
+        if self.fix.state == "passed" and not self.fix.stale:          # the harness, or the model, ran the test after the last change
+            return None
         if not VERIFY_ASK.search(msgs[0].content or "") or any(VERIFY_NUDGE[:40] in (m.content or "") for m in msgs):
             return None
         changed = False

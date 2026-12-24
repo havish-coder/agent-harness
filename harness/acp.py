@@ -24,6 +24,7 @@ from types import SimpleNamespace
 
 from harness import __version__
 from harness.config import ConfigError
+from harness.fixproof import line as fix_line
 from harness.headless import HeadlessUI
 from harness.providers.base import ProviderError
 from harness.stdio_rpc import INVALID_PARAMS, INVALID_REQUEST, Closed, Rpc, RpcError, claim_stdio
@@ -108,6 +109,8 @@ class AcpUI(HeadlessUI):
             self.update("plan", entries=[{"content": t["content"], "priority": "medium", "status": t["status"]} for t in data])
         elif kind == "not_run":
             self.say(data)                     # it matters most here: the editor may show nothing else about a claim that wasn't carried out
+        elif kind == "fix_proof":
+            self.say(fix_line(data))
         elif kind == "limit":
             self.say(f"stopped: {data}")
 

@@ -165,6 +165,7 @@ class Settings:
     fence_untrusted: bool = True                 # wrap file text, command output, web pages in <untrusted> tags (Lesson 31)
     microcompact: bool = True                    # replace old tool results by notes when the window fills (Lesson 38)
     microcompact_keep: int = 2                   # ... but always keep the newest this many results
+    prove_fixes: bool = True                     # run a test command that failed again after the fix, and say whether the fix is proved (harness/fixproof.py)
     clear_old_requests: bool = True              # at each new request, replace the tool results of requests before the previous one by notes
     context_budget: int | str = "auto"           # tokens clearing and summarising are planned against: "auto" = the window, at most 128,000 for a cloud model
     auto_compact: bool = True                    # summarise the older conversation when it nearly fills the window (Lesson 39)
@@ -223,6 +224,7 @@ TYPES: dict[str, tuple] = {
 }
 TYPES["profile"] = (str,)
 TYPES["clear_old_requests"] = (bool,)
+TYPES["prove_fixes"] = (bool,)
 TYPES["context_budget"] = (int, str)
 TYPES.update(advisor=(bool,), advisor_every=(int,), advisor_max=(int,), advisor_provider=(str,), advisor_model=(str,), advisor_base_url=(str,))
 ENGINES = ("ollama", "direct")

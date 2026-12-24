@@ -18,6 +18,7 @@ agent = Agent(provider, tools, system_prompt, on_event=on_event)
 | `hook` | `(event, ToolCall or None, HookResult)` | a [hook](../user-guide/hooks.md) answered, added context or failed; `event` is `user_prompt_submit`, `pre_tool_use` or `post_tool_use` |
 | `tool_approved` | `(ToolCall, answer)` | the user said yes (`True`) or "always" to a question |
 | `redacted` | `(ToolCall, [kinds])` | secrets were found and hidden in a tool result |
+| `fix_proof` | `(command, "proved" \| "not proved", why)` | the request changed code after a test failed: whether the same test passes now, unchanged ([terminal](../user-guide/terminal.md#proof-that-a-fix-works)) |
 | `limit` | `str` | a session limit was reached; the string says which |
 | `context` | `ContextStatus` | before each model call: the estimated size of the conversation, the limit, and `level` (`ok`, `warn`, `critical`, `full`) |
 | `microcompact` | `MicroResult` | the window was filling and old tool results were replaced by notes; `.cleared` lists them and `.saved` is the estimated tokens given back ([context](../user-guide/context.md#when-the-window-fills-clearing-old-results)) `.earlier_requests` is true when the results were those of requests before the previous one, cleared at the start of a request (`clear_old_requests`). |

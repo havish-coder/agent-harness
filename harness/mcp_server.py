@@ -23,6 +23,7 @@ from harness import __version__
 from harness.chats import ChatLocked
 from harness.commands import resume_text
 from harness.config import ConfigError
+from harness.fixproof import line as fix_line
 from harness.headless import HeadlessUI
 from harness.mcp import PROTOCOL, SUPPORTED
 from harness.providers.base import ProviderError
@@ -60,6 +61,8 @@ class TaskUI(HeadlessUI):
                 self.changed.append(path)
         elif kind == "not_run":
             self.warnings.append(data)
+        elif kind == "fix_proof" and data[1] != "proved":
+            self.warnings.append(fix_line(data))
         super().__call__(kind, data)
 
     def clear(self):

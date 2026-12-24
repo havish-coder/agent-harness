@@ -105,6 +105,28 @@ produced a broken test 3 times out of 3; with it, the agent ran the tests, saw t
 fixed it and re-ran them, 3 times out of 3. Putting the rule in the system prompt instead did
 not help (0 of 3).
 
+## Proof that a fix works
+"Fixed, all tests pass" is easy to write. So when a test command fails and the agent then changes code, the harness runs the same
+command again itself before the answer stands. If it still fails, the agent gets the output and carries on (at most twice). After
+the answer you see one line:
+
+```text
+✓ Proved: `python -m unittest test_cart`: before the fix: AssertionError: 11.7 != 18.0; it passes now and the tests are unchanged
+✗ Not proved: `python -m unittest test_cart`: it passes now, but test_cart.py changed after it failed: compare the test
+```
+
+- **Proved** means: this command failed on your code, passes after the change, and no test file that was there changed in between. It
+  doesn't mean that the test covers the whole bug, or that nothing else broke.
+- **Nothing is shown** when no test failed first. To get a proof for a bug without a test, ask for one: *"write a test that shows the
+  bug, run it, then fix it"*.
+- It knows the usual test commands (`pytest`, `python -m unittest`, `python test_x.py`, `npm test`, `node --test`, `go test`, `cargo test`,
+  `dotnet test`, Maven, Gradle, `make test`). A command with `|`, `;` or `||` doesn't count, because its exit code may not be the tests'.
+- You aren't asked again for a command you allowed earlier in the same request. If a rule or a hook has a say, or the agent has read
+  something from the web since, the harness doesn't run it: the agent has to, and you are asked as usual.
+- It is off in plan mode and while a plan is built (each step has [its own proof](plan-mode.md)). `"prove_fixes": false` turns it off.
+
+Why it works this way: [ADR 0081](../adr/0081-the-harness-proves-a-fix-with-the-test-that-failed.md).
+
 ## Make a file and run it
 Ask for a file ("make a python file that ...") and the agent saves it with `write_file` and tells you the path.
 It runs scripts with `run_shell`, which uses Git Bash on Windows, so write commands the Unix way (`python file.py`).

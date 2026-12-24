@@ -18,6 +18,7 @@ from rich.text import Text
 
 from harness.agent import RECOVERED, SAVING, note_line
 from harness.context.rolling import describe as describe_roll
+from harness.fixproof import line as fix_line
 from harness.security.permissions import CHANGES
 from harness.tools.base import EDIT_TOOLS
 from harness.tui.latex import render_math
@@ -60,6 +61,7 @@ class Tail:
 
 
 class RichUI:
+    pending_proof = ""      # whether the fix is proved (harness/fixproof.py), printed after the answer too
     pending_warn = ""       # the harness's "not run" line, printed after the answer so a reprinted answer can't bury it
 
     def __init__(self, console: Console | None = None, spinner: bool = True, clock=time.monotonic):
@@ -223,6 +225,8 @@ class RichUI:
             self.stop_spinner()
             self.stop_live()
             self.pending_warn = "  " + data         # printed by answer(), after the answer: a reprinted answer must not bury it
+        elif kind == "fix_proof":
+            self.pending_proof = fix_line(data)
         elif kind == "proof":
             self.stop_spinner()
             self.stop_live()
@@ -272,6 +276,10 @@ class RichUI:
         if self.pending_warn:
             self.warn(self.pending_warn)
             self.pending_warn = ""
+        if self.pending_proof:
+            ok = self.pending_proof.startswith("✓")
+            self.console.print(Text("  " + self.pending_proof, style=self.pick("hud.ok" if ok else "hud.warn", "green" if ok else "yellow")))
+            self.pending_proof = ""
 
     def retry(self, notice):
         self.stop_spinner()

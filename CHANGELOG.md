@@ -12,6 +12,12 @@ is below 1.0, minor releases may contain breaking changes.
 - Provider `nvidia`: NVIDIA's API catalog, with `NVIDIA_API_KEY` (`/key nvidia`, `/models nvidia`, `/provider nvidia ORG/MODEL`, the web
   drawer and `harness setup`). Keys that look like `nvapi-...` are hidden wherever they appear.
   See [models](docs/user-guide/models.md#providers).
+- Proof that a fix works: when a test command failed and the agent then changed code, the harness runs the same command again before the answer
+  stands, sends a failure back to the agent, and says after the answer `✓ Proved` or `✗ Not proved` with the reason. A test file that changed in between
+  is never a proof. On by default (`prove_fixes`). See [terminal](docs/user-guide/terminal.md#proof-that-a-fix-works) and
+  [ADR 0081](docs/adr/0081-the-harness-proves-a-fix-with-the-test-that-failed.md).
+- Scenario evals: `scripts/eval.py` runs 14 small jobs ([`evals/`](evals/README.md)) with hidden tests on any model and counts how many were solved
+  and how many answers claimed success falsely.
 
 ### Changed
 - `harness setup` takes a window size it didn't measure (any size of at least 4,096), with a warning that it may be slower or

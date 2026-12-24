@@ -87,3 +87,4 @@ Copy [the template](template.md) to `NNNN-short-title.md` with the next number.
 | [0078](0078-an-advisor-reads-the-conversation-and-says-one-thing-or-nothing.md) | An advisor reads the conversation and says one thing, or nothing | Accepted |
 | [0079](0079-other-programs-drive-the-harness-over-stdio-and-change-none-of-its-rules.md) | Other programs drive the harness over stdio, and change none of its rules | Accepted |
 | [0080](0080-a-batch-of-sub-agent-jobs-runs-in-turn-and-each-answer-is-checked.md) | A batch of sub-agent jobs runs in turn, and each answer is checked against its schema | Accepted |
+| [0081](0081-the-harness-proves-a-fix-with-the-test-that-failed.md) | The harness proves a fix with the test that failed | Accepted |

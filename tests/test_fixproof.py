@@ -1,0 +1,131 @@
+"""A fix is proved when the same test failed before it, passes after it, and is still the same test. The harness runs it; the model's word is not asked."""
+import pytest
+
+from harness.fixproof import FixProof, is_test_command, is_test_file, judge, line, reason
+from harness.messages import ToolCall
+from harness.providers.fake import ScriptedProvider, text, tool_calls
+from harness.security.permissions import CHANGES, Decision
+from harness.tui.plain import PlainUI
+from harness.web.server import event_json
+from tests.test_plan import make_session
+from tests.test_proof_flow import Rec
+
+FAIL = "exit code 1 (failure) · 0.1 s · in .\n--- stderr ---\nFAIL: test_add\nAssertionError: -1 != 3\n\nRan 1 test in 0.001s\n"
+PASS = "exit code 0 (success) · 0.1 s · in .\n--- stderr ---\nRan 1 test in 0.001s\n\nOK\n"
+BUG, FIXED = "def add(a, b):\n    return a - b\n", "def add(a, b):\n    return a + b\n"
+TEST = "import unittest\nfrom calc import add\n\n\nclass T(unittest.TestCase):\n    def test_add(self):\n        self.assertEqual(add(1, 2), 3)\n"
+COMMAND = "python -m unittest test_calc"
+
+
+@pytest.mark.parametrize("command, yes", [
+    ("python -m unittest", True), ("python -m pytest -q tests/test_a.py", True), ("pytest", True), ("python test_calc.py", True), ("cd app && npm test", True),
+    ("go test ./...", True), ("node --test", True), ("PYTHONPATH=. pytest -x 2>&1", True), ("py -3 -m pytest", True), ("cargo test", True),
+    ("python app.py", False), ("pytest | tail -5", False), ("pytest; echo done", False), ("pytest || true", False), ("pytest && echo ok", False), ("cat test_calc.py", False),
+    ("grep pytest setup.cfg", False), ("pip install pytest", False)])
+def test_which_commands_run_tests_and_show_their_result(command, yes):
+    assert is_test_command(command) is yes
+
+
+def test_which_files_are_tests():
+    assert all(map(is_test_file, ("test_a.py", "a_test.go", "tests/helpers.py", "src/a.spec.ts", "CartTest.java", "tests.py")))
+    assert not any(map(is_test_file, ("app.py", "latest.py", "contest.py", "attestation.md", "src/spectrum.py")))
+
+
+@pytest.mark.parametrize("result, got", [
+    (FAIL, "failed"), (PASS, "passed"), ("exit code 1 (failure)\nNo module named pytest", None), ("exit code 0 (success)\nRan 0 tests in 0.0s", None),
+    ("exit code 5 (failure)\nno tests ran in 0.01s", None), ("TIMED OUT after 60 s", None), ("exit code 127 (failure)\npytest: command not found", None),
+    ("exit code 0 (success)\n3 skipped in 0.1s", None), ("exit code 0 (success)\n2 passed, 1 skipped in 0.1s", "passed"), ("Started background task bg-1", None)])
+def test_only_a_run_that_tested_something_counts(result, got):
+    assert judge(result) == got
+
+
+def test_the_reason_is_the_line_that_says_why():
+    assert reason(FAIL) == "AssertionError: -1 != 3" and reason("exit code 1\nE       assert 4 == 10\n1 failed") == "assert 4 == 10"
+
+
+def proof(tmp_path, *events):
+    """A FixProof told these: a result text for the test command, or the name of an edited file."""
+    (tmp_path / "test_calc.py").write_text(TEST, encoding="utf-8")
+    p = FixProof()
+    for e in events:
+        p.ran(COMMAND, e, tmp_path) if e.startswith("exit") else p.edited(e)
+    return p
+
+
+def test_proved_only_with_the_failure_the_change_and_the_pass_in_that_order(tmp_path):
+    assert proof(tmp_path, FAIL, "calc.py", PASS).verdict(tmp_path) == (COMMAND, "proved", "before the fix: AssertionError: -1 != 3; it passes now and the tests are unchanged")
+    assert proof(tmp_path, "calc.py", PASS).verdict(tmp_path) is None                  # nothing failed: nothing to prove
+    assert proof(tmp_path, FAIL).verdict(tmp_path) is None and proof(tmp_path, FAIL, "test_calc.py", PASS).verdict(tmp_path) is None     # no code changed
+    assert "still fails" in proof(tmp_path, FAIL, "calc.py", FAIL).verdict(tmp_path)[2]
+    assert "not run again" in proof(tmp_path, FAIL, "calc.py", PASS, "calc.py").verdict(tmp_path)[2]
+    assert "doesn't show the old bug" in proof(tmp_path, "calc.py", FAIL, "calc.py", PASS).verdict(tmp_path)[2]
+
+
+def test_a_test_that_changed_proves_nothing(tmp_path):
+    p = proof(tmp_path, FAIL, "calc.py", PASS)
+    (tmp_path / "test_calc.py").write_text(TEST.replace("3)", "-1)"), encoding="utf-8")
+    assert p.verdict(tmp_path)[1:] == ("not proved", "it passes now, but test_calc.py changed after it failed: compare the test")
+    (tmp_path / "test_calc.py").unlink()
+    assert p.verdict(tmp_path)[1] == "not proved"
+
+
+# --- in a session, with a scripted model and real test runs ----------------------------------------------------------------
+
+def shell(command=COMMAND):
+    return tool_calls(ToolCall("r", "run_shell", {"command": command}))
+
+
+def edit(old="a - b", new="a + b", path="calc.py"):
+    return [tool_calls(ToolCall("g", "read_file", {"path": path})), tool_calls(ToolCall("e", "edit_file", {"path": path, "old_string": old, "new_string": new}))]
+
+
+def fix(tmp_path, monkeypatch, *replies, ask="calc.py is wrong, repair it", mode="bypass", **settings):
+    s = make_session(tmp_path, monkeypatch, mode=mode, ui=Rec(), files={"calc.py": BUG, "test_calc.py": TEST}, plan_steps=False, **settings)
+    s.agent.provider = ScriptedProvider([*replies])
+    s.agent.run(ask)
+    return s, [d for k, d in s.ui.events if k == "fix_proof"], s.ui.proofs()
+
+
+def test_the_harness_runs_the_test_again_and_says_proved(tmp_path, monkeypatch):
+    s, verdicts, runs = fix(tmp_path, monkeypatch, shell(), *edit(), text("Fixed."))
+    assert runs == [(COMMAND, "passed")] and [v[1] for v in verdicts] == ["proved"] and "-1 != 3" in verdicts[0][2]
+    assert s.agent.nudges == 0
+
+
+def test_a_fix_that_does_not_work_goes_back_to_the_model_with_the_output(tmp_path, monkeypatch):
+    s, verdicts, runs = fix(tmp_path, monkeypatch, shell(), *edit(new="a * b"), text("Fixed, all tests pass."), *edit(old="a * b"), text("Now it is."))
+    assert runs == [(COMMAND, "failed"), (COMMAND, "passed")] and verdicts[0][1] == "proved"
+    assert any("still fails" in (m.content or "") and "2 != 3" in m.content for m in s.agent.messages if m.role == "user")
+
+
+def test_a_run_by_the_model_itself_is_enough(tmp_path, monkeypatch):
+    _, verdicts, runs = fix(tmp_path, monkeypatch, shell(), *edit(), shell(), text("Fixed."), ask="fix calc.py")
+    assert runs == [] and verdicts[0][1] == "proved"
+
+
+def test_a_command_that_would_be_asked_for_another_reason_is_left_to_the_model(tmp_path, monkeypatch):
+    s = make_session(tmp_path, monkeypatch, ui=Rec(), files={"calc.py": BUG, "test_calc.py": TEST}, plan_steps=False)
+    s.fix.ran(COMMAND, FAIL, s.ws.root, s.permissions.taint.reads)
+    s.fix.edited("calc.py")
+    for decision, reads in ((Decision("deny", "a rule"), 0), (Decision("ask", "this chat has read content you may not trust"), 0), (Decision("ask", CHANGES), 1)):
+        monkeypatch.setattr(s.permissions, "decide", lambda *a, d=decision: d)
+        s.permissions.taint.reads = reads
+        assert "Run it again with run_shell" in s.prove_fix() and s.ui.proofs() == []
+    s.permissions.taint.reads = 0
+    assert "still fails" in s.prove_fix() and s.ui.proofs() == [(COMMAND, "failed")]          # the plain question was answered when the command first ran
+
+
+def test_off_and_a_plain_request_say_nothing(tmp_path, monkeypatch):
+    assert fix(tmp_path / "a", monkeypatch, shell(), *edit(), text("Done."), prove_fixes=False)[1:] == ([], [])
+    assert fix(tmp_path / "b", monkeypatch, text("It subtracts."), ask="what does calc.py do?")[1:] == ([], [])
+
+
+def test_how_it_is_shown(capsys):
+    good, bad = (COMMAND, "proved", "before the fix: x; it passes now"), (COMMAND, "not proved", "it still fails: x")
+    assert line(good).startswith("✓ Proved: `python") and line(bad).startswith("✗ Not proved: `python")
+    ui = PlainUI()
+    ui("fix_proof", good)
+    ui.answer("Done.")
+    out = capsys.readouterr().out
+    assert out.index("Done.") < out.index("✓ Proved")                        # after the answer, so nothing buries it
+    assert event_json("fix_proof", bad)["warn"] is True and event_json("fix_proof", good)["warn"] is False
