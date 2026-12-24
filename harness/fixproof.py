@@ -28,6 +28,7 @@ REASONS = (re.compile(r"^E\s+(\S.*)"), re.compile(r"^((?:\w+\.)*\w*(?:Error|Exce
 TEST_FOLDERS = {"test", "tests", "spec", "specs", "__tests__"}
 TEST_NAME = re.compile(r"(?:^|[._-])(?:tests?|spec)(?:[._-]|$)|\wTests?\.\w+$")
 SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", ".harness", "dist", "build", "target"}
+CONTROL = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|[\x00-\x1f\x7f-\x9f]")
 MAX_FILES = 500                      # test files hashed: a bigger project is checked on its first 500
 
 
@@ -77,8 +78,8 @@ def judge(result: str) -> str | None:
 
 
 def reason(result: str) -> str:
-    """The line that says best why the test failed."""
-    lines = [x.strip() for x in result.splitlines() if x.strip()]
+    """The line that says best why the test failed. It is shown in a terminal: no control characters."""
+    lines = [y for x in result.splitlines() if (y := CONTROL.sub("", x).strip())]
     for pattern in REASONS:
         if found := next((m for x in lines if (m := pattern.match(x))), None):
             return found[1][:160]
@@ -97,6 +98,7 @@ class FixProof:
     reads: int = 0                                           # untrusted reads when it was last run (security/taint.py)
     changed: list[str] = field(default_factory=list)         # code files the model wrote in this request
     touched: bool = False                                    # one of them after the failure
+    given_up: bool = False                                   # the harness couldn't get a result from it: it isn't tried again in this request
 
     def ran(self, command: str, result: str, root: Path, reads: int = 0) -> None:
         """A command ran in this request. Only one that ran tests says anything."""
@@ -120,7 +122,7 @@ class FixProof:
 
     def pending(self) -> str | None:
         """The test command to run again: it failed, code was changed after that, and its last result is older than the last change."""
-        return self.command if self.command and self.touched and self.stale else None
+        return self.command if self.command and self.touched and self.stale and not self.given_up else None
 
     def verdict(self, root: Path) -> tuple[str, str, str] | None:
         """(command, "proved" or "not proved", why). None when there is nothing to say: no test failed, or no code was changed after it."""

@@ -1603,10 +1603,14 @@ class Session:
             decision = self.agent.apply_hooks(call, tool, decision)
         if decision.action == "deny" or decision.action == "ask" and (decision.reason != CHANGES or self.permissions.taint.reads != self.fix.reads):
             return False
-        result = redact(tool.fn(command=command, timeout=PROOF_TIMEOUT)).text
+        try:
+            result = redact(tool.fn(command=command, timeout=PROOF_TIMEOUT)).text
+        except Exception as e:                              # as for any tool call: an error is a text, never the end of the request
+            result = f"Error: {type(e).__name__}: {e}"
         self.fix.ran(command, result, self.ws.root, self.permissions.taint.reads)
         self.fix_output = result
-        if self.fix.stale:                                  # it timed out, or ran no test: no result
+        if self.fix.stale:                                  # it timed out, or ran no test: no result, and trying again would be as slow
+            self.fix.given_up = True
             return False
         self.ui("proof", (command, self.fix.state, self.fix.last_why))
         self.audit("fix_run", command=command, result=self.fix.state)

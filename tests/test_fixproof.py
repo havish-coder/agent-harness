@@ -41,6 +41,7 @@ def test_only_a_run_that_tested_something_counts(result, got):
 
 def test_the_reason_is_the_line_that_says_why():
     assert reason(FAIL) == "AssertionError: -1 != 3" and reason("exit code 1\nE       assert 4 == 10\n1 failed") == "assert 4 == 10"
+    assert reason("exit code 1\nE   \x1b[31massert\x07 1 == 2\x1b[0m") == "assert 1 == 2"          # nothing that could drive the terminal
 
 
 def proof(tmp_path, *events):
@@ -113,6 +114,21 @@ def test_a_command_that_would_be_asked_for_another_reason_is_left_to_the_model(t
         assert "Run it again with run_shell" in s.prove_fix() and s.ui.proofs() == []
     s.permissions.taint.reads = 0
     assert "still fails" in s.prove_fix() and s.ui.proofs() == [(COMMAND, "failed")]          # the plain question was answered when the command first ran
+
+
+def test_a_run_without_a_result_is_not_tried_twice_and_does_not_break_the_request(tmp_path, monkeypatch):
+    s = make_session(tmp_path, monkeypatch, mode="bypass", ui=Rec(), files={"calc.py": BUG, "test_calc.py": TEST}, plan_steps=False)
+    tool, runs = s.agent.tools.get("run_shell"), []
+
+    def broken(command, timeout=None):
+        runs.append(command)
+        if len(runs) == 1:
+            return FAIL
+        raise OSError("no shell")
+    monkeypatch.setattr(tool, "fn", broken)
+    s.agent.provider = ScriptedProvider([shell(), *edit(), text("Fixed."), text("I can't run it.")])
+    assert s.agent.run("calc.py is wrong, repair it") == "I can't run it." and len(runs) == 2
+    assert [d[1:] for k, d in s.ui.events if k == "fix_proof"] == [("not proved", "it was not run again after the last change")]
 
 
 def test_off_and_a_plain_request_say_nothing(tmp_path, monkeypatch):
