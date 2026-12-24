@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Harness limits</title>
-<meta name="claude:search" content="Honest shortcomings and measured numbers for Agent Harness: a 4B local model scored 1 of 10 where a cloud model scored 7 of 10, the advisor, sub-agent batches, editor servers, the Windows sandbox gap and quota use. Dark neon cyberpunk page with large yellow numbers and simple bar charts.">
+<meta name="claude:search" content="Honest shortcomings and measured numbers for OpenGo: a 4B local model scored 1 of 10 where a cloud model scored 7 of 10, the advisor, sub-agent batches, editor servers, the Windows sandbox gap and quota use. Dark neon cyberpunk page with large yellow numbers and simple bar charts.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&amp;family=Inter:wght@400;600&amp;family=JetBrains+Mono:wght@400;700&amp;display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -28,7 +28,7 @@
 <section class="pagehead"><div class="wrap">
   <p class="kicker">Shortcomings and honest numbers</p>
   <h1>What does not work yet</h1>
-  <p class="lede">Agent Harness is v0.10, pre-release. These are the limits we have measured or know about. Numbers are from one machine unless it says otherwise.</p>
+  <p class="lede">OpenGo is v0.11, pre-release. These are the limits we have measured or know about. Numbers are from one machine unless it says otherwise.</p>
 </div></section>
 
 <div class="wrap">
@@ -58,7 +58,7 @@
   <div class="grid wide">
     <div class="panel ac"><h3>The advisor needs a stronger reviewer</h3><p>With the same 4B model as reviewer, the advisor gave useless corrections. In one live run it retold what the agent had done instead of correcting anything. Use a stronger model for review. <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/advisor.md">advisor.md</a></p></div>
     <div class="panel ac"><h3>Batches run in turn, and can invent</h3><p><code>delegate_batch</code> runs its jobs one after another, not in parallel. On <code>qwen3:4b</code>, 2 of 3 answers had the right shape but invented content: the function names were made up. A schema checks shape, not truth. <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/sub-agents.md#several-jobs-at-once-delegate_batch">sub-agents.md</a></p></div>
-    <div class="panel ac"><h3>Editor servers: scripted tests only</h3><p><code>harness acp</code> and <code>harness mcp-serve</code> were tested only with scripted clients. Zed, Claude Code and Cursor were not tried. <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/serving.md#what-was-tested">serving.md</a></p></div>
+    <div class="panel ac"><h3>Editor servers: scripted tests only</h3><p><code>opengo acp</code> and <code>opengo mcp-serve</code> were tested only with scripted clients. Zed, Claude Code and Cursor were not tried. <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/serving.md#what-was-tested">serving.md</a></p></div>
     <div class="panel ac"><h3>The OS sandbox is Linux and macOS only</h3><p>On Windows there is no sandbox. Use WSL 2, a container or a virtual machine. <a href="https://github.com/havish-coder/agent-harness/blob/main/docs/user-guide/sandbox.md">sandbox.md</a></p></div>
     <div class="panel ac"><h3>Windows paths in commands</h3><p>On Windows, commands run through Git Bash. A known bug strips backslashes from Windows paths in some commands.</p></div>
     <div class="panel ac"><h3>No scenario eval pack yet</h3><p>There is a mini-GitHub eval and a model check, but no pack of scenarios that measures the whole agent. It is on the roadmap for v1.0.</p></div>
@@ -104,7 +104,7 @@
 </main>
 
 <footer class="site-footer"><div class="wrap foot">
-  <div><h3>Agent Harness</h3><p>A coding agent you can run on your own computer, and read end to end. v0.10, pre-release. MIT license.</p></div>
+  <div><h3>OpenGo</h3><p>A coding agent you can run on your own computer, and read end to end. v0.11, pre-release. MIT license.</p></div>
   <div><h3>Site</h3><a href="tutorial.html">Tutorial</a><a href="features.html">Features</a><a href="inside.html">How it works</a><a href="limits.html">Limits</a><a href="faq.html">FAQ</a></div>
   <div><h3>Project</h3><a href="https://github.com/havish-coder/agent-harness">Repository</a><a href="https://github.com/havish-coder/agent-harness/blob/main/docs/getting-started.md">Getting started</a><a href="https://github.com/havish-coder/agent-harness/blob/main/CHANGELOG.md">Changelog</a><a href="https://github.com/havish-coder/agent-harness/blob/main/docs/adr/README.md">Decision records</a></div>
 </div></footer>

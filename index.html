@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agent Harness</title>
-<meta name="claude:search" content="Home page of Agent Harness, a coding agent you run yourself, with local models through Ollama or cloud APIs, in a terminal or a browser. Dark neon cyberpunk design: a magenta and cyan terminal window over a city skyline, feature tiles, a request-flow row and install commands with copy buttons.">
+<title>OpenGo</title>
+<meta name="claude:search" content="Home page of OpenGo, a coding agent you run yourself, with local models through Ollama or cloud APIs, in a terminal or a browser. Dark neon cyberpunk design: a magenta and cyan terminal window over a city skyline, feature tiles, a request-flow row and install commands with copy buttons.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&amp;family=Inter:wght@400;600&amp;family=JetBrains+Mono:wght@400;700&amp;display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -59,7 +59,7 @@
   <div class="wrap">
     <div class="hero-grid">
       <div>
-        <p class="kicker">v0.10 pre-release // MIT</p>
+        <p class="kicker">v0.11 pre-release // MIT</p>
         <h1 class="glitch" data-text="A coding agent you run yourself.">A coding agent you run yourself.</h1>
         <p class="lede">Local models through Ollama or cloud APIs, in your terminal or your browser. Written in Python with no agent frameworks, so you can read it end to end.</p>
         <div class="actions">
@@ -67,7 +67,7 @@
           <a class="btn ghost" href="https://github.com/havish-coder/agent-harness">View on GitHub</a>
         </div>
       </div>
-      <div class="hero-art" role="img" aria-label="Two terminal windows: an agent run that delegates to the explore sub-agent, and the output of harness --check-model">
+      <div class="hero-art" role="img" aria-label="Two terminal windows: an agent run that delegates to the explore sub-agent, and the output of opengo --check-model">
         <div class="term">
           <div class="term-bar"><i></i><i></i><i></i> harness</div>
 <pre><span class="c-dim">&gt; Which files use the tax rate, and what do they do with it?</span>
@@ -81,7 +81,7 @@
   └ apply_tax (pricing.py:6) multiplies an amount by 1 + TAX_RATE (0.08). Cart.total (cart.py:19) calls it after the discount. Nothing else uses TAX_RATE.</pre>
         </div>
         <div class="term">
-          <div class="term-bar"><i></i><i></i><i></i> harness --check-model qwen3:4b-instruct</div>
+          <div class="term-bar"><i></i><i></i><i></i> opengo --check-model qwen3:4b-instruct</div>
 <pre><span class="ok">PASS</span>  pong  7.2s  1 call  answered pong
 <span class="bad">FAIL</span>  two-step  14.7s  3 calls  did not read catalog.json and then rec-56.json; calls: list_dir(.), read_file(catalog.json)
 <span class="ok">PASS</span>  edit  12.5s  3 calls  changed greet.py and reported done
@@ -103,9 +103,9 @@
       <div class="panel cy"><h3>You stay in control</h3><p>Every change and command asks first, with a diff. Four permission modes plus your own rules.</p></div>
       <div class="panel"><h3>Sub-agents</h3><p>Reading is handed to a helper with its own conversation, so the main chat stays small.</p></div>
       <div class="panel cy"><h3>Remembers</h3><p>Chats are saved. <code>-c</code> carries on. A journal and <code>HARNESS.md</code> notes start a new chat where the last one stopped.</p></div>
-      <div class="panel"><h3>Terminal and browser</h3><p><code>harness</code> in the terminal, <code>harness --web</code> for a page with a live run graph and diffs.</p></div>
+      <div class="panel"><h3>Terminal and browser</h3><p><code>opengo</code> in the terminal, <code>opengo --web</code> for a page with a live run graph and diffs.</p></div>
       <div class="panel cy"><h3>An advisor</h3><p>Optional second reader that sends one short correction, or nothing.</p></div>
-      <div class="panel"><h3>Works with editors</h3><p><code>harness mcp-serve</code> and <code>harness acp</code> let other programs drive it.</p></div>
+      <div class="panel"><h3>Works with editors</h3><p><code>opengo mcp-serve</code> and <code>opengo acp</code> let other programs drive it.</p></div>
     </div>
     <p><a class="more" href="features.html">All features &rarr;</a></p>
   </div>
@@ -133,21 +133,19 @@
     <p class="lede dim">You need Python 3.10 or newer. For a local model, <a href="https://ollama.com/download">Ollama</a> and about 3 GB of disk. For a cloud model, an API key instead.</p>
     <div class="grid wide">
       <div>
-        <h3>1. Get the code</h3>
-        <div class="cmd"><pre><code>git clone https://github.com/havish-coder/agent-harness.git
-cd agent-harness</code></pre><button class="copy" type="button">Copy</button></div>
+        <h3>1. Install OpenGo</h3>
+        <div class="cmd"><pre><code>pip install opengo</code></pre><button class="copy" type="button">Copy</button></div>
+        <p class="dim">Or <code>pipx install opengo</code>. It needs no clone.</p>
       </div>
       <div>
-        <h3>2. Install it</h3>
-        <div class="cmd"><pre><code>python -m venv .venv
-.venv\Scripts\activate
-pip install -e ".[tui]"</code></pre><button class="copy" type="button">Copy</button></div>
-        <p class="dim">On macOS or Linux use <code>source .venv/bin/activate</code>.</p>
-      </div>
-      <div>
-        <h3>3. Get a small local model</h3>
+        <h3>2. Get a small local model</h3>
         <div class="cmd"><pre><code>ollama pull qwen3:4b-instruct</code></pre><button class="copy" type="button">Copy</button></div>
-        <p class="dim">Skip this if you use a cloud model. Then run <code>harness</code> in your project folder.</p>
+        <p class="dim">Skip this if you use a cloud model: <code>/key gemini</code> takes your key.</p>
+      </div>
+      <div>
+        <h3>3. Start it in your project</h3>
+        <div class="cmd"><pre><code>opengo</code></pre><button class="copy" type="button">Copy</button></div>
+        <p class="dim">First time? <code>opengo setup</code> picks a model for this computer.</p>
       </div>
     </div>
   </div>
@@ -163,7 +161,7 @@ pip install -e ".[tui]"</code></pre><button class="copy" type="button">Copy</but
 </main>
 
 <footer class="site-footer"><div class="wrap foot">
-  <div><h3>Agent Harness</h3><p>A coding agent you can run on your own computer, and read end to end. v0.10, pre-release. MIT license.</p></div>
+  <div><h3>OpenGo</h3><p>A coding agent you can run on your own computer, and read end to end. v0.11, pre-release. MIT license.</p></div>
   <div><h3>Site</h3><a href="tutorial.html">Tutorial</a><a href="features.html">Features</a><a href="inside.html">How it works</a><a href="limits.html">Limits</a><a href="faq.html">FAQ</a></div>
   <div><h3>Project</h3><a href="https://github.com/havish-coder/agent-harness">Repository</a><a href="https://github.com/havish-coder/agent-harness/blob/main/docs/getting-started.md">Getting started</a><a href="https://github.com/havish-coder/agent-harness/blob/main/CHANGELOG.md">Changelog</a><a href="https://github.com/havish-coder/agent-harness/blob/main/docs/adr/README.md">Decision records</a></div>
 </div></footer>

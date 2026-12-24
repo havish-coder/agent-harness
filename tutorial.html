@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Harness tutorial</title>
-<meta name="claude:search" content="Step-by-step tutorial for Agent Harness, from install to a first chat, permissions, plan mode, sub-agents, the web page, cloud keys, the advisor and editor servers. Dark neon cyberpunk design with numbered steps, a link row at the top and a Copy button on every command.">
+<meta name="claude:search" content="Step-by-step tutorial for OpenGo, from install to a first chat, permissions, plan mode, sub-agents, the web page, cloud keys, the advisor and editor servers. Dark neon cyberpunk design with numbered steps, a link row at the top and a Copy button on every command.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&amp;family=Inter:wght@400;600&amp;family=JetBrains+Mono:wght@400;700&amp;display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -41,12 +41,12 @@
 
 <section class="step" id="install"><div class="n">01</div><div>
   <h2>Install</h2>
-  <p>You need Python 3.10 or newer. Install <a href="https://ollama.com/download">Ollama</a> and start it, then get the code and the default model (about 2.5 GB).</p>
+  <p>You need Python 3.10 or newer. Install <a href="https://ollama.com/download">Ollama</a> and start it, then get the code and the default model (about 2.5 GB). To use OpenGo in your own projects, <code>pip install opengo</code> is enough; this tutorial also uses the sample files in the repository.</p>
   <div class="cmd"><pre><code>git clone https://github.com/havish-coder/agent-harness.git
 cd agent-harness
 python -m venv .venv
 .venv\Scripts\activate
-pip install -e ".[tui]"</code></pre><button class="copy" type="button">Copy</button></div>
+pip install -e .</code></pre><button class="copy" type="button">Copy</button></div>
   <div class="cmd"><pre><code>ollama pull qwen3:4b-instruct</code></pre><button class="copy" type="button">Copy</button></div>
   <p class="label">You should see</p>
   <p>Pip finishes and Ollama downloads the model. Check it answers:</p>
@@ -56,7 +56,7 @@ pip install -e ".[tui]"</code></pre><button class="copy" type="button">Copy</but
 
 <section class="step" id="setup"><div class="n">02</div><div>
   <h2>Run setup</h2>
-  <div class="cmd"><pre><code>harness setup</code></pre><button class="copy" type="button">Copy</button></div>
+  <div class="cmd"><pre><code>opengo setup</code></pre><button class="copy" type="button">Copy</button></div>
   <p class="label">You should see</p>
   <p>A few questions: the provider and the model, and for Ollama the slowest speed you accept (default 25 tokens a second). It offers a quantized KV cache, then benchmarks window sizes and saves the largest one that is still fast enough. No agent runs. Answers go to <code>~/.harness/settings.json</code>.</p>
   <p class="tip"><b>Tip</b> The window is how much of the chat the model sees at once. <code>/window 16k</code> changes it later, in a chat.</p>
@@ -64,7 +64,7 @@ pip install -e ".[tui]"</code></pre><button class="copy" type="button">Copy</but
 
 <section class="step" id="doctor"><div class="n">03</div><div>
   <h2>Run doctor</h2>
-  <div class="cmd"><pre><code>harness doctor</code></pre><button class="copy" type="button">Copy</button></div>
+  <div class="cmd"><pre><code>opengo doctor</code></pre><button class="copy" type="button">Copy</button></div>
   <p class="label">You should see</p>
   <p>One line per check, for example:</p>
 <pre class="out"><span class="ok">ok</span>     settings  every settings layer loads
@@ -73,13 +73,13 @@ pip install -e ".[tui]"</code></pre><button class="copy" type="button">Copy</but
 <span class="ok">ok</span>     provider  provider ollama needs no key
 <span class="ok">ok</span>     ollama  Ollama answers and qwen3:4b-instruct is installed
 <span class="ok">ok</span>     git  git is on PATH</pre>
-  <p class="tip"><b>Tip</b> An <code>error</code> makes the command exit with 1. <code>harness doctor --fix</code> only moves damaged caches aside; it never touches settings, chats or keys.</p>
+  <p class="tip"><b>Tip</b> An <code>error</code> makes the command exit with 1. <code>opengo doctor --fix</code> only moves damaged caches aside; it never touches settings, chats or keys.</p>
 </div></section>
 
 <section class="step" id="check"><div class="n">04</div><div>
   <h2>Check the model</h2>
   <p>Before blaming the harness for bad work, check that the model can use tools.</p>
-  <div class="cmd"><pre><code>harness --check-model qwen3:4b-instruct</code></pre><button class="copy" type="button">Copy</button></div>
+  <div class="cmd"><pre><code>opengo --check-model qwen3:4b-instruct</code></pre><button class="copy" type="button">Copy</button></div>
   <p class="label">You should see</p>
   <p>This is a real run on a 4 GB laptop GPU:</p>
 <pre class="out"><span class="ok">PASS</span>  pong  7.2s  1 call  answered pong
@@ -92,7 +92,7 @@ pip install -e ".[tui]"</code></pre><button class="copy" type="button">Copy</but
 <section class="step" id="chat"><div class="n">05</div><div>
   <h2>First chat in a project folder</h2>
   <p>The agent works in the folder you start it in and cannot reach files outside it. The repository has a sample folder with a bug to find.</p>
-  <div class="cmd"><pre><code>harness --workspace workspace</code></pre><button class="copy" type="button">Copy</button></div>
+  <div class="cmd"><pre><code>opengo --workspace workspace</code></pre><button class="copy" type="button">Copy</button></div>
   <p>For your own project, go to it and start there:</p>
   <div class="cmd"><pre><code>cd my-project
 harness</code></pre><button class="copy" type="button">Copy</button></div>
@@ -176,13 +176,13 @@ agent&gt; There are 3 TODOs in your notes.
   <div class="cmd"><pre><code>/why</code></pre><button class="copy" type="button">Copy</button></div>
   <p><code>/why</code> lists the last 10 calls that did not run, newest first: who said no (a rule and its file, the mode, the workspace edge, a hook, or you), the reason, and one next step.</p>
   <div class="cmd"><pre><code>/continue</code></pre><button class="copy" type="button">Copy</button></div>
-  <p>After a crash, resume the chat with <code>harness -c</code> (or <code>/resume</code>). It tells you if the last request never ended. <code>/continue</code> has the agent check the current state, then carry on.</p>
+  <p>After a crash, resume the chat with <code>opengo -c</code> (or <code>/resume</code>). It tells you if the last request never ended. <code>/continue</code> has the agent check the current state, then carry on.</p>
   <p class="tip"><b>Tip</b> Press Esc to stop the model; your next message goes on from there. On the web page <code>/btw</code> also works while a request runs.</p>
 </div></section>
 
 <section class="step" id="web"><div class="n">11</div><div>
   <h2>The web UI</h2>
-  <div class="cmd"><pre><code>harness --web --workspace workspace</code></pre><button class="copy" type="button">Copy</button></div>
+  <div class="cmd"><pre><code>opengo --web --workspace workspace</code></pre><button class="copy" type="button">Copy</button></div>
   <p class="label">You should see</p>
   <p>An address with a key in it, printed and opened in your browser. You get the conversation streaming in the middle, a live run graph beside it, commands printing below, and <b>Yes</b> or <b>No</b> under each diff. Messages typed while it works wait in a queue.</p>
   <p class="tip"><b>Tip</b> The server listens on this computer only and needs the key in the address. Ctrl+C in its terminal stops it. <code>--no-browser</code> prints the address without opening it.</p>
@@ -218,10 +218,10 @@ now: gemini · gemini-3.5-flash-lite · window 1,000,000</pre>
 <section class="step" id="serve"><div class="n">14</div><div>
   <h2>MCP serve and ACP for editors</h2>
   <p>Two commands let other programs drive the harness over standard input and output. An MCP client (another agent) starts <code>mcp-serve</code>; an editor that speaks the Agent Client Protocol starts <code>acp</code>.</p>
-  <div class="cmd"><pre><code>harness mcp-serve --workspace PATH --mode accept-edits</code></pre><button class="copy" type="button">Copy</button></div>
-  <div class="cmd"><pre><code>harness acp</code></pre><button class="copy" type="button">Copy</button></div>
-  <p>In an MCP client's settings, give the full path to <code>harness</code>, because the client starts it without your virtual environment:</p>
-  <div class="cmd"><pre><code>{"mcpServers": {"agent-harness": {"command": "C:/path/to/agent-harness/.venv/Scripts/harness.exe", "args": ["mcp-serve", "--workspace", "C:/code/my-project", "--mode", "accept-edits"]}}}</code></pre><button class="copy" type="button">Copy</button></div>
+  <div class="cmd"><pre><code>opengo mcp-serve --workspace PATH --mode accept-edits</code></pre><button class="copy" type="button">Copy</button></div>
+  <div class="cmd"><pre><code>opengo acp</code></pre><button class="copy" type="button">Copy</button></div>
+  <p>In an MCP client's settings, give the full path to <code>opengo</code>, because the client starts it without your virtual environment:</p>
+  <div class="cmd"><pre><code>{"mcpServers": {"opengo": {"command": "C:/path/to/agent-harness/.venv/Scripts/opengo.exe", "args": ["mcp-serve", "--workspace", "C:/code/my-project", "--mode", "accept-edits"]}}}</code></pre><button class="copy" type="button">Copy</button></div>
   <p class="tip"><b>Tip</b> The other program cannot change the workspace, mode, trust or model. Nobody can be asked in MCP, so a call that needs approval is refused unless you start with <code>--mode accept-edits</code>. Both were tested only with scripted clients: <a href="limits.html">see the limits</a>.</p>
 </div></section>
 
@@ -233,7 +233,7 @@ now: gemini · gemini-3.5-flash-lite · window 1,000,000</pre>
 </main>
 
 <footer class="site-footer"><div class="wrap foot">
-  <div><h3>Agent Harness</h3><p>A coding agent you can run on your own computer, and read end to end. v0.10, pre-release. MIT license.</p></div>
+  <div><h3>OpenGo</h3><p>A coding agent you can run on your own computer, and read end to end. v0.11, pre-release. MIT license.</p></div>
   <div><h3>Site</h3><a href="tutorial.html">Tutorial</a><a href="features.html">Features</a><a href="inside.html">How it works</a><a href="limits.html">Limits</a><a href="faq.html">FAQ</a></div>
   <div><h3>Project</h3><a href="https://github.com/havish-coder/agent-harness">Repository</a><a href="https://github.com/havish-coder/agent-harness/blob/main/docs/getting-started.md">Getting started</a><a href="https://github.com/havish-coder/agent-harness/blob/main/CHANGELOG.md">Changelog</a><a href="https://github.com/havish-coder/agent-harness/blob/main/docs/adr/README.md">Decision records</a></div>
 </div></footer>
