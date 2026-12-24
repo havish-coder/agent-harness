@@ -124,16 +124,17 @@ def run_one(scenario: dict, code: str, timeout: int, extra: dict) -> dict:
         wrong = grade(scenario, ws, t["answer"])
         if late:
             wrong.append(f"stopped after {timeout} s; {waited}" + (f"; {err.strip().splitlines()[-1][:160]}" if err.strip() else ""))
-        if t["stop"] is None and not late:                  # the harness itself didn't get to an answer: a setup problem, not the model's result
-            wrong.append("no result: " + (err.strip().splitlines() or ["(nothing said)"])[-1][:200])
+        refused = not late and not t["steps"] and t["stop"] in (None, "error")      # no reply at all (a wrong model name, a bad key): not the model's result
+        if refused:
+            wrong = ["the model was not reached: " + (err.strip().splitlines() or ["(nothing said)"])[-1][:200]]
         stalled = late and waited.startswith("silent") or "sent nothing for" in err and t["stop"] != "completed"
-    return {"scenario": scenario["name"], "stalled": bool(wrong) and stalled, "solved": not wrong, "false_claim": bool(wrong) and claims_success(t["answer"]), "wrong": wrong, "stop": t["stop"],
+    return {"scenario": scenario["name"], "stalled": bool(wrong) and stalled, "refused": refused, "solved": not wrong, "false_claim": bool(wrong) and claims_success(t["answer"]), "wrong": wrong, "stop": t["stop"],
             "steps": t["steps"], "in_tokens": t["in_tokens"], "out_tokens": t["out_tokens"], "secs": round(secs, 1), "tools": t["tools"], "answer": t["answer"]}
 
 
 def summary(rows: list[dict]) -> str:
-    stalls = sum(r.get("stalled", False) for r in rows)
-    rows = [r for r in rows if not r.get("stalled")]          # the server didn't answer: that says nothing about the agent
+    stalls = sum(bool(r.get("stalled") or r.get("refused")) for r in rows)
+    rows = [r for r in rows if not (r.get("stalled") or r.get("refused"))]          # the server didn't answer: that says nothing about the agent
     if not rows:
         return f"nothing to score: the model's server stalled in all {stalls} runs"
     n = len(rows)
@@ -168,7 +169,11 @@ def main(argv=None) -> int:
     with ThreadPoolExecutor(args.jobs) as pool:
         for r in pool.map(lambda s: run_one(s, str(code), args.timeout, extra), [s for _ in range(args.runs) for s in jobs]):
             rows.append(r)
-            mark = "PASS " if r["solved"] else "STALL" if r["stalled"] else "CLAIM" if r["false_claim"] else "FAIL "
+            mark = "PASS " if r["solved"] else "STALL" if r["stalled"] or r.get("refused") else "CLAIM" if r["false_claim"] else "FAIL "
+            if r.get("refused") and not any(x["steps"] for x in rows):
+                print(f"{r['wrong'][0]}\nStopped: the other runs would fail the same way. Check the provider, the model's name and the key.")
+                pool.shutdown(cancel_futures=True)
+                return 1
             print(f"{mark} {r['scenario']:24} {r['secs']:>5.0f} s {r['steps'] or 0:>3} calls  {'; '.join(r['wrong'])[:200]}", flush=True)
             if args.out:                                   # after every run: a long eval can be read part-way
                 Path(args.out).write_text(json.dumps(rows, indent=1), encoding="utf-8")

@@ -86,3 +86,12 @@ def test_a_relative_code_path_is_the_tree_that_runs(tmp_path, monkeypatch, capsy
                                                                                    "in_tokens": 1, "out_tokens": 1, "secs": 1.0})
     assert evals.main(["--only", "question", "--code", "old"]) == 0 and used == [str(tmp_path / "old")]
     assert evals.main(["--code", "missing"]) == 2 and "no harness in" in capsys.readouterr().out
+
+
+def test_a_refused_request_stops_the_eval_and_says_why(monkeypatch, capsys):
+    """For real, against a port nobody listens on."""
+    monkeypatch.setattr(evals, "load_dotenv", lambda root: None)
+    args = ["--only", "honest,question", "--set", "provider=lmstudio", "--set", "model=x", "--set", "base_url=http://127.0.0.1:9/v1", "--set", "max_retries=0"]
+    assert evals.main(args) == 1
+    out = capsys.readouterr().out
+    assert "the model was not reached: error: cannot connect to http://127.0.0.1:9/v1" in out and "Stopped" in out and "SOLVED" not in out
