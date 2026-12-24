@@ -10,3 +10,4 @@ __pycache__/
 
 # Harness runtime data (sessions, traces) - added in later lessons
 .harness/
+dist/
