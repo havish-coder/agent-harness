@@ -22,6 +22,7 @@ from opengo.providers.fake import ReplayProvider, committed_copy  # noqa: E402
 from opengo.tools import default_tools  # noqa: E402
 from opengo.tools.fs import workspace_snapshot  # noqa: E402
 from opengo.tui.rich_ui import RichApprover, RichUI, options_markup  # noqa: E402
+from opengo.tui.theme import BAR, wordmark  # noqa: E402
 from opengo.workspace import Workspace  # noqa: E402
 
 CASSETTE = ROOT / "tests" / "cassettes" / "fix_subtotal.jsonl"
@@ -31,7 +32,7 @@ class DemoApprover(RichApprover):
     """Shows the real approval prompt, then answers 'y' as a user would."""
 
     def ask(self, always: str | None) -> str:
-        self.console.print(f"  [yellow]allow? {options_markup(always)}:[/yellow] y")
+        self.console.print(f"[hud.warn]{BAR} allow? {options_markup(always)}:[/hud.warn] y")
         return "y"
 
 
@@ -41,18 +42,19 @@ def main() -> None:
     console = Console(file=io.StringIO(), record=True, force_terminal=True, width=96,
                       color_system="truecolor", legacy_windows=False)   # record only, print nothing
     ui = RichUI(console, spinner=False)
+    ui.hud = True
     ws = Workspace(root)
     task = next(m["content"] for m in json.loads(CASSETTE.read_text(encoding="utf-8").splitlines()[0])["request"]
                 if m["role"] == "user")
     agent = Agent(ReplayProvider(CASSETTE, root=root), default_tools(ws),
                   SYSTEM_PROMPT.format(snapshot=workspace_snapshot(ws)), max_steps=20, on_event=ui,
                   approve=DemoApprover(ui=ui))
-    ui.banner("OpenGo", "ollama · qwen3:4b-instruct · workspace")
-    console.print(f"\n[bold]you>[/bold] {task}")
+    console.print(wordmark())
+    console.print(f"\n[bold]○ you>[/bold] {task}")
     ui.answer(agent.run(task))
     out = ROOT / "docs" / "images" / "demo.svg"
     out.parent.mkdir(parents=True, exist_ok=True)
-    console.save_svg(str(out), title="harness")
+    console.save_svg(str(out), title="opengo")
     print(f"saved {out.relative_to(ROOT)}")
 
 
