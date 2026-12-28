@@ -47,7 +47,7 @@ def call_tool(get: Callable, url: str, name: str, arguments: dict, headers: dict
     """One `tools/call` to a search service that speaks MCP over HTTP: the text of its answer. (Not a server in `mcp_servers`: the tool keeps
     its name, its rules and its guards whoever answers.)"""
     response, body = get(url, {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}},
-                         {"Accept": "application/json, text/event-stream", "User-Agent": "python-httpx", **headers})
+                         {"Accept": "application/json, text/event-stream", **headers})
     if response.status_code >= 400:
         raise Failed({403: "it refused the request", 429: "its free limit is used up for now"}.get(response.status_code, f"HTTP {response.status_code}"))
     text = body.decode("utf-8", errors="replace")

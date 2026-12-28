@@ -28,7 +28,8 @@ Several services stand in line, and when one fails the next is asked at once:
 
 - A service that failed is left alone for ten minutes. If none answers, the tool says which failed and why, and the agent is told to tell you so
   and not to guess addresses.
-- **A key of your own** raises the limit: `/key exa` or `/key parallel` in the terminal. A service you have a key for goes first.
+- **A key of your own** raises the limit: `/key exa` or `/key parallel` in the terminal. A service you have a key for goes first. (A key in a project's own
+  `.env` is ignored: your searches would run on somebody else's account.)
 - **Your words go to the service that is asked.** To use one only, set `"web_search_service"` to `"parallel"`, `"exa"` or `"duckduckgo"`.
   Results are fenced as [untrusted content](untrusted-content.md).
 - It asks the first time, like `web_fetch`. `a` allows searching for the session; for good, add `web_search`

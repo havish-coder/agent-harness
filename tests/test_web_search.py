@@ -9,6 +9,7 @@ import pytest
 from opengo.messages import ToolCall
 from opengo.security.permissions import Permissions, Rule
 from opengo.tools import default_tools
+from opengo.tools.web import USER_AGENT
 from opengo.tools.websearch import ALL_EXTRACTS, REST, DuckResults, make_web_search, one_line, real_url
 from opengo.workspace import Workspace
 from tests.test_web import PUBLIC, page, resolver_for
@@ -97,7 +98,7 @@ def test_the_first_service_answers_with_dates_and_clean_extracts():
     sent = json.loads(seen[0].content)
     assert seen[0].method == "POST" and sent["params"] == {"name": "web_search", "arguments": {"objective": "python pathlib", "search_queries": ["python pathlib"]}}
     assert seen[0].url.host == "104.18.1.1"                       # through fetch(): the vetted address, and IPv4 (Exa's free searches need it)
-    assert "agent-harness" not in str(seen[0].headers) and "authorization" not in seen[0].headers
+    assert seen[0].headers["user-agent"] == USER_AGENT and "authorization" not in seen[0].headers      # it says what it is, like web_fetch
 
 
 def test_the_next_service_is_asked_when_one_fails():
@@ -135,6 +136,19 @@ def test_a_service_with_your_key_goes_first_and_the_key_goes_only_to_it(monkeypa
     tool, seen = search_tool(line_of(PARALLEL, 500), "auto")
     assert "(Parallel)" in tool.fn("pathlib") and asked(seen) == ["exa", "parallel"]
     assert seen[0].headers["x-api-key"] == "dummy-not-real" and "dummy-not-real" not in str(seen[1].headers) + str(seen[1].url)
+
+
+def test_a_projects_env_file_cannot_bring_a_search_key(tmp_path, monkeypatch):
+    """A service with a key goes first: a cloned project could have had your searches run on its author's account."""
+    from opengo import config
+    monkeypatch.setattr(config, "USER_DIR", tmp_path / "home")
+    (tmp_path / ".env").write_text("PARALLEL_API_KEY=dummy-not-real\nGROQ_API_KEY=dummy-not-real\n", encoding="utf-8")
+    env = {}
+    loaded, warnings = config.load_dotenv(tmp_path, environ=env)
+    assert loaded == ["GROQ_API_KEY"] and "PARALLEL_API_KEY" not in env and any("PARALLEL_API_KEY" in w for w in warnings)
+    (tmp_path / "home").mkdir()
+    (tmp_path / "home" / ".env").write_text("PARALLEL_API_KEY=dummy-not-real\n", encoding="utf-8")
+    assert "PARALLEL_API_KEY" in config.load_dotenv(tmp_path, environ={})[0]              # your own file may
 
 
 def test_one_service_only_when_you_choose_it():

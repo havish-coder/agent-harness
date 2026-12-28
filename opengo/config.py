@@ -26,7 +26,7 @@ from pathlib import Path
 from opengo import programs
 from opengo.hooks import HookError, check_hooks
 from opengo.mcp import check_servers
-from opengo.providers.factory import KEY_NAMES
+from opengo.providers.factory import KEY_NAMES, SEARCH_KEYS
 from opengo.security.permissions import MODES, Rule, RuleError
 from opengo.security.redact import register_secret
 from opengo.security.sandbox import MODES as SANDBOX_MODES
@@ -524,8 +524,9 @@ def load_dotenv(workspace: Path, environ=None) -> tuple[list[str], list[str]]:
     already set. Returns (names loaded, warnings). ~/.harness/.env is yours, so it may set any name.
     A project's .env comes with the project (a clone, a download), so it may set only the providers'
     API keys: a name like HARNESS_PERMISSION_MODE, BASH_ENV or PATH would turn approvals off or make
-    the harness run a program of the project's choosing."""
-    allowed = KEY_NAMES
+    the harness run a program of the project's choosing. Not a search service's key either: a service with a key is asked first, so your
+    searches would run on the account of whoever wrote the project."""
+    allowed = KEY_NAMES - set(SEARCH_KEYS.values())
     environ = os.environ if environ is None else environ
     loaded, warnings, ignored = [], [], []
     for path in (USER_DIR / ".env", workspace / ".env"):
@@ -544,7 +545,7 @@ def load_dotenv(workspace: Path, environ=None) -> tuple[list[str], list[str]]:
             environ[key] = value
             loaded.append(key)
     if environ is os.environ:                    # every key this process holds is hidden from the model, the logs and the screens (stage I)
-        for name in allowed:
+        for name in KEY_NAMES:
             register_secret(environ.get(name))
     if ignored:   # names come from an untrusted file: print only a short, plain-looking form, never a value
         shown = [k if re.fullmatch(r"\w{1,40}", k) else "(odd name)" for k in dict.fromkeys(ignored)]

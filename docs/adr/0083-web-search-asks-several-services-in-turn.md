@@ -25,6 +25,8 @@ Option 4 (`opengo/tools/websearch.py`). `web_search` keeps its name, its questio
   Exa a handful before its limit, DuckDuckGo none.
 - A refusal, a limit, no answer in 12 seconds, or an answer in a shape we don't know moves on to the next, and the service rests for ten minutes.
 - Each request goes through `fetch()`: vetted public address, byte and time limits. It connects over IPv4, which Exa's free searches need.
+- A search key counts only from your own environment or `~/.harness/.env`, not from a project's `.env` (narrower than [ADR 0069](0069-a-projects-env-file-sets-only-api-keys-and-unclear-commands-ask.md)):
+  the service with a key goes first, so a cloned project could read your searches in its author's account.
 - Five results of about 400 characters each. The services send 13,000 to 31,000 characters for the same five.
 - When all fail, the model is told to say so, not to guess addresses, and to mark what it says from memory. A service's own error text never reaches
   the model: it arrives outside the fence, and Exa's speaks to "AI assistants".
