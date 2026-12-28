@@ -39,7 +39,7 @@ carries on.
 `/provider`, `/key` typed into the page's chat say *use the settings drawer*: the page's chat can't take a hidden answer.
 
 ## Where a key is kept
-- **Environment variables** (`GEMINI_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `NVIDIA_API_KEY`,
+- **Environment variables** (`GEMINI_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `NVIDIA_API_KEY`, for web search `EXA_API_KEY` and `PARALLEL_API_KEY`,
   `ANTHROPIC_API_KEY`): as before. A variable that is set **wins** over a saved key, and `/provider` says so.
 - **`~/.harness/.env`**: where `/key` and the drawer save a key (`NAME=value`, one line each; other lines and comments in the file
   are kept). It is **plain text**. It is made readable only by you where the system allows it: mode `0600` on Linux and macOS;

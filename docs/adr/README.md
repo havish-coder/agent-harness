@@ -70,7 +70,7 @@ Copy [the template](template.md) to `NNNN-short-title.md` with the next number.
 | [0061](0061-a-code-graph-in-sqlite-answers-where-things-are.md) | A code graph in SQLite answers "where is it" before the model reads whole files | Accepted |
 | [0062](0062-the-window-is-measured-against-a-speed-floor-you-choose.md) | The window is measured against a speed floor you choose, and `harness setup` asks the questions | Accepted |
 | [0063](0063-locks-the-system-drops-let-several-terminals-share-one-folder.md) | Locks the operating system drops let several terminals share one folder | Accepted |
-| [0064](0064-web-search-reads-duckduckgos-html-page.md) | Search the web by reading DuckDuckGo's HTML results page, and say so when it can't be read | Accepted |
+| [0064](0064-web-search-reads-duckduckgos-html-page.md) | Search the web by reading DuckDuckGo's HTML results page, and say so when it can't be read | Superseded by 0083 |
 | [0065](0065-the-summary-is-written-a-digest-at-a-time-while-you-are-idle.md) | The summary is written a digest at a time while you are idle, and the conversation starts over from it | Accepted |
 | [0066](0066-the-direct-engine-keeps-feed-forward-weights-in-ram.md) | A direct engine that keeps feed-forward weights, not whole layers, in RAM | Accepted |
 | [0067](0067-plan-mode-may-look-things-up-and-ends-in-a-plan.md) | Plan mode may look things up on the web, and ends in a plan | Accepted |
@@ -89,3 +89,4 @@ Copy [the template](template.md) to `NNNN-short-title.md` with the next number.
 | [0080](0080-a-batch-of-sub-agent-jobs-runs-in-turn-and-each-answer-is-checked.md) | A batch of sub-agent jobs runs in turn, and each answer is checked against its schema | Accepted |
 | [0081](0081-the-harness-proves-a-fix-with-the-test-that-failed.md) | The harness proves a fix with the test that failed | Accepted |
 | [0082](0082-the-interface-is-drawn-as-a-game-of-go.md) | The interface is drawn as a game of Go | Accepted |
+| [0083](0083-web-search-asks-several-services-in-turn.md) | Web search asks several services in turn | Accepted |

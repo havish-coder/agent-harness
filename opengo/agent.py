@@ -354,7 +354,7 @@ class Agent:
                     outcomes = self.execute_outcomes(batch)
                     for call, (result, ran) in zip(batch, outcomes, strict=True):  # in the order the model asked
                         result = next_hint(call.name, self.hide_secrets(call, result))
-                        sig = failure_signature(call.name, result, lines=False) if ran else None   # a rewrite moves the error a line or two; a refusal isn't the code failing
+                        sig = failure_signature(call.name, result, lines=False) if ran and call.name != "web_search" else None   # a rewrite moves the error a line or two; a refusal or a search service that is down isn't the code failing
                         if sig:
                             failing, in_a_row = sig, in_a_row + 1 if sig == failing else 1
                         elif ran and call.name in (*EDIT_TOOLS, "run_shell"):        # only a write or a command that worked ends the run; a read between tries doesn't

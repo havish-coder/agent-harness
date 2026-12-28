@@ -259,7 +259,7 @@ class Permissions:
             return Decision("deny", "~/.harness/.env holds your API keys: the agent may not read or change it")
         analysis = analyze(subject, getattr(tool, "dialect", None) or "posix") if kind == "command" and subject else None
         notes = (self.notes(analysis) if kind == "command" else self.url_notes(subject) if kind == "url"
-                 else ["sends these words to DuckDuckGo"] if tool.name == "web_search" else [])
+                 else [f"sends these words to {tool.sends_to}"] if hasattr(tool, "sends_to") else [])
         read_only = tool.is_read_only(call.arguments) or (analysis is not None and self.is_safe(analysis))
         matching = [r for r in self.rules if r.action != "allow" and self.applies(r, tool.name, subject, kind, analysis)]
 

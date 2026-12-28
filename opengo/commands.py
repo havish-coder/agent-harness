@@ -22,7 +22,7 @@ from pathlib import Path
 from opengo.chats import ChatLocked
 from opengo.config import USER_DIR, describe, forget_key, key_source, save_key
 from opengo.providers.base import ProviderError
-from opengo.providers.factory import PROVIDERS, KeyHostError, key_var, list_models
+from opengo.providers.factory import PROVIDERS, SEARCH_KEYS, KeyHostError, key_var, list_models
 
 CONTINUE_PROMPT = ("[Note from the harness: the previous request was interrupted before it finished; its tool calls may have partly run. "
                    "Check the current state of what it was changing before redoing anything, then carry on with it.]")
@@ -502,9 +502,9 @@ def _key(session, args):
     words = args.split()
     forget = "--forget" in words
     words = [w for w in words if w != "--forget"]
-    if len(words) != 1 or not key_var(words[0]):
-        return f"usage: /key NAME [--forget]  (NAME is a provider with a key: {', '.join(p for p in PROVIDERS if key_var(p))}). The key is asked for, never typed here"
-    name, var = words[0], key_var(words[0])
+    if len(words) != 1 or not (key_var(words[0]) or words[0] in SEARCH_KEYS):
+        return f"usage: /key NAME [--forget]  (NAME is a provider with a key: {', '.join(p for p in PROVIDERS if key_var(p))}; or a web search service: {', '.join(SEARCH_KEYS)}). The key is asked for, never typed here"
+    name, var = words[0], key_var(words[0]) or SEARCH_KEYS[words[0]]
     if forget:
         session.audit("key_forget", provider=name)
         return f"{var} removed from ~/.harness/.env" if forget_key(var) else f"{var} wasn't saved in ~/.harness/.env (a shell variable isn't touched)"

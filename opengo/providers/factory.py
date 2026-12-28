@@ -33,7 +33,8 @@ def key_var(provider: str) -> str | None:
     return "ANTHROPIC_API_KEY" if provider == "anthropic" else OPENAI_COMPATIBLE.get(provider, (None, None))[1]
 
 
-KEY_NAMES = {v for p in PROVIDERS if (v := key_var(p))}      # the only names ~/.harness/.env may be given a key for (stage I)
+SEARCH_KEYS = {"exa": "EXA_API_KEY", "parallel": "PARALLEL_API_KEY"}      # the web search services: they work without a key, one raises their limit
+KEY_NAMES = {v for p in PROVIDERS if (v := key_var(p))} | set(SEARCH_KEYS.values())      # the only names ~/.harness/.env may be given a key for (stage I)
 
 
 class KeyHostError(ProviderError):

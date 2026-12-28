@@ -397,7 +397,7 @@ class Session:
                 folder = self.tasks_temp = Path(tempfile.mkdtemp(prefix="harness-tasks-"))
             self.tasks = TaskManager(folder)
         self.recorder = Undo(ws, self.history)                 # remembers each file before the agent's last write (stage H: undo_file); passes on to the file history
-        tools = default_tools(ws, shell=settings.shell, env_keep=settings.shell_env_keep, web=settings.web_fetch, web_search=settings.web_search,
+        tools = default_tools(ws, shell=settings.shell, env_keep=settings.shell_env_keep, web=settings.web_fetch, web_search=settings.web_search, search_service=settings.web_search_service,
                               web_allow_local=settings.web_allow_local, sandbox=self.sandbox,
                               sandbox_network=settings.sandbox_network, sandbox_required=required, history=self.recorder, tasks=self.tasks,
                               graph=settings.graph)

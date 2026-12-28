@@ -15,15 +15,25 @@ It never runs scripts, submits forms, logs in, or downloads files: a page comes 
 scripts and styles removed and links kept as `text (url)`.
 
 ## Searching
-`web_search` finds the page to read: give it a query and it returns numbered titles, addresses and snippets
-from DuckDuckGo's free HTML results page (no account or key). The agent then reads one with `web_fetch`.
+`web_search` finds the page to read: give it a query and it returns numbered titles, addresses, dates and short extracts. No account or key is
+needed. The agent then reads one with `web_fetch`.
 
+Several services stand in line, and when one fails the next is asked at once:
+
+| Order | Service | Without a key |
+|---|---|---|
+| 1 | [Parallel](https://parallel.ai) | works, at a limited rate |
+| 2 | [Exa](https://exa.ai) | works, for a handful of searches at a time |
+| 3 | DuckDuckGo | its page for browsers; it often refuses programs |
+
+- A service that failed is left alone for ten minutes. If none answers, the tool says which failed and why, and the agent is told to tell you so
+  and not to guess addresses.
+- **A key of your own** raises the limit: `/key exa` or `/key parallel` in the terminal. A service you have a key for goes first.
+- **Your words go to the service that is asked.** To use one only, set `"web_search_service"` to `"parallel"`, `"exa"` or `"duckduckgo"`.
+  Results are fenced as [untrusted content](untrusted-content.md).
 - It asks the first time, like `web_fetch`. `a` allows searching for the session; for good, add `web_search`
   to your allow rules, or narrow it by query: `web_search(python*)`. After a page has been read, a blanket allow (`a`, or
   `web_search` with no pattern) pauses and the search asks again, because the query is text that leaves your machine.
-- The query is sent to DuckDuckGo. Results are fenced as [untrusted content](untrusted-content.md).
-- DuckDuckGo may refuse automated searches for a while (a "slow down" page), and its page layout can change.
-  The tool says so in one line instead of guessing; give the agent a URL for `web_fetch` meanwhile.
 - `"web_search": false` removes it.
 
 ## Permissions

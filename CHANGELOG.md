@@ -35,6 +35,9 @@ is below 1.0, minor releases may contain breaking changes.
 - The web page shows whether a fix is proved under the answer, and again after a reload. It was one line in the Event Log.
 - A cloud model's thinking is read under either name servers use for it (`reasoning_content` or `reasoning`): under the second it looked like silence.
 - With `nvidia`, a stream that sends nothing for 90 seconds is given up and tried again (it was 5 minutes).
+- **Web search works again.** DuckDuckGo refuses programs since December, so every search failed. `web_search` now asks Parallel, then Exa, then DuckDuckGo, the
+  next one when one fails, with no key needed (`/key exa` or `/key parallel` raises their limits; `web_search_service` picks one). Results have dates and stay
+  short. When nothing answers, the agent is told to say so and not to guess addresses. See [searching](docs/user-guide/web.md#searching).
 - Asked only for a report ("run the tests and tell me if they pass, don't change any file"), the harness no longer tells the model to fix a command that
   failed. That reminder made a model edit a file it was told to leave alone (found by the new evals).
 

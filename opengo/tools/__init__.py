@@ -4,7 +4,7 @@ from opengo.workspace import Workspace
 
 
 def default_tools(ws: Workspace, shell: str | None = None, env_keep=(), web: bool = False,
-                  web_allow_local=(), web_search: bool = False, sandbox=None, sandbox_network: bool = True,
+                  web_allow_local=(), web_search: bool = False, search_service: str = "auto", sandbox=None, sandbox_network: bool = True,
                   sandbox_required: bool = False, history=None, tasks=None, graph: bool = False) -> list[Tool]:
     from opengo.tools.edit import make_edit_tools
     from opengo.tools.fs import make_fs_tools
@@ -14,9 +14,9 @@ def default_tools(ws: Workspace, shell: str | None = None, env_keep=(), web: boo
     if web:
         from opengo.tools.web import make_web_tools
         tools += make_web_tools(web_allow_local)
-    if web_search:                             # DuckDuckGo's HTML results (scale S1b)
-        from opengo.tools.web import make_web_search
-        tools += make_web_search()
+    if web_search:
+        from opengo.tools.websearch import make_web_search
+        tools += make_web_search(service=search_service)
     if graph:                                # the code graph (scale S3)
         from opengo.graph.tools import make_graph_tools
         tools += make_graph_tools(ws)

@@ -160,7 +160,8 @@ class Settings:
     redact_secrets: bool = True                  # hide secrets in tool results and exports (Lesson 34)
     limits: dict = field(default_factory=lambda: dict(DEFAULT_LIMITS))   # per chat: tool_calls, cost ($), tokens, minutes
     web_fetch: bool = True                       # give the agent the web_fetch tool (Lesson 32)
-    web_search: bool = True                      # give the agent the web_search tool, backed by DuckDuckGo (scale S1b)
+    web_search: bool = True                      # give the agent the web_search tool (ADR 0083)
+    web_search_service: str = "auto"             # who searches: auto (parallel, then exa, then duckduckgo, as each fails), or one of them only
     web_allow_local: list = field(default_factory=list)   # "host" or "host:port" entries web_fetch may reach on this machine
     fence_untrusted: bool = True                 # wrap file text, command output, web pages in <untrusted> tags (Lesson 31)
     microcompact: bool = True                    # replace old tool results by notes when the window fills (Lesson 38)
@@ -218,7 +219,7 @@ TYPES: dict[str, tuple] = {
     "context_window": (int, str), "min_speed": (int, float), "max_output_tokens": (int,), "max_steps": (int,), "stream": (bool,), "think": (bool,), "keep_alive": (str,), "engine": (str,),
     "shell": (str, type(None)), "max_retries": (int,), "prices": (dict,), "model_options": (dict,),
     "output_style": (str,), "theme": (str,), "status_line": (str, type(None)), "additional_directories": (list,),
-    "permission_mode": (str,), "permissions": (dict,), "shell_env_keep": (list,), "fence_untrusted": (bool,), "web_fetch": (bool,), "web_search": (bool,), "hooks": (dict,), "audit_log": (bool,), "sandbox": (str,), "sandbox_network": (bool,), "redact_secrets": (bool,),
+    "permission_mode": (str,), "permissions": (dict,), "shell_env_keep": (list,), "fence_untrusted": (bool,), "web_fetch": (bool,), "web_search": (bool,), "web_search_service": (str,), "hooks": (dict,), "audit_log": (bool,), "sandbox": (str,), "sandbox_network": (bool,), "redact_secrets": (bool,),
     "limits": (dict,), "web_allow_local": (list,), "microcompact": (bool,), "microcompact_keep": (int,), "auto_compact": (bool,), "rolling_summary": (bool,), "rolling_threshold": (int, float), "rolling_share": (int, float), "save_chats": (bool,), "memory": (bool,), "auto_memory": (str,), "journal": (str,), "file_history": (bool,), "todo": (bool,), "graph": (bool,), "subagents": (bool,), "plan_steps": (bool,), "specialists": (bool,), "subagent_approval": (str,), "background_tasks": (bool,), "skills": (bool,), "tool_search": (str,), "chat_retention_days": (int,),
     "mcp_servers": (dict,),
 }
@@ -262,6 +263,7 @@ USER_ONLY = {"mcp_servers", "provider", "base_url", "advisor_provider", "advisor
 RULE_ACTIONS = ("allow", "ask", "deny")
 MIN_WINDOW = 4096
 TOOL_SEARCH_MODES = ("auto", "on", "off")
+SEARCH_SERVICES = ("auto", "parallel", "exa", "duckduckgo")
 PROFILES = ("auto", "small", "full")
 THEMES = ("hud", "classic")
 AUTO_MEMORY_MODES = ("ask", "on", "off")
@@ -309,6 +311,8 @@ def check_layer(data: dict, where: str) -> list[str]:
             raise ConfigError(f"{where}: 'min_speed' must be above 0 (tokens a second)")
         if key == "engine" and value not in ENGINES:
             raise ConfigError(f"{where}: 'engine' must be one of {', '.join(ENGINES)}")
+        if key == "web_search_service" and value not in SEARCH_SERVICES:
+            raise ConfigError(f"{where}: 'web_search_service' must be one of {', '.join(SEARCH_SERVICES)}")
         if key == "tool_search" and value not in TOOL_SEARCH_MODES:
             raise ConfigError(f"{where}: 'tool_search' must be one of {', '.join(TOOL_SEARCH_MODES)}")
         if key == "profile" and value not in PROFILES:

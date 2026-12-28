@@ -13,7 +13,7 @@ Tools the model can call. Paths are relative to the workspace root.
 | `write_function` | no | no | no | Add or replace whole functions, methods or classes in a Python file the model has read. A copy of the file is kept first ([undo](../user-guide/undo.md)). |
 | `run_shell` | no | no | yes | Run a shell command; returns the exit code and output, or with `background` starts it and returns an id ([background tasks](../user-guide/background-tasks.md)). |
 | `web_fetch` | no | yes | yes | Fetch one web page and return its text. |
-| `web_search` | no | yes | yes | Search the web (DuckDuckGo) and return result titles, links and snippets. |
+| `web_search` | no | yes | yes | Search the web and return result titles, links and short extracts. |
 | `remember` | no | no | no | Save a note for later chats in this project (unless `auto_memory` is `off`). |
 | `recall` | yes | yes | yes | Show a saved note, or list them. |
 | `forget` | no | no | no | Delete a saved note. |
@@ -211,15 +211,13 @@ pattern is matched against the query). Never held back behind `tool_search`.
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `query` | string | yes | | What to search for. |
-| `max_results` | integer | no | `8` | How many results to return; at most 20. |
+| `max_results` | integer | no | `5` | How many results to return; at most 10. |
 
-Result: a header line, then numbered results, each a title, the real address (DuckDuckGo's redirect link is
-unwrapped; ads are left out) and a snippet. Read a result with `web_fetch`. The request goes through the same
-guard as `web_fetch` (public servers, 15 seconds, byte limit) to `https://html.duckduckgo.com/html/`, and the
-result is [untrusted content](../user-guide/untrusted-content.md): fenced, and it taints the chat. The query is
-sent to DuckDuckGo. Failures are one `Error:` line: an HTTP error, no results, or DuckDuckGo refusing the
-automated search (it sometimes shows a "slow down" page); none of them is worth repeating at once. The page is
-meant for browsers and its markup can change ([ADR 0064](../adr/0064-web-search-reads-duckduckgos-html-page.md)).
+Result: a header line that names the service, then numbered results, each a title, the address, and a date and extract when there is one (about
+3,000 characters in all). Read a result with `web_fetch`. Parallel is asked first, then Exa, then DuckDuckGo, as each fails
+([searching](../user-guide/web.md#searching)). Every request goes through the same guard as `web_fetch` (public servers, a time and a byte
+limit), and the result is [untrusted content](../user-guide/untrusted-content.md): fenced, and it taints the chat. Failures are one `Error:`
+line: no results, or each service with its reason ([ADR 0083](../adr/0083-web-search-asks-several-services-in-turn.md)).
 
 ## `web_fetch`
 Available unless `web_fetch` is `false` in the [settings](configuration.md). Not read-only: the first fetch from

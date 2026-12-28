@@ -1,6 +1,6 @@
 # 0064. Search the web by reading DuckDuckGo's HTML results page
 
-- **Status:** Accepted
+- **Status:** Superseded by [0083](0083-web-search-asks-several-services-in-turn.md)
 - **Date:** 2026-11-13
 
 ## Context
