@@ -354,6 +354,7 @@ function show(e, live = true) {
       refreshComposer();
       if (!busy) shellRuns = 0;
       if (!busy && live) {
+        menu.all = null;                     // a /plugin command may have brought new commands
         if (verdict) showVerdict(verdict);   // the request ended without an answer to put it under
         endThought();
         currentAgent = stream = verdict = null;

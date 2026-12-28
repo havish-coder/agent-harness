@@ -25,6 +25,7 @@ is below 1.0, minor releases may contain breaking changes.
   Enter run one, Tab fills it in. It finds a command by any part of its name (`/test` finds `/fix-tests`) and by its other names.
 - A model's thinking is one line, *Thought for 12 s*, instead of pages before every answer. **Ctrl+O** (or `/thinking`) opens it in the terminal, a click in the page.
   The classic look and `--plain` still print it.
+- `opengo --version`.
 - What you typed stands on a coloured band in the terminal, so it is easy to find when you scroll back.
 - Scenario evals: `scripts/eval.py` runs 14 small jobs ([`evals/`](evals/README.md)) with hidden tests on any model and counts how many were solved
   and how many answers claimed success falsely. A stalled server or a refused request is shown and isn't scored.

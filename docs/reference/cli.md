@@ -1,7 +1,7 @@
 # CLI reference
 
 ```text
-harness [--provider NAME] [--model MODEL] [--base-url URL] [--fallback-model MODEL] [--workspace PATH] [--max-steps N] [--context-window TOKENS|auto] [--mode MODE] [--yes] [--trust] [--no-stream] [--think] [--plain] [--show-config] [--check-model [MODEL]] [-c] [-r [CHAT]] [--no-save] [--fresh] [--worktree NAME] [--web [PORT]] [--no-browser] [-p PROMPT] [--output-format FORMAT] [--max-cost USD]
+opengo [--provider NAME] [--model MODEL] [--base-url URL] [--fallback-model MODEL] [--workspace PATH] [--max-steps N] [--context-window TOKENS|auto] [--mode MODE] [--yes] [--trust] [--no-stream] [--think] [--plain] [--show-config] [--check-model [MODEL]] [-c] [-r [CHAT]] [--no-save] [--fresh] [--worktree NAME] [--web [PORT]] [--no-browser] [-p PROMPT] [--output-format FORMAT] [--max-cost USD]
 ```
 
 | Flag | Default | Description |
@@ -16,6 +16,7 @@ harness [--provider NAME] [--model MODEL] [--base-url URL] [--fallback-model MOD
 | `--mode` | `default` | Permission mode: `default`, `accept-edits`, `plan` or `bypass`. See [permissions](../user-guide/permissions.md). |
 | `--yes` | off | Same as `--mode bypass`: tool calls run without asking, except deny rules and protected paths. Only for throwaway folders. |
 | `--trust` | off | Treat this folder as your own project for this run only, nothing saved (`/trust` saves it). Files and command output stop counting as untrusted content, so a headless `-p` run isn't refused after its first `read_file` ([untrusted content](../user-guide/untrusted-content.md)). |
+| `--version` | | Print the version and exit. |
 | `--no-stream` | off | Wait for each complete reply instead of showing text as it is generated. |
 | `--plain` | off | Plain text: no colours, Markdown rendering or spinner. Automatic when output isn't a terminal, or when `NO_COLOR` is set. |
 | `--show-config` | | Print the effective settings and which layer each came from, then exit. |

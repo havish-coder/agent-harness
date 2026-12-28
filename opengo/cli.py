@@ -12,7 +12,7 @@ import os
 import sys
 from pathlib import Path
 
-from opengo import config, modelcheck, plugins, worktree
+from opengo import __version__, config, modelcheck, plugins, worktree
 from opengo.chats import ChatLocked
 from opengo.commands import Send, apply_trust, load_commands, resume_text
 from opengo.config import USER_DIR, ConfigError, describe, load_dotenv, load_settings
@@ -64,6 +64,7 @@ def parse_args(argv=None):
                    help="same as --mode bypass: run tool calls without asking (only for throwaway folders)")
     p.add_argument("--trust", action="store_true",
                    help="treat this folder as your own project for this run only (nothing is saved; /trust saves it)")
+    p.add_argument("--version", action="version", version=f"opengo {__version__}")
     p.add_argument("--no-stream", action="store_true", help="wait for whole replies instead of streaming")
     p.add_argument("--think", action="store_true", help="for thinking models: show their reasoning separately")
     p.add_argument("--plain", action="store_true", help="plain text output (no colours, Markdown or spinners)")

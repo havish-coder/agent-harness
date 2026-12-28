@@ -198,3 +198,11 @@ def test_only_the_mentions_the_user_typed_are_attached_and_secrets_are_hidden(tm
     assert attached == ["a.txt"] and "ghp_" + "a" * 36 not in text and "B\n" not in text
     assert expand_mentions("look at @a.txt", ws, only="nothing typed")[1] == []
     assert "ghp_" in expand_mentions("@a.txt", Workspace(tmp_path))[0]                      # as before when nothing is asked for
+
+
+def test_version(capsys):
+    from opengo import __version__
+    from opengo.cli import parse_args
+    with pytest.raises(SystemExit) as stop:
+        parse_args(["--version"])
+    assert stop.value.code == 0 and capsys.readouterr().out == f"opengo {__version__}\n"
