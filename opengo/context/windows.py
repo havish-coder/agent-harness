@@ -5,6 +5,7 @@ fixed windows, which this table lists by model-name prefix. It is a starting poi
 a model not listed gets a cautious default, and the `context_window` setting overrides everything.
 """
 import os
+from difflib import get_close_matches
 from functools import cache
 from urllib.parse import urlsplit
 
@@ -32,22 +33,42 @@ LISTS = {"openrouter": ("https://openrouter.ai/api/v1/models", "context_length")
 
 
 @cache
-def listed_windows(provider: str) -> dict[str, int]:
-    """{model: tokens} from the service's own list; {} when it has none or can't be reached (tried once per run)."""
+def listed_models(provider: str) -> dict[str, tuple[str, int | None]]:
+    """{name in small letters: (name, tokens or None)} from the service's own list; {} when it has none or can't be reached (tried once per
+    run). NVIDIA gives no size for many of its models: those are in here too, since the names are used as well."""
     if provider not in LISTS:
         return {}
     url, field = LISTS[provider]
     try:
         r = httpx.get(url, timeout=5)
-        return {m["id"].lower(): m[field] for m in r.raise_for_status().json()["data"] if isinstance(m.get(field), int) and m[field] > 0}
+        return {m["id"].lower(): (m["id"], size if isinstance(size := m.get(field), int) and size > 0 else None) for m in r.raise_for_status().json()["data"]}
     except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
         return {}
+
+
+def full_name(provider: str, model: str | None, base_url: str | None = None) -> str | None:
+    """The model's name as the service wants it: `nemotron-x` becomes `nvidia/nemotron-x` when exactly one name on the service's list ends that
+    way. Anything else stays as typed: a service also runs models it doesn't list."""
+    if not model or "/" in model or base_url:
+        return model
+    found = [name for low, (name, _) in listed_models(provider).items() if low.endswith("/" + model.lower())]
+    return found[0] if len(found) == 1 else model
+
+
+def name_note(provider: str, model: str | None, base_url: str | None = None) -> str:
+    """What to say about a model that isn't on the service's list, with the names most like it; "" when it is there or nobody can tell."""
+    known = {} if base_url or not model else listed_models(provider)
+    if not known or model.lower() in known or model.lower().split(":")[0] in known:      # (OpenRouter takes `:nitro` and the like after any name)
+        return ""
+    ends = {low.rsplit("/", 1)[-1]: name for low, (name, _) in known.items()}
+    near = [ends[e] for e in get_close_matches(model.lower().rsplit("/", 1)[-1], ends, n=3, cutoff=0.6)]
+    return f"'{model}' isn't on {provider}'s public list of models. " + (f"Did you mean {' or '.join(near)}?" if near else f"/models {provider} shows the names.")
 
 
 def cloud_window(provider: str, model: str | None, base_url: str | None = None) -> int | None:
     """What the service says about the model, else the table; None when neither knows it."""
     name = (model or "").lower()
-    found = listed_windows(provider).get(name) if not base_url else None
+    found = listed_models(provider).get(name, ("", None))[1] if not base_url else None
     return found or next((size for prefix, size in WINDOWS if name.rsplit("/", 1)[-1].startswith(prefix)), None)
 
 

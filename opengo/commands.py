@@ -450,8 +450,8 @@ def _config(session, args):
 def _model(session, args):
     if not args:
         return f"model: {session.provider.model} ({session.settings.provider})"
-    session.switch_model(args)
-    return f"model switched to {args}; the conversation is kept"
+    note = session.switch_model(args)
+    return f"model switched to {session.provider.model}; the conversation is kept" + (f"\n{note}" if note else "")
 
 
 def _provider(session, args):

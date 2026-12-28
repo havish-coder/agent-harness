@@ -18,12 +18,13 @@ from pathlib import Path
 import httpx
 
 from opengo import config, programs
-from opengo.config import MIN_WINDOW, ConfigError, write_setting
+from opengo.config import MIN_WINDOW, ConfigError, read_json, write_setting
 from opengo.context import bench, hardware
 from opengo.context.hardware import FLOOR
-from opengo.context.windows import WINDOWS
+from opengo.context.windows import cloud_window, full_name, name_note
 from opengo.providers.factory import PROVIDERS
 
+PER_PROVIDER = {"plan_model": None, "fallback_model": None, "summary_model": "", "utility_model": "", "context_window": "auto"}      # mean nothing to another provider
 CACHE_TYPES = ("q8_0", "q4_0")          # tried in this order: 8-bit loses the least
 
 
@@ -155,10 +156,20 @@ def pick_window(ask, say, probes: list, min_speed: float, default: int) -> int:
 
 
 def cloud_settings(provider: str, ask, say) -> dict:
-    model = ask("model name: ").strip()
+    while True:
+        typed = ask("model name: ").strip()
+        model = full_name(provider, typed)
+        if model != typed:
+            say(f"  its full name is {model}: saving that")
+        note = name_note(provider, model)
+        if not note:
+            break
+        say("  " + note)
+        if ask("save it anyway? [y/N] ").strip().lower() in ("y", "yes"):
+            break
     out = {"provider": provider, "model": model}
-    if not any(model.lower().startswith(prefix) for prefix, _ in WINDOWS):
-        say(f"{model} isn't in the harness's table of windows.")
+    if not cloud_window(provider, model):
+        say(f"nobody says how big {model}'s window is.")
         out["context_window"] = number(ask, say, "its context window, tokens", 32_000, int, MIN_WINDOW)
         out["max_output_tokens"] = number(ask, say, "most tokens it may write in one reply", 4096)
     return out
@@ -171,10 +182,14 @@ def main(ask=input, say=print) -> int:
     if chosen is None:
         return 1
     try:
-        for key, value in chosen.items():
+        old = read_json(path) or {}
+        cleared = {} if old.get("provider", "ollama") == provider else {k: v for k, v in PER_PROVIDER.items() if k not in chosen and old.get(k, v) != v}
+        for key, value in (cleared | chosen).items():
             write_setting(path, key, value)
     except ConfigError as e:                     # a damaged settings.json is not replaced: fix it or move it away, then run setup again
         say(f"error: {e}")
         return 1
     say(f"saved to {path}: " + ", ".join(f"{k}={v}" for k, v in chosen.items()))
+    if cleared:
+        say(f"cleared, they were for {old.get('provider', 'ollama')}: " + ", ".join(f"{k} ({old[k]})" for k in cleared))
     return 0

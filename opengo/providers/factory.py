@@ -91,8 +91,9 @@ def make_provider(name: str = "ollama", model: str | None = None, base_url: str 
             raise ProviderError(f"provider '{name}' needs an API key: /key {name}, or set the {key_var} environment variable")
         if not model:
             raise ProviderError(f"provider '{name}' needs a model name (--model, or /provider {name} MODEL)")
-        return OpenAICompatProvider(model, base_url=base_url or default_url, api_key=key, temperature=temperature,
-                                    max_tokens=max_output_tokens, stall=STALL.get(name))
+        from opengo.context.windows import full_name
+        return OpenAICompatProvider(full_name(name, model, base_url), base_url=base_url or default_url, api_key=key, temperature=temperature,
+                                    max_tokens=max_output_tokens, stall=STALL.get(name), service="" if base_url else name)
     raise ProviderError(f"unknown provider '{name}'. Known: {', '.join(PROVIDERS)}")
 
 

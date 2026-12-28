@@ -36,8 +36,10 @@ FINISH = {"stop": "end", "tool_calls": "tool_calls", "function_call": "tool_call
 class OpenAICompatProvider:
     def __init__(self, model: str, base_url: str = "https://api.openai.com/v1", api_key: str | None = None,
                  temperature: float | None = None, max_tokens: int | None = None, timeout: float = 300,
-                 extra: dict | None = None, transport: httpx.BaseTransport | None = None, stall: float | None = None):
+                 extra: dict | None = None, transport: httpx.BaseTransport | None = None, stall: float | None = None,
+                 service: str = ""):
         self.model = model
+        self.service = service                 # the provider's name when this is its own server: a 404 is then checked against its list of models
         self.base_url = base_url.rstrip("/")
         self.temperature = temperature
         self.max_tokens = max_tokens
@@ -50,6 +52,12 @@ class OpenAICompatProvider:
 
     def __repr__(self):   # never show the key, even in a debugger or a log line
         return f"OpenAICompatProvider(model={self.model!r}, base_url={self.base_url!r})"
+
+    def refused(self, r: httpx.Response) -> ProviderError:
+        """The error for a refused request. A 404 says little ("404 page not found"), so the service's list says whether the name is wrong."""
+        from opengo.context.windows import name_note
+        error, note = http_error(r), name_note(self.service, self.model) if r.status_code == 404 else ""
+        return ProviderError(f"{error}\n{note} (/model NAME changes it)", status=404) if note else error
 
     def body(self, messages: list[Message], tools: list[dict], stream: bool) -> dict:
         body: dict = {"model": self.model, "messages": [to_openai(m) for m in messages]} | self.extra
@@ -74,7 +82,7 @@ class OpenAICompatProvider:
         except httpx.TransportError as e:            # the connection dropped, perhaps in the middle of the answer
             raise ProviderError(f"the connection to the model was lost ({type(e).__name__})", retryable=True) from None
         if r.is_error:
-            raise http_error(r)
+            raise self.refused(r)
         try:
             return from_openai(r.json())
         except ValueError:
@@ -89,7 +97,7 @@ class OpenAICompatProvider:
             with self.http.stream("POST", "/chat/completions", json=self.body(messages, tools, stream=True), timeout=self.wait) as r:
                 if r.is_error:
                     r.read()
-                    raise http_error(r)
+                    raise self.refused(r)
                 for line in r.iter_lines():
                     data = next(sse_data([line]), None)
                     if data is None:

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "opengo"
-version = "0.11.0"
+version = "0.11.1"
 description = "A coding agent for your terminal and browser, on a free local model or any cloud model, that proves its bug fixes"
 readme = "docs/pypi.md"        # PyPI can't follow the README's relative links and images
 license = "MIT"

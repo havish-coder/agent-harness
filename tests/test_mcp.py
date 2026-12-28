@@ -103,13 +103,13 @@ def test_closing_stops_the_process(start):
     assert server.proc.poll() is not None
 
 
-@pytest.mark.parametrize("flags,expected", [
-    (["--version", "1999-01-01"], "speaks protocol version '1999-01-01'"),
-    (["--slow", "3"], "didn't answer initialize within 0.5 s"),
+@pytest.mark.parametrize("flags,timeout,expected", [
+    (["--version", "1999-01-01"], 20, "speaks protocol version '1999-01-01'"),      # it answers: only a slow computer needs the time
+    (["--slow", "3"], 0.5, "didn't answer initialize within 0.5 s"),
 ])
-def test_a_server_that_cant_be_used_fails_to_connect_and_is_stopped(tmp_path, flags, expected):
+def test_a_server_that_cant_be_used_fails_to_connect_and_is_stopped(tmp_path, flags, timeout, expected):
     with pytest.raises(MCPError, match=expected):
-        connect("demo", {"command": sys.executable, "args": [SERVER, *flags]}, tmp_path, tmp_path / "logs", timeout=0.5)
+        connect("demo", {"command": sys.executable, "args": [SERVER, *flags]}, tmp_path, tmp_path / "logs", timeout=timeout)
 
 
 def test_a_program_that_does_not_exist_is_a_clear_error(tmp_path):

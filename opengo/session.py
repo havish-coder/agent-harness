@@ -69,7 +69,15 @@ from opengo.context.prompt import (
 )
 from opengo.context.rolling import Rolling
 from opengo.context.tokens import ContextBudget, estimate_tokens
-from opengo.context.windows import LOCAL_HOSTS, kv_cache_type, planning_budget, resolve_window, scale
+from opengo.context.windows import (
+    LOCAL_HOSTS,
+    full_name,
+    kv_cache_type,
+    name_note,
+    planning_budget,
+    resolve_window,
+    scale,
+)
 from opengo.environment import probe
 from opengo.filehistory import FileHistory, clean_name, listing, outcome_text, plan_text
 from opengo.fixproof import FixProof, without_fix
@@ -358,6 +366,9 @@ class Session:
                  and src.get("context_window_for", settings.provider) != settings.provider)
         if stale:
             was, was_for, settings.context_window, src["context_window"] = settings.context_window, src["context_window_for"], "auto", "default"
+        if (full := full_name(settings.provider, settings.model, settings.base_url)) != settings.model:
+            ui.info(f"the model '{settings.model}' is called {full} at {settings.provider}: using that")
+            settings.model = full
         self.window, self.window_reason = resolve_window(settings.provider, settings.model, settings.context_window, settings.base_url, settings.min_speed,
                                                          direct=self.direct(), held=ENGINE.held())
         if stale:
@@ -2466,13 +2477,16 @@ class Session:
             return f"Ollama runs the model: the direct engine isn't used ({inner.why_not})"
         return f"the direct engine runs the model: {inner.at.note}" if inner.at else "the direct engine starts with your next message"
 
-    def switch_model(self, model: str) -> None:
-        """Keep the conversation, change the model (same provider)."""
+    def switch_model(self, model: str) -> str:
+        """Keep the conversation, change the model (same provider). Returns what to warn about: "" when the name is fine."""
+        s = self.settings
+        model = full_name(s.provider, model, s.base_url)
         self.provider.inner = self.make_provider(model, main=True)
         self.settings.model = model
         self.settings.sources["model"] = "command"
         self.model_before_plan = None                  # the user chose: leaving plan mode must not switch back over it
         self.rebuild_prompt()                          # the profile follows the model
+        return name_note(s.provider, model, s.base_url)
 
     def switch_provider(self, provider: str, model: str | None = None, base_url: str | None = None) -> str:
         """Keep the conversation, change the provider (and model, and address): the one place that does it, for /provider and the page. The
@@ -2500,7 +2514,7 @@ class Session:
             for k, v in self.left_behind[provider].items():
                 setattr(s, k, v)
         try:
-            name = s.model or DEFAULT_MODELS.get(provider)
+            name = full_name(provider, s.model or DEFAULT_MODELS.get(provider), s.base_url)
             self.window, self.window_reason = resolve_window(provider, name, s.context_window, s.base_url, s.min_speed,
                                                              direct=self.direct(), held=ENGINE.held())
             new = self.make_provider(name, main=True)
@@ -2532,7 +2546,8 @@ class Session:
         self.apply_tool_search()
         self.audit("provider", provider=provider, model=new.model, host=urlsplit(s.base_url).hostname if s.base_url else None, window=self.window)
         note = f"; cleared for the new provider: {', '.join(dropped)}" if dropped else ""
-        return f"now: {provider} · {new.model} · window {self.window:,} ({self.window_reason}){note}"
+        wrong = name_note(provider, new.model, s.base_url)
+        return f"now: {provider} · {new.model} · window {self.window:,} ({self.window_reason}){note}" + (f"\n{wrong}" if wrong else "")
 
     def use_model(self, model: str) -> bool:
         """Swap the model of the chat for plan mode and back: like switch_model, but the settings keep the user's choice. False (and a warning) if it can't be built."""

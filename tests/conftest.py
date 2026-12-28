@@ -18,10 +18,18 @@ def no_hardware_probe(monkeypatch):
 def no_model_list(monkeypatch):
     """No test asks a service how big its models are. tests/test_context.py fakes the answer."""
     from opengo.context import windows
-    windows.listed_windows.cache_clear()
+    windows.listed_models.cache_clear()
     monkeypatch.setattr(windows, "LISTS", {})
     yield
-    windows.listed_windows.cache_clear()
+    windows.listed_models.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def normal_tool_limits():
+    """A session with a big window raises the tools' size limits for the whole process (scale S1): the next test starts with the normal ones."""
+    yield
+    from opengo.tools import base
+    base.set_scale(1.0)
 
 
 @pytest.fixture(autouse=True)

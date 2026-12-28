@@ -34,7 +34,8 @@ models do.
 
 For NVIDIA: `/key nvidia` saves the key (it starts with `nvapi-`), `/models nvidia` lists the names, and
 `/provider nvidia ORG/MODEL` switches. The list also has models that can't chat or call tools (embeddings, safety
-filters); `opengo --provider nvidia --check-model ORG/MODEL` tells you. A free model can be silent for minutes while another
+filters); `opengo --provider nvidia --check-model ORG/MODEL` tells you. You may leave out `ORG/` when only one model on the list has
+that name, and a name that isn't on the list gets the nearest ones as suggestions (OpenRouter too). A free model can be silent for minutes while another
 answers at once: `python scripts/model_speed.py nvidia ORG/MODEL ORG/MODEL` shows which do right now. `/provider` shows the
 window it gets; when it says `unknown model`, set `context_window` to the model's own size.
 
