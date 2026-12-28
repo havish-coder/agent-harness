@@ -50,6 +50,7 @@ def quiet_history(path: Path):
 class LineReader:
     def __init__(self, ws: Workspace, history_file: Path | None = None, commands: list[str] = (), hud: bool = False):
         self.session = None
+        self.you = "○ you> " if hud else "you> "         # the board look: you play the black stone
         if not sys.stdin.isatty():
             return
         try:
@@ -70,12 +71,13 @@ class LineReader:
         if history_file is not None:
             history_file.parent.mkdir(parents=True, exist_ok=True)
             history = quiet_history(history_file)
-        style = Style.from_dict({"bottom-toolbar": "noreverse bg:#08131F fg:#3FD3FF"}) if hud else None      # the HUD look: a navy bar
+        style = Style.from_dict({"bottom-toolbar": "noreverse bg:#121E34 fg:#D6DEEA"}) if hud else None      # the board look: a navy bar
         self.session = PromptSession(history=history, style=style, auto_suggest=AutoSuggestFromHistory(),
                                      completer=make_completer(ws, list(commands)), key_bindings=bindings,
                                      complete_while_typing=False, enable_history_search=True)
 
-    def read(self, prompt: str = "you> ", default: str = "", toolbar=None) -> str:
+    def read(self, prompt: str | None = None, default: str = "", toolbar=None) -> str:
+        prompt = self.you if prompt is None else prompt
         if self.session is None:
             return input(f"\n{prompt}")
         from prompt_toolkit.formatted_text import HTML

@@ -332,6 +332,7 @@ class Session:
         self.over: str | None = None                     # start_over was called: what went wrong; the chat is cut at the next step
         self.over_count, self.help_wait, self.max_before = 0, 0, None      # start_overs in this request; failures until the playbook is added again; the step limit before a build
         self.fix = FixProof()                            # the test that failed in this request, and whether it passes now
+        self.verdicts: list[tuple] = []                  # (the answer message, the verdict shown with it): the web page draws both again on a reload
         self.plan_reviewed = False                       # exit_plan_mode was used in this request: the harness doesn't offer the plan again
         self.todos = TodoList()                          # the agent's checklist for the request in hand (Lesson 44)
         self.history: FileHistory | None = None          # copies of files before the agent changes them, for /undo and /rewind (Lesson 43)
@@ -1646,6 +1647,7 @@ class Session:
         if command := self.fix.pending():
             self.rerun_test(command)
         if verdict := self.test_without_fix() or self.fix.verdict(self.ws.root):
+            self.verdicts.append((self.agent.messages[-1], verdict))
             self.ui("fix_proof", verdict)
             self.audit("fix_proof", command=verdict[0], verdict=verdict[1], why=redact(verdict[2]).text)
 

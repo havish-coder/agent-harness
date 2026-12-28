@@ -23,10 +23,11 @@ from opengo.security.permissions import CHANGES
 from opengo.tools.base import EDIT_TOOLS
 from opengo.tui.latex import render_math
 from opengo.tui.plain import PlainApprover
-from opengo.tui.theme import HUD, MODEL, RESULT, TOOL
+from opengo.tui.theme import AGENT, BAR, HUD, RESULT
 
 TOOL_RESULT_LINES = 4       # lines of a tool result shown under the call
 RENDER_EVERY = 0.1          # seconds between re-renders of a streaming answer (scale S1)
+SUBJECT = ("path", "command", "pattern", "url", "query", "task", "name", "question")
 QUIET_AFTER = 3             # seconds without text before the "writing…" line appears
 
 
@@ -40,6 +41,29 @@ def short_args(arguments: dict, width: int = 70) -> str:
         parts.append(f"{key}={shown}")
     text = ", ".join(parts)
     return text if len(text) <= width else text[: width - 1] + "…"
+
+
+def subject(arguments: dict, width: int = 100) -> str:
+    """What a call is about, for the board look: its path, its command ... without the name of the argument (the web page shows the same)."""
+    if isinstance(arguments.get("todos"), list):
+        done = sum(isinstance(t, dict) and t.get("status") == "completed" for t in arguments["todos"])
+        return f"{done} of {len(arguments['todos'])} steps done"
+    value = next((arguments[k] for k in SUBJECT if isinstance(arguments.get(k), str)), None)
+    text = " ".join(value.split()) if value is not None else short_args(arguments, width)
+    return text if len(text) <= width else text[: width - 1] + "…"
+
+
+class Marked:
+    """A renderable with a wood bar down its left side: it is your move."""
+
+    def __init__(self, renderable, style: str):
+        self.renderable, self.style = renderable, style
+
+    def __rich_console__(self, console, options):
+        for line in console.render_lines(self.renderable, options.update(width=options.max_width - 2), pad=False):
+            yield Segment(BAR + " ", console.get_style(self.style))
+            yield from line
+            yield Segment.line()
 
 
 class Tail:
@@ -67,7 +91,7 @@ class RichUI:
     def __init__(self, console: Console | None = None, spinner: bool = True, clock=time.monotonic):
         self.console = console or Console(highlight=False)
         self.console.push_theme(HUD)         # named styles (hud.title ...); the classic look never asks for them
-        self.hud = False                     # the sci-fi look: cli.py switches it on from the `theme` setting
+        self.hud = False                     # the board look: cli.py switches it on from the `theme` setting
         self.started = time.time()           # for the session clock
         self.speeds: list[float] = []        # tokens a second of each reply, for the status sparkline
         self.turn: tuple[int, int] | None = None   # tokens in and out of the last reply, for the status line
@@ -90,10 +114,8 @@ class RichUI:
         return hud if self.hud else classic
 
     def lead(self):
-        """The blank line before an answer; the HUD adds a thin cyan label rule."""
+        """The blank line before an answer."""
         self.console.print()
-        if self.hud:
-            self.console.rule(Text(f"{MODEL} AGENT", style="hud.title"), style="hud.frame", align="left")
 
     def quiet(self) -> str:
         """Ollama sends a tool call's arguments only when complete: minutes of silence that look like a crash."""
@@ -166,12 +188,15 @@ class RichUI:
         elif kind == "tool_call":
             self.stop_spinner()
             self.stop_live()
-            line = Text(self.pick(f"{TOOL} ", "● "), style=self.pick("hud.cyan", "cyan"))
+            line = Text(f"{AGENT} ", style=self.pick("hud.stone", "cyan"))
             line.append(data.name, style=self.pick("hud.title", "bold cyan"))
-            line.append(f"({short_args(data.arguments)})", style=self.pick("hud.cyan", "cyan"))
+            if self.hud:
+                line.append(f"  {subject(data.arguments)}", style="hud.value")
+            else:
+                line.append(f"({short_args(data.arguments)})", style="cyan")
             self.console.print(line)
         elif kind == "tool_denied":
-            self.console.print(Text(f"  {RESULT} denied", style=self.pick("hud.warn", "yellow")))
+            self.console.print(Text(self.pick(f"{RESULT} not run", "  └ denied"), style=self.pick("hud.warn", "yellow")))
         elif kind == "subagent_approval":
             self.stop_spinner()
             self.console.print(Text(f"  {'✓' if data[0] else '✗'} {data[1]}", style=self.dim))
@@ -200,7 +225,7 @@ class RichUI:
             self.stop_spinner()
             self.stop_live()
             if what == "start":
-                self.console.print(Text(f"  ↳ {name}: {info[:100]}", style=self.pick("hud.cyan", "cyan")))
+                self.console.print(Text(f"  ↳ {name}: {info[:100]}", style=self.pick("hud.value", "cyan")))
             elif what == "tool_call":
                 self.console.print(Text(f"      · {info.name}({short_args(info.arguments)[:80]})", style=self.dim))
             else:
@@ -263,7 +288,10 @@ class RichUI:
             more = f"  … {hidden} more lines" if hidden > 0 and "…" not in shown else ""
             style = self.pick("hud.err", "red") if result.startswith("Error") else self.dim
             body = Text("\n".join(line[:200] for line in shown) + more, style=style)
-            self.console.print(Padding(Text("└ ", style=self.dim) + body, (0, 0, 0, 2)))
+            if self.hud:                             # a line down the side, from this stone to the next
+                self.console.print(Text("\n").join(Text(f"{RESULT} ", style="hud.line") + row for row in body.split("\n")))
+            else:
+                self.console.print(Padding(Text("└ ", style=self.dim) + body, (0, 0, 0, 2)))
 
     # --- messages from the app ----------------------------------------------------------------
     def answer(self, text: str):
@@ -278,7 +306,9 @@ class RichUI:
             self.pending_warn = ""
         if self.pending_proof:
             ok = self.pending_proof.startswith("✓")
-            self.console.print(Text("  " + self.pending_proof, style=self.pick("hud.ok" if ok else "hud.warn", "green" if ok else "yellow")))
+            if self.hud:
+                self.console.print()                 # a line of its own: it is the one thing here the model can't write itself
+            self.console.print(Text(self.pick("", "  ") + self.pending_proof, style=self.pick("hud.ok" if ok else "hud.warn", "green" if ok else "yellow")))
             self.pending_proof = ""
 
     def retry(self, notice):
@@ -330,19 +360,19 @@ class RichUI:
         self.stop_spinner()
         self.stop_live()
         self.console.print()
-        self.console.print(Panel(self.markdown(plan), title="Proposed plan", title_align="left", border_style=self.pick("hud.frame", "cyan")))
+        self.console.print(Panel(self.markdown(plan), title="Proposed plan", title_align="left", border_style=self.pick("hud.line", "cyan")))
 
     def error(self, text: str):
         self.stop_spinner()
         self.stop_live()
-        self.console.print(Text(f"{'✖ ' if self.hud else ''}error: {text}", style=self.pick("hud.err", "bold red")))
+        self.console.print(Text(f"error: {text}", style=self.pick("hud.err", "bold red")))
 
     def banner(self, title: str, details: str):
         self.console.rule(Text(title, style="bold"), style=self.dim)
         self.console.print(Text(details, style=self.dim), justify="center")
 
     def dashboard(self, session):
-        """The start-up screen of the HUD look, instead of the banner."""
+        """The start-up screen of the board look, instead of the banner."""
         from opengo.tui.hud import gather, layout
         self.console.print(layout(gather(session), self.console.width))
 
@@ -368,11 +398,12 @@ class RichApprover(PlainApprover):
             self.ui.stop_live()
         hud = self.ui is not None and self.ui.hud
         warn, dim = ("hud.warn", "hud.dim") if hud else ("yellow", "dim")
-        out = []                                  # printed one by one, or inside an amber frame for the HUD
+        out = []                                  # printed one by one, or with a wood bar beside them all
         destructive = tool.is_destructive(call.arguments)
-        title = Text("? ", style=warn)
-        title.append(f"{tool.name}", style="hud.warn" if hud else "bold yellow")
-        title.append(" wants to run", style=warn)
+        title = Text(f"Your move: allow {tool.name}?", style="hud.move") if hud else Text("? ", style=warn)
+        if not hud:
+            title.append(f"{tool.name}", style="bold yellow")
+            title.append(" wants to run", style=warn)
         if destructive:
             title.append(" (may destroy data)", style="hud.err" if hud else "bold red")
         out.append(title)
@@ -391,14 +422,16 @@ class RichApprover(PlainApprover):
             except Exception as e:
                 out.append(Text(f"  (no preview: {e})", style=dim))
         if hud:
-            self.console.print(Panel(Group(*out), title=Text(f"{TOOL} APPROVAL", style="hud.warn"), title_align="left", border_style="hud.warn"))
+            self.console.print()
+            self.console.print(Marked(Group(*out), "hud.warn"))
         else:
             for part in out:
                 self.console.print(part)
 
     def ask(self, always: str | None) -> str:
-        tag = "hud.warn" if self.ui is not None and self.ui.hud else "yellow"
-        return self.console.input(f"  [{tag}]allow? {options_markup(always)}: [/{tag}]")
+        hud = self.ui is not None and self.ui.hud
+        tag, bar = ("hud.warn", BAR) if hud else ("yellow", " ")
+        return self.console.input(f"[{tag}]{bar} allow? {options_markup(always)}: [/{tag}]")
 
 
 def options_markup(always: str | None) -> str:

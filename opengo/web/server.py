@@ -49,7 +49,6 @@ from opengo.commands import apply_trust, load_commands, resume_text
 from opengo.config import ConfigError, describe, key_source, load_dotenv, load_settings, save_key
 from opengo.context.prompt import git_branch
 from opengo.context.rolling import describe as describe_roll
-from opengo.fixproof import line as fix_line
 from opengo.providers.base import ProviderError
 from opengo.providers.factory import DEFAULT_MODELS, PROVIDERS, key_host, key_var, list_models
 from opengo.security.permissions import CHANGES, MODE_HELP
@@ -133,7 +132,6 @@ NOTES = {                  # events the page shows as one line
     "microcompact": lambda m: f"cleared {len(m.cleared)} tool results" + (" from earlier requests" if m.earlier_requests else "") + f" (~{m.saved:,} tokens)",
     "nudge": lambda note: f"{note_line(note)} — asking the agent to carry on",
     "not_run": lambda line: line,
-    "fix_proof": fix_line,
     "notice": lambda text: text,
     "proof": lambda d: f"proof {d[1]}: {d[0]}" + (f" ({d[2]})" if d[2] else ""),
     "specialist": lambda d: f"{d[0]}, step {d[1]}, call {d[2]}: {d[3]}",
@@ -183,8 +181,10 @@ def event_json(kind: str, data) -> dict | None:
         return {"type": kind}
     if kind == "advisor":                # "no_change" is not shown: only a correction is
         return None if data == "no_change" else {"type": "note", "text": f"advisor: {data}", "warn": True}
+    if kind == "fix_proof":
+        return {"type": kind, "command": data[0], "proved": data[1] == "proved", "why": data[2]}
     if kind in NOTES:
-        return {"type": "note", "text": NOTES[kind](data), "warn": kind == "not_run" or kind == "fix_proof" and data[1] != "proved" or bool(getattr(data, "degraded", False))}
+        return {"type": "note", "text": NOTES[kind](data), "warn": kind == "not_run" or bool(getattr(data, "degraded", False))}
     return None
 
 
@@ -207,15 +207,17 @@ def user_event(content: str) -> dict:
     return {"type": "note", "text": note_line(content), "warn": False}
 
 
-def transcript(messages, not_run=()) -> list[dict]:
-    """The conversation so far, as the same events the page gets live, so one renderer draws both. `not_run`: ids of calls that were refused or denied."""
+def transcript(messages, not_run=(), verdicts=()) -> list[dict]:
+    """The conversation so far, as the same events the page gets live, so one renderer draws both. `not_run`: ids of calls that were refused or denied.
+    `verdicts`: (answer message, whether its fix was proved), matched by identity, never by text: another "Done." must not look proved."""
     out = []
     for m in messages[1:]:                      # not the system prompt
         if m.role == "user":
             out.append(user_event(m.content) if NOTE in m.content else {"type": "user", "text": m.content})
         elif m.role == "assistant":
             if m.content:
-                out.append({"type": "answer", "text": m.content, "markdown": render_math(m.content)})
+                out += [event_json("fix_proof", v) for answer, v in verdicts if answer is m]          # before the answer, as it is live
+                out.append({"type": "answer", "text": m.content, "markdown": render_math(m.content)} | ({"interim": True} if m.tool_calls else {}))
             out += [{"type": "tool_call"} | call_json(c) for c in m.tool_calls]
         elif m.role == "tool":
             out.append(result_json(m.tool_call_id, m.tool_name, unfenced(m.content)) | ({"not_run": True} if m.tool_call_id in not_run else {}))
@@ -691,7 +693,7 @@ class WebApp:
         s = self.session
         tasks = [{"id": t.id, "command": t.command, "text": t.describe(), "running": t.running}
                  for t in (s.tasks.tasks.values() if s.tasks else [])]
-        return {"status": self.status(), "messages": self.notes + transcript(list(s.agent.messages), s.not_run), "last_event": last,
+        return {"status": self.status(), "messages": self.notes + transcript(list(s.agent.messages), s.not_run, s.verdicts), "last_event": last,
                 "todos": s.todos.as_data(), "tasks": tasks, "queue": list(self.queue), "question": self.ui.question.payload if self.ui.question else None,
                 "trust": trust_question(s),
                 "chat": {"id": s.chat.id, "title": s.chat.title} if s.chat else None}

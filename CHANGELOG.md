@@ -8,7 +8,7 @@ is below 1.0, minor releases may contain breaking changes.
 
 ## [Unreleased]
 
-## [0.11.0] - 2026-12-24
+## [0.11.0] - 2026-12-28
 
 ### Added
 - **The project is now called OpenGo**, and is a package: `pip install opengo`, then `opengo`. The terminal interface comes with it. The command
@@ -26,12 +26,18 @@ is below 1.0, minor releases may contain breaking changes.
 - `scripts/model_speed.py` asks several cloud models for one small tool call each and lists the ones that answer, fastest first.
 
 ### Fixed
+- The web page shows whether a fix is proved under the answer, and again after a reload. It was one line in the Event Log.
 - A cloud model's thinking is read under either name servers use for it (`reasoning_content` or `reasoning`): under the second it looked like silence.
 - With `nvidia`, a stream that sends nothing for 90 seconds is given up and tried again (it was 5 minutes).
 - Asked only for a report ("run the tests and tell me if they pass, don't change any file"), the harness no longer tells the model to fix a command that
   failed. That reminder made a model edit a file it was told to leave alone (found by the new evals).
 
 ### Changed
+- **A new look for the terminal and the web page, drawn from the game of Go**: you play black, the agent plays white. In the page every step is a
+  numbered stone and the Run Graph is a Go board with the same numbers; the conversation is one sheet instead of cards and bubbles. In the
+  terminal, a small board fills with stones as the context window does, and the start-up screen fits in a few lines. One colour
+  (wood) always means it is your move. `"theme": "classic"` still gives the plain terminal. See [the web page](docs/user-guide/web-ui.md#the-page)
+  and [the terminal](docs/user-guide/terminal.md#the-look).
 - **API models use their whole window.** `context_budget` is no longer capped at 128,000 for cloud providers: long chats send more tokens per call, so set
   it to a number on a free tier or to spend less. OpenRouter and NVIDIA are asked how big a model is; the current Claude, GPT and other models are 1,000,000
   in the table (Claude was 200,000), names with a maker in front (`nvidia/...`) are recognised, and an unknown model gets 128,000 instead of 32,000.

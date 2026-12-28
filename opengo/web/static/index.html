@@ -9,7 +9,7 @@
 </head>
 <body>
 <header class="top">
-  <div class="brand"><img src="/static/icon.svg" alt=""><b>OPENGO</b></div>
+  <div class="brand" role="img" aria-label="OpenGo"><i class="o black"></i><span>peng</span><i class="o white"></i></div>
   <div class="where">
     <span class="crumb"><span id="workspace" class="where-chip path" title="Workspace">…</span></span>
     <span class="crumb hidden" id="branch-crumb"><span id="branch" class="where-chip" title="Git branch"></span></span>
@@ -65,7 +65,7 @@
     </div>
     <div id="chat" class="scroll chat">
       <div id="empty" class="welcome">
-        <h3>What should we build?</h3>
+        <h3>Your move</h3>
         <p id="empty-text">The agent can read this project, edit files and run commands. It asks before it changes anything.</p>
         <div class="starters">
           <button type="button" class="btn starter" data-fill="Build a single-page site about ">Build a page</button>
@@ -79,7 +79,7 @@
     <form id="composer" class="composer">
       <textarea id="text" rows="2" placeholder="Ask the agent to build, fix or explain something…" aria-label="Message to the agent"></textarea>
       <div class="composer-row">
-        <span id="hint" class="hint-line">Enter to send · Shift+Enter for a new line · / for commands · @file to include a file</span>
+        <span id="hint" class="hint-line">Enter sends, Shift+Enter adds a line. Type / for commands, @ to include a file.</span>
         <button id="stop" type="button" class="stop" hidden>Stop</button>
         <button id="send" type="submit" class="send">Send</button>
       </div>
@@ -128,7 +128,7 @@
         <p id="graph-empty" class="graph-empty">No steps yet. Send a request to see each step here.</p>
       </div>
       <div class="legend">
-        <span><i class="dot request"></i>Request</span><span><i class="dot tool"></i>Tool call</span>
+        <span><i class="dot request"></i>You</span><span><i class="dot tool"></i>Tool call</span>
         <span><i class="dot agent"></i>Sub-agent</span><span><i class="dot answer"></i>Answer</span>
         <span><i class="dot error"></i>Error</span><span><i class="dot denied"></i>Not run</span>
       </div>

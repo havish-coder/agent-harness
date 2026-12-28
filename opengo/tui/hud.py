@@ -1,4 +1,4 @@
-"""The HUD screens: the start-up dashboard, the full-screen `/hud`, and the one-line status.
+"""The start-up screen, the full-screen `/hud`, and the one-line status.
 
 `gather` reads the numbers (session, GPU, RAM); `layout` draws them. Anything unknown shows "—". Every probe has a short timeout, and
 nothing here benchmarks.
@@ -9,22 +9,19 @@ import time
 from datetime import datetime
 
 import httpx
-from rich.align import Align
 from rich.console import Group
 from rich.live import Live
-from rich.panel import Panel
+from rich.padding import Padding
 from rich.table import Table
 from rich.text import Text
 
 from opengo import programs
 from opengo.context.hardware import free_ram, gb
 from opengo.tui.keys import KeyWatcher, console_keys
-from opengo.tui.theme import ARROW, CLOCK, MODEL, bar, big, ring, spaced, spark
+from opengo.tui.theme import AGENT, bar, board, spark, wordmark
 from opengo.usage import format_cost
 
-TITLE = spaced("age of agents")
-SUBTITLE = spaced("personal coding system", " ")
-WIDE = 100                                  # columns: below this the three columns stack
+WIDE = 84                                   # columns: below this the facts go under the board
 SHORTCUTS = ("/help", "/hud", "/window", "/context", "/cost", "/model")
 DASH = "—"
 
@@ -64,97 +61,71 @@ def gather(session, probe: bool = True) -> dict:
             "turn": getattr(ui, "turn", None), "started": getattr(ui, "started", time.time()), "speeds": list(getattr(ui, "speeds", []))}
 
 
-def panel(title: str, *rows, style: str = "hud.frame") -> Panel:
-    return Panel(Group(*rows), title=Text(title, style="hud.label"), title_align="left", border_style=style, padding=(0, 1))
+def facts(f: dict, now: datetime, live: bool) -> Table:
+    """The lines beside the board: a dim name, then the value. Only what is true of this computer and this chat."""
+    grid = Table.grid(padding=(0, 2))
+    grid.add_column(style="hud.dim", no_wrap=True)
+    grid.add_column(overflow="fold")
 
+    def add(name: str, value, note: str = "") -> None:
+        value = value if isinstance(value, Text) else Text(str(value), style="hud.value")
+        grid.add_row(name, Text.assemble(value, (f"  {note}" if note else "", "hud.dim")))
 
-def row(label: str, value) -> Text:
-    out = Text(f"{label:<6}", style="hud.label")
-    out.append(value if isinstance(value, Text) else Text(str(value), style="hud.value"))
-    return out
-
-
-def header(f: dict, now: datetime, subtitle: str) -> Table:
-    clock = Group(Align.right(big(now.strftime("%H:%M"))), Align.right(Text(now.strftime("%a %d %b %Y").upper(), style="hud.dim")))
-    left = Group(Text(TITLE, style="hud.title"), Text(subtitle, style="hud.dim"))
-    link = Text(f"● LIVE LINK · {f['provider'].upper()}", style="hud.ok")
-    grid = Table.grid(expand=True)
-    grid.add_column(ratio=3)
-    grid.add_column(ratio=2, justify="center", vertical="middle")
-    grid.add_column(ratio=2, justify="right")
-    grid.add_row(left, link, clock)
+    gpu, share, used = f["gpu"], f["share"], f["tokens"] / f["window"] if f["window"] else 0
+    add("Model", Text(f["model"], style="hud.title"), f["provider"])
+    add("Context", bar(used), f"{f['tokens']:,} of {f['window']:,} tokens" if f["window"] else DASH)
+    if not live:
+        add("Window", f["reason"] or DASH)
+    add("GPU memory", bar(gpu[1] / gpu[2]) if gpu else DASH, f"{gb(gpu[1])} of {gb(gpu[2])}" if gpu else "")
+    if live:
+        add("GPU load", bar(gpu[0] / 100, hot=False) if gpu else DASH)
+    if share is not None and (live or share < 1):
+        add("On the GPU", bar(share, hot=False), "" if share == 1 else "the rest of the model runs on the processor, slower")
+    if live:
+        add("Free RAM", gb(f["ram"]) if f["ram"] else DASH)
+        add("KV cache", f["kv"])
+        add("Speed", spark(f["speeds"], 24), f"{f['speeds'][-1]:.0f} tokens a second" if f["speeds"] else "")
+        add("Tokens", f"{f['tin']:,} in, {f['tout']:,} out", f["cost"])
+        elapsed = int(time.time() - f["started"])
+        add("Time", now.strftime("%H:%M"), f"{elapsed // 3600}h {elapsed // 60 % 60}m in this session" if elapsed >= 3600 else f"{elapsed // 60}m {elapsed % 60:02d}s in this session")
+    add("Folder", f["dir"], "" if f["chat"] == "new" else f"chat {f['chat']}")
     return grid
 
 
-def left_panels(f: dict, live: bool) -> list:
-    window = f"{f['window']:,} tokens" if f["window"] else DASH
-    panels = [panel("MODEL", Text(f["model"], style="hud.title"), Text(f["provider"], style="hud.dim")),
-              panel("WINDOW", Text(window, style="hud.value"), Text(f["reason"] or "", style="hud.dim")),
-              panel("KV CACHE", Text(f["kv"], style="hud.value"))]
+def shortcuts(live: bool) -> Text:
     if live:
-        panels.append(panel("TOKENS", row("IN", f"{f['tin']:,}"), row("OUT", f"{f['tout']:,}"), row("COST", f["cost"])))
-    return panels
-
-
-def centre(f: dict, live: bool, small: bool = False) -> Group:
-    frac = f["tokens"] / f["window"] if f["window"] else 0
-    parts = [Align.center(ring(frac, small)), Align.center(Text("CONTEXT", style="hud.title")),
-             Align.center(Text(f"{f['tokens']:,} / {f['window']:,}" if f["window"] else DASH, style="hud.dim"))]
-    if live:
-        parts += [Text(), panel("SPEED  tok/s", Text("").join([spark(f["speeds"], 24), Text(f"  {f['speeds'][-1]:.0f}" if f["speeds"] else "",
-                                                                                          style="hud.value")]))]
-    return Group(*parts)
-
-
-def right_panels(f: dict, live: bool) -> list:
-    gpu, share, ram = f["gpu"], f["share"], f["ram"]
-    vram = row("VRAM", bar(gpu[1] / gpu[2]) if gpu else DASH)
-    gpu_rows = [vram] + ([Text(f"      {gb(gpu[1])} / {gb(gpu[2])}", style="hud.dim")] if gpu else [])
-    if live:
-        gpu_rows.insert(0, row("LOAD", bar(gpu[0] / 100) if gpu else DASH))
-    gpu_rows.append(row("MODEL", bar(share, hot=False) if share is not None else DASH))
-    elapsed = int(time.time() - f["started"])
-    return [panel("GPU", *gpu_rows), panel("RAM", row("FREE", gb(ram) if ram else DASH)),
-            panel("SESSION", row("CHAT", f["chat"]), row("DIR", f["dir"]),
-                  row(CLOCK, f"{elapsed // 3600}h {elapsed // 60 % 60}m" if elapsed >= 3600 else f"{elapsed // 60}m {elapsed % 60:02d}s")
-                  if live else row("SINCE", time.strftime("%H:%M", time.localtime(f["started"]))))]
-
-
-def buttons() -> Text:
-    out = Text(justify="center")
+        return Text("Press any key to go back", style="hud.warn")
+    out = Text()
     for i, name in enumerate(SHORTCUTS):
-        out.append("  " if i else "")
-        out.append("[ ", style="hud.frame")
-        out.append(name, style="hud.title")
-        out.append(" ]", style="hud.frame")
+        out.append("   " if i else "").append(name, style="hud.value")
     return out
 
 
 def layout(f: dict, width: int, now: datetime | None = None, live: bool = False):
-    """The dashboard as one renderable: three columns when `width` allows, stacked otherwise."""
-    cols = [Group(*left_panels(f, live)), centre(f, live, width < WIDE), Group(*right_panels(f, live))]
-    if width >= WIDE:
-        body = Table.grid(expand=True, padding=(0, 1))
-        for _ in cols:
-            body.add_column(ratio=1)
-        body.add_row(*cols)
-    else:
-        body = Group(cols[1], *cols[0].renderables, *cols[2].renderables)
-    foot = Align.center(Text(f"{ARROW} PRESS ANY KEY TO RETURN", style="hud.dim")) if live else buttons()
-    return Group(header(f, now or datetime.now(), SUBTITLE if width >= WIDE else "PERSONAL CODING SYSTEM"), Text(), body, Text(), foot)
+    """The start-up screen and /hud as one renderable: the board on the left and the facts beside it, or under it when `width` is small."""
+    now = now or datetime.now()
+    picture = board(f["tokens"] / f["window"] if f["window"] else 0)
+    words = Group(wordmark(), Text(), facts(f, now, live), Text(), shortcuts(live))
+    if width < WIDE:
+        return Padding(Group(picture, Text(), words), (1, 0, 0, 1))
+    grid = Table.grid(padding=(0, 4))
+    grid.add_column(no_wrap=True)
+    grid.add_column()
+    grid.add_row(picture, words)
+    return Padding(grid, (1, 0, 0, 2))
 
 
 def status_line(f: dict) -> Text:
-    """◉ qwen3:4b  ctx ▰▰▱▱▱ 36%  ↑1,200 ↓340  ⚡ 15 tok/s ▂▃▅  ⏱ 12m  $0.00: the line under the prompt."""
-    out = Text(f"{MODEL} {f['model']}  ", style="hud.title")
-    out.append("ctx ", style="hud.label")
-    out.append(bar(f["tokens"] / f["window"] if f["window"] else 0, 5))
+    """● qwen3:4b   context ●●●····· 36%   ↑1,200 ↓340   15 tok/s ▂▃▅   12m   $0.00: the line under the prompt."""
+    out = Text(f"{AGENT} {f['model']}", style="hud.title")
+    out.append("   context ", style="hud.dim")
+    out.append(bar(f["tokens"] / f["window"] if f["window"] else 0, 8))
     if f["turn"]:
-        out.append(f"  ↑{f['turn'][0]:,} ↓{f['turn'][1]:,}", style="hud.value")
+        out.append(f"   ↑{f['turn'][0]:,} ↓{f['turn'][1]:,}", style="hud.value")
     if f["speeds"]:
-        out.append(f"  ⚡ {f['speeds'][-1]:.0f} tok/s ", style="hud.value")
+        out.append(f"   {f['speeds'][-1]:.0f} tok/s ", style="hud.value")
         out.append(spark(f["speeds"], 8))
-    out.append(f"  {CLOCK} {int(time.time() - f['started']) // 60}m  {f['cost']}", style="hud.value")
+    out.append(f"   {int(time.time() - f['started']) // 60}m   {f['cost']}", style="hud.value")
     return out
 
 

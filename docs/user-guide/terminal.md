@@ -164,27 +164,32 @@ discarded as if you never asked. You can continue the conversation normally.
 Anything you type while the agent is working isn't lost: it appears at the next prompt, ready
 to edit and send.
 
-## The HUD look
-By default the terminal app opens with a dashboard in cyan on dark, instead of a one-line banner. Where a number
-can't be read (no NVIDIA GPU, Ollama not running) the panel shows `—`; nothing is measured, so it appears at once.
+## The look
+The terminal app is drawn as a game of Go, like the web page: `○` is you (black), `●` is the agent (white). It opens with a small board
+beside the facts. Where a number can't be read (no NVIDIA GPU, Ollama not running) it shows `—`; nothing is measured, so it appears at once.
 
-```
-A·G·E  O·F  A·G·E·N·T·S            ● LIVE LINK · OLLAMA              ╷ ╷ ╶─╮ ╶─╮ ╭─╮
-P E R S O N A L   C O D I N G ...                                     ╰─┤ ╶─┤ ╰─┤ │ │
-╭─ MODEL ───────────╮               ╭─────────────────╮                ╵ ╶─╯ ╶─╯ ╰─╯
-│ qwen3:4b-instruct │               │       0%        │             SAT 14 NOV 2026
-╭─ WINDOW ──────────╮               ╰─────────────────╯
-│ 32,768 tokens     │                    CONTEXT           ╭─ GPU ─────────────────╮
-╭─ KV CACHE ────────╮                  0 / 32,768          │ VRAM ▰▰▰▰▰▰▱▱▱▱ 65%   │
-│ q8_0              │                                      │ MODEL ▰▰▰▰▰▰▰▰▰▰ 100% │
-          [ /help ]  [ /hud ]  [ /window ]  [ /context ]  [ /cost ]  [ /model ]
+```text
+●─●─●─●─●─●─●─●─●    ○peng●
+●─●─●─●─●─●─●─●─●
+●─●─●─●─●─●─●─●─●    Model       qwen3:4b-instruct  ollama
+●─●─┼─┼─┼─┼─┼─┼─┤    Context     ●●●●······ 35%  2,900 of 8,192 tokens
+├─┼─┼─┼─┼─┼─┼─┼─┤    Window      fits in GPU memory
+├─┼─┼─┼─┼─┼─┼─┼─┤    GPU memory  ●●●●●●●●·· 75%  3.0 GB of 4.0 GB
+├─┼─┼─┼─┼─┼─┼─┼─┤    Folder      shop
+├─┼─┼─┼─┼─┼─┼─┼─┤
+└─┴─┴─┴─┴─┴─┴─┴─┘    /help   /hud   /window   /context   /cost   /model
 ```
 
-Under 100 columns the panels stack in one column. While you chat, the bar under the prompt shows the model, how full the
-window is, the speed of the last replies as a sparkline, how long the chat has run, and its cost:
-`◉ qwen3:4b-instruct  ctx ▰▰▱▱▱ 36%  ⚡ 15 tok/s ▂▃▅  ⏱ 12m  $0.00`. Tool calls start with `◈`, their results with `└`,
-errors are red, and a request for approval is framed in amber. `/hud` opens the live full-screen version. Set
-`"theme": "classic"` ([settings](../reference/configuration.md)) for the earlier look.
+- **The board is the context window**: it has 81 points, and a stone covers each 81st part in use. The stones turn the colour of wood above 70% and red
+  above 90%. In a window under 84 columns the facts go under it.
+- **Each step is a stone**: `●`, the tool and what it is about, with the result along the line under it.
+- **Wood means it is your move**: a request for approval has a wood-coloured bar down its side and starts *Your move: allow ...?*
+- **Proved** or **Not proved** has a line of its own after the answer ([proof that a fix works](#proof-that-a-fix-works)).
+- The bar under the prompt shows the model, how full the window is, the last reply's tokens and speed, how long the chat has run and its cost:
+  `● qwen3:4b-instruct   context ●●●····· 36%   ↑2,900 ↓120   15 tok/s ▂▃▅   12m   $0.00`.
+
+`/hud` opens the live full-screen version, with the GPU's load, free RAM, tokens and speed; any key goes back. Set `"theme": "classic"`
+([settings](../reference/configuration.md)) for the earlier, plain look.
 
 ## Commands
 Lines starting with `/` are commands: `/help`, `/reset`, `/cost`, `/model`, `/fix-tests` and more,

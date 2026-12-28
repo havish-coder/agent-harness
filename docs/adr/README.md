@@ -88,3 +88,4 @@ Copy [the template](template.md) to `NNNN-short-title.md` with the next number.
 | [0079](0079-other-programs-drive-the-harness-over-stdio-and-change-none-of-its-rules.md) | Other programs drive the harness over stdio, and change none of its rules | Accepted |
 | [0080](0080-a-batch-of-sub-agent-jobs-runs-in-turn-and-each-answer-is-checked.md) | A batch of sub-agent jobs runs in turn, and each answer is checked against its schema | Accepted |
 | [0081](0081-the-harness-proves-a-fix-with-the-test-that-failed.md) | The harness proves a fix with the test that failed | Accepted |
+| [0082](0082-the-interface-is-drawn-as-a-game-of-go.md) | The interface is drawn as a game of Go | Accepted |

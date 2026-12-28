@@ -13,10 +13,10 @@ function el(tag, cls, words) {
 }
 const clock = () => new Date().toTimeString().slice(0, 8);
 const nearBottom = (box) => box.scrollHeight - box.scrollTop - box.clientHeight < 90;
-function append(box, node) {
-  const follow = nearBottom(box);
+function append(box, node, scroller = box) {
+  const follow = nearBottom(scroller);
   box.appendChild(node);
-  if (follow) box.scrollTop = box.scrollHeight;
+  if (follow) scroller.scrollTop = scroller.scrollHeight;
   return node;
 }
 const short = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
@@ -54,6 +54,7 @@ let busy = false;
 let currentAgent = null;           // the graph node of a sub-agent at work
 let modelName = "";                // named on the agent's messages
 let shellRuns = 0;                 // run_shell calls still waiting for their result: a warning or error meanwhile is about a command
+let verdict = null;                // whether the fix is proved, held until the answer it belongs to
 let modeHelp = {};                 // what each permission mode means, from the server (MODE_HELP)
 
 function chatItem(node) {
@@ -61,14 +62,16 @@ function chatItem(node) {
   if (request) request.els.push(node);
   return node;
 }
-function who(letter, name) {
-  const w = el("div", "who");
-  w.append(el("span", "avatar", letter), document.createTextNode(name));
-  return w;
+// Who played: a black stone is you, a white one the agent. The number is the step's number on the board (graph.js).
+function stone(colour, number, name) {
+  const s = el("span", "stone " + colour, number || "");
+  s.title = name;
+  return s;
 }
 function agentBubble() {
   const box = el("div", "msg agent");
-  box.appendChild(who("A", "Agent" + (modelName ? " · " + modelName : "")));
+  box.title = modelName ? "Written by " + modelName : "";
+  box.appendChild(el("span", "unseen", "Agent:"));
   const body = box.appendChild(el("div", "md"));
   chatItem(box);
   return { box, body, text: "" };
@@ -111,6 +114,7 @@ function termLine(cls, words, live) {
 }
 function setState(words) {
   $("current-state").textContent = words;
+  $("current-state").classList.toggle("ask-you", words === "Waiting for your answer");
 }
 function refreshChip() {
   const asking = [...cards.values()].some((c) => !c.card.classList.contains("done"));
@@ -120,6 +124,7 @@ function refreshChip() {
 
 const SUBJECT = ["path", "command", "pattern", "url", "query", "task", "name", "question"];
 function subjectOf(args) {
+  if (Array.isArray(args.todos)) return ["", `${args.todos.filter((t) => t.status === "completed").length} of ${args.todos.length} steps done`];
   for (const k of SUBJECT) if (typeof args[k] === "string") return [k, args[k]];
   const first = Object.entries(args)[0];
   return first ? [first[0], JSON.stringify(first[1])] : ["", ""];
@@ -134,7 +139,8 @@ function toolCall(e, live) {
   head.setAttribute("role", "button");
   head.setAttribute("aria-expanded", "false");
   head.tabIndex = 0;
-  head.append(el("span", "state"), el("span", "tool", e.name));
+  const node = graph.add(e.id, "tool", e.name, request && request.node.id, `${e.name} ${subject}`);
+  head.append(stone("white", node.number, `Step ${node.number}`), el("span", "tool", e.name));
   const sub = head.appendChild(el("span", "subject"));
   if (key === "path") {
     const link = sub.appendChild(el("a", "", subject)), open = () => openFile(cleanPath(subject));
@@ -156,10 +162,9 @@ function toolCall(e, live) {
     toggle();
   });
   chatItem(box);
-  const node = graph.add(e.id, "tool", e.name, request && request.node.id, `${e.name} ${subject}`);
   if (request) request.nodes.push(e.id);
   calls.set(e.id, { box, result, chars, head, name: e.name, args: e.args || {} });
-  logLine("tool", `→ ${e.name} ${short(subject, 60)}`, live);
+  logLine("tool", `${node.number}  ${e.name} ${short(subject, 60)}`, live);
   if (e.name === "run_shell") { shellRuns += 1; termLine("cmd", e.args.command || "", live); }
   setState(`Running ${e.name}`);
   return node;
@@ -299,6 +304,15 @@ function trustCard(t) {
   chatItem(card);
 }
 
+// The harness's own verdict on a fix (opengo/fixproof.py): it ran the test, the agent didn't just say so.
+function showVerdict(e, answerId) {
+  const card = el("div", "verdict " + (e.proved ? "proved" : "unproved"));
+  card.appendChild(el("div", "verdict-title", e.proved ? "Proved" : "Not proved"));
+  card.append(el("code", "", e.command), el("div", "verdict-why", e.why));
+  chatItem(card);
+  if (answerId) graph.setProof(answerId, e.proved ? "proved" : "unproved");
+}
+
 // --- every event, live or from the saved state, comes through here ---------------------------------------------------------------
 function show(e, live = true) {
   switch (e.type) {
@@ -306,11 +320,10 @@ function show(e, live = true) {
       requests += 1;
       $("empty").classList.add("hidden");
       const box = el("div", "msg user");
-      box.appendChild(who("Y", "You"));
-      box.appendChild(document.createTextNode(e.text));
       const id = "request-" + requests;
       const previous = request && request.node.id;
       request = { node: graph.add(id, "request", e.text.split(/\s+/).slice(0, 3).join(" "), previous, e.text), els: [], nodes: [id] };
+      box.append(stone("black", request.node.number, "You"), el("span", "unseen", "You:"), document.createTextNode(e.text));
       chatItem(box);
       chat.scrollTop = chat.scrollHeight;
       $("current").classList.remove("hidden");
@@ -327,7 +340,8 @@ function show(e, live = true) {
       refreshComposer();
       if (!busy) shellRuns = 0;
       if (!busy && live) {
-        currentAgent = stream = thinking = null;
+        if (verdict) showVerdict(verdict);   // the request ended without an answer to put it under
+        currentAgent = stream = thinking = verdict = null;
         refreshState();                      // the chat's title, the background commands
         if (!$("journal").classList.contains("hidden")) journal();
       }
@@ -336,7 +350,7 @@ function show(e, live = true) {
       break;
     case "context":
       meter(e.tokens, e.window, e.level, e.parts);
-      if (e.level !== "ok") logLine("warn", `Context ${kTokens(e.tokens)} of ${kTokens(e.window)} tokens · ${e.level}`, live);
+      if (e.level !== "ok") logLine("warn", `Context ${kTokens(e.tokens)} of ${kTokens(e.window)} tokens: ${e.level}`, live);
       break;
     case "model_call":
       setState("Thinking…");
@@ -374,21 +388,28 @@ function show(e, live = true) {
       stream = null;
       thinking = null;
       $("speed").textContent = typeof e.tok_s === "number" ? Math.round(e.tok_s) + " tok/s" : "—";
-      logLine("dim", `Reply: ${e.input_tokens.toLocaleString()} in · ${e.output_tokens.toLocaleString()} out${e.speed || ""}`, live);
+      logLine("dim", `Reply: ${e.input_tokens.toLocaleString()} tokens in, ${e.output_tokens.toLocaleString()} out${e.speed || ""}`, live);
       break;
     case "answer": {
       const target = lastStreamed && lastStreamed.text.trim() === e.text.trim() ? lastStreamed : agentBubble();
       target.text = e.text;
       target.body.innerHTML = md(e.markdown || e.text);
       lastStreamed = null;
+      if (e.interim) break;                // words on the way to a tool call (only a reload sends them as an answer)
+      target.box.prepend(stone("white answer", "", "The answer"));
       if (request) {
         const id = request.node.id + "-answer";
         if (!graph.byId.has(id)) { graph.add(id, "answer", "answer", request.node.id, short(e.text, 200)); request.nodes.push(id); }
+        if (verdict) { showVerdict(verdict, id); verdict = null; }
       }
       break;
     }
+    case "fix_proof":                      // decided just before the answer: shown under it, where a claim of success is read
+      verdict = e;
+      logLine(e.proved ? "ok" : "warn", e.proved ? "Fix proved" : "Fix not proved", live);
+      break;
     case "usage":
-      if (request && request.els.length) request.els[request.els.length - 1].appendChild(el("div", "usage", e.text));
+      if (request && request.els.length) append(request.els[request.els.length - 1], el("div", "usage", e.text), chat);
       logLine("dim", e.text, live);
       break;
     case "tool_call":
@@ -415,16 +436,16 @@ function show(e, live = true) {
         agents += 1;
         currentAgent = graph.add("agent-" + agents, "agent", e.name, parent ? parent[0] : request && request.node.id, `${e.name}: ${e.info}`);
         if (request) request.nodes.push(currentAgent.id);
-        chatItem(el("div", "sub", `↳ ${e.name}: ${short(String(e.info), 140)}`));
-        logLine("tool", `↳ ${e.name} started`, live);
+        chatItem(el("div", "sub", `${e.name}: ${short(String(e.info), 140)}`));
+        logLine("tool", `${e.name} started`, live);
       } else if (e.what === "tool_call") {
         const [, subject] = subjectOf(e.info.args || {});
         graph.add("sub-" + e.info.id + "-" + graph.nodes.length, "tool", e.info.name, currentAgent && currentAgent.id, `${e.info.name} ${subject}`);
-        logLine("dim", `  · ${e.name} → ${e.info.name} ${short(subject, 50)}`, live);
+        logLine("dim", `  ${e.name}: ${e.info.name} ${short(subject, 50)}`, live);
       } else {
         if (currentAgent) graph.setStatus(currentAgent.id, e.info.stop === "completed" ? "ok" : "error");
         for (const n of graph.nodes) if (n.id.startsWith("sub-") && n.status === "running") graph.setStatus(n.id, "ok");
-        chatItem(el("div", "sub", `↳ ${e.name} finished: ${e.info.calls} tool calls, ~${e.info.tokens.toLocaleString()} tokens, ${Math.round(e.info.seconds)} s`));
+        chatItem(el("div", "sub", `${e.name} finished: ${e.info.calls} tool calls, ~${e.info.tokens.toLocaleString()} tokens, ${Math.round(e.info.seconds)} s`));
         currentAgent = null;
       }
       break;
@@ -564,7 +585,7 @@ async function api(path, body) {
     const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     return await r.json();
   } catch {                            // the server is gone, or answered with something that isn't JSON
-    return { error: "Can't reach the harness. Check that it is still running in your terminal." };
+    return { error: "Can't reach OpenGo. Check that it is still running in your terminal." };
   }
 }
 function badge(words) {
@@ -646,8 +667,8 @@ async function openFile(path, focus = true) {
   const r = await api("/api/file?path=" + encodeURIComponent(path));
   const tab = $("file-tab");
   tab.dataset.path = path;
-  tab.textContent = "File · " + path.split("/").pop();
-  $("file-head").textContent = r.error ? r.error : r.path + (changed.has(path) ? "  · Changed by the agent" : "") + (r.truncated ? "  · Showing the first 200 KB." : "");
+  tab.textContent = path.split("/").pop();
+  $("file-head").textContent = r.error ? r.error : r.path + (changed.has(path) ? "  (changed by the agent)" : "") + (r.truncated ? "  Showing the first 200 KB." : "");
   const body = r.text === undefined ? (r.binary ? "This is a binary file, so it can't be shown as text." : "") : r.text;
   $("gutter").textContent = r.text === undefined ? "" : body.split("\n").map((_, i) => i + 1).join("\n");
   $("code").innerHTML = r.text === undefined ? esc(body) : highlight(body, path.includes(".") ? path.split(".").pop() : "");
@@ -979,7 +1000,7 @@ async function load() {
   const state = await api("/api/state");
   if (state.error || !state.messages) {                        // fail where it can be seen, not as an exception
     loading = false;
-    system("error", state.error || "The harness answered with something this page can't read. Reload the page.");
+    system("error", state.error || "OpenGo answered with something this page can't read. Reload the page.");
     return null;
   }
   status(state.status);                                        // first: the agent's messages name the model
@@ -1011,7 +1032,7 @@ async function redraw() {
   calls.clear();
   cards.clear();
   changed.clear();
-  request = stream = lastStreamed = thinking = null;
+  request = stream = lastStreamed = thinking = verdict = null;
   requests = agents = shellRuns = 0;
   await load();
   said.forEach((x) => append(chat, x));

@@ -29,21 +29,28 @@ updated if there is one, and background commands and MCP servers are stopped.
 
 ## The page
 ```text
+  ○peng●  …\corner-shop / main / New chat                 Needs your answer   ● Connected
 ┌ rail ┬ Explorer ─────┬ Conversation | File | Journal ──┬ Control Center ──────┐
 │  ▣   │ [Search files]│ Context 3.2k of 8.2k tokens (39%)│ Model   qwen3:4b-…   │
-│  ✣   │ data/         │ You  …                           │ Mode    [default ▾]  │
-│  ▭   │ project/  M   │ ✓ read_file cart.py   1,204 …    │ Context ▰▰▰▱ 3.2k/8.2k│
-│      │ recipes/      │ Agent · qwen3:4b  …answer…       ├ Plan ────────────────┤
-│      │               │ [ Ask the agent to build, fix …] │ Run Graph  Expand    │
-│      │               │ Enter to send …        [ Send ]  │ Event Log            │
-│      │               ├ Terminal ────────────────────────┤                      │
-│      │               │ $ python -m pytest …             │                      │
+│  ✣   │ data/         │ ❷ Fix the cart total             │ Mode    [default ▾]  │
+│  ▭   │ project/  M   │ ③ read_file  cart.py             ├ Plan ────────────────┤
+│      │ recipes/      │ ④ edit_file  cart.py             │ Run Graph  Expand    │
+│      │               │ ◎ …answer…                       │  ❶─◎─┬─┬─┬─┬─┬─┬─┐   │
+│      │               │ Proved   python -m pytest -q     │  ❷─③─④─◎─┼─┼─┼─┼─┤   │
+│      │               │ [ Ask the agent to build, fix …] │  ├─┼─┼─┼─┼─┼─┼─┼─┤   │
+│      │               ├ Terminal ────────────────────────┤ Event Log            │
 └──────┴───────────────┴──────────────────────────────────┴──────────────────────┘
 ```
 
-- **Conversation**: your requests, the answers (Markdown: tables, code with highlighting, math as Unicode characters), and
-  each tool call as a card: a status icon (spinner while it runs, a tick, a cross, or a dash for a call that didn't run), the
-  tool, what it was about, its size (or *failed*, or *not run*) and a chevron. Click the card, or press Enter on it, to read the
+The page is drawn as a game of Go. **You play black, the agent plays white**, and every step has a number: step 4 in the conversation is stone 4
+on the board. The colour of wood always means *your move* (a question waiting for you, Send), blue that something is running, green and red
+that it passed or failed.
+
+- **Conversation**: your requests on black stones, the answers (Markdown: tables, code with highlighting, math as Unicode characters) on a white
+  stone with a ring, and each tool call on a numbered white stone: the tool, what it was about, its size (or *failed*, or *not run*) and a
+  chevron. The stone is ringed in blue while the call runs and in wood while it waits for you, red if it failed, and hollow if it
+  didn't run. When a request fixed a bug, **Proved** or **Not proved** stands under the answer, with the test that says so
+  ([proof that a fix works](terminal.md#proof-that-a-fix-works)). Click a call, or press Enter on it, to read the
   result. The message box is under the conversation and stays there whichever tab is open; the line under it lists the keys. A message
   you send while the agent works waits as **Up next** (up to 5; **✕** takes one back). A new chat starts with three starters
   (*Build a page*, *Fix a bug*, *Explain this project*) that fill the box without sending.
@@ -54,14 +61,13 @@ updated if there is one, and background commands and MCP servers are stopped.
 - **Explorer**: the workspace, as the agent's tools see it (`.git`, `node_modules` and the like left out). Files the
   agent changed in this session are marked **M**. **Search files…** looks through the whole project by name or path
   (every word you type must be in the path; files your `.gitignore` lists are not searched); **Esc** clears it.
-- **Run Graph** (in the right column): what the agent did. Each request is a magenta node on a line from left to right, linked to the one before;
-  its tool calls are cyan nodes on rings around it, a sub-agent is violet with its own calls around it, the answer is white.
-  Running calls pulse, failed ones are red, calls that didn't run are dashed, and a request you stopped fades. Click a tool
-  node to see its result. A node's place is decided when it appears and **never changes**, and a label that would cover
-  another label or a node isn't drawn (hover over the node for its name). **Follow** (the default) keeps the newest request
-  in view, at a size you can read; **Fit** shows the whole run (in a narrow panel, a long run is an overview of dots: hover
-  for names). The mouse wheel zooms where you point, dragging the background pans, and either one leaves Follow until you
-  click it again. **Expand** makes the graph fill the middle of the page; **Close** or **Esc** brings it back.
+- **Run Graph** (in the right column): the run as a Go board. Each request is a black stone at the left edge, starting a new row; its steps follow
+  along the row, which turns back at the edge, so each stone touches the one before it. The answer has a ring, a sub-agent a triangle, and its
+  own calls are small stones without numbers. A stone is red if the step failed, dashed if it didn't run, and the answer's stone turns green
+  when the fix was proved; a request you stopped fades. Click a stone to see its result; hover over it for its name. A stone **never moves** once
+  it is played, and the board grows downwards. **Follow** (the default) keeps the newest row in view; **Fit** shows the whole run. The mouse
+  wheel zooms where you point, dragging pans, and either one leaves Follow until you click it again. **Expand** makes the board fill the
+  middle of the page, with a name under every stone; **Close** or **Esc** brings it back.
 - **Terminal**: the commands the agent ran and what they printed, and background commands that ended. The **✕** hides it; the
   rail button brings it back. Messages from the harness are in the conversation and the Event Log, not here.
 - **Control Center**: the model (click it to open Settings), the permission mode (changing it runs `/mode`; the line under it says what

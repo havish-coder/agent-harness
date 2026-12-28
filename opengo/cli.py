@@ -185,7 +185,7 @@ def report_turn(session: Session, answer: str, before, cost_before) -> None:
     money = "price unknown" if cost_after is None or cost_before is None else format_cost(cost_after - cost_before)
     info = session.status()
     window = info["context_window"]
-    hud = getattr(ui, "hud", False)                            # the HUD's status bar shows the context; the line keeps to this turn
+    hud = getattr(ui, "hud", False)                            # the status bar shows the context; the line keeps to this turn
     context = f" · context ~{100 * info['context_tokens'] // window}%" if window else ""
     if turn.output_seconds > 0 and hasattr(ui, "speeds"):
         ui.speeds = (ui.speeds + [turn.output_tokens / turn.output_seconds])[-20:]
@@ -199,7 +199,7 @@ def report_turn(session: Session, answer: str, before, cost_before) -> None:
 
 def prompt_status(session: Session, reader) -> str:
     """The text for the bar under the prompt. The HUD builds its own (unless you set `status_line`); without prompt_toolkit
-    there is no bar, so the HUD prints the line above the prompt instead."""
+    there is no bar, so the board look prints the line above the prompt instead."""
     ui = session.ui
     if not getattr(ui, "hud", False) or session.settings.status_line:
         return session.status_text()
@@ -214,7 +214,7 @@ def announce(session: Session) -> None:
     """What to know before the first request: the journal read, the sandbox, a mode other than default, untrusted files.
     Shared by the terminal and the web page."""
     ui, settings = session.ui, session.settings
-    if not getattr(ui, "hud", False):                          # the HUD dashboard shows the window and why
+    if not getattr(ui, "hud", False):                          # the start-up screen shows the window and why
         ui.info(f"context window: {session.window:,} tokens ({session.window_reason}) · /window changes it")      # Lesson 59
     banner = session.journal_banner()
     if banner:
@@ -396,7 +396,7 @@ def main(argv=None):
         sys.exit(f"settings error: {e}")
     except worktree.WorktreeError as e:
         sys.exit(f"worktree: {e}")
-    if hasattr(ui, "hud"):                                     # the rich UI: the sci-fi look unless `theme` is "classic"
+    if hasattr(ui, "hud"):                                     # the rich UI: the board look unless `theme` is "classic"
         ui.hud = settings.theme == "hud"
     if args.max_cost is not None:
         settings.limits["cost"] = args.max_cost

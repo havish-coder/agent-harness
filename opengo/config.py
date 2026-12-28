@@ -144,7 +144,7 @@ class Settings:
     model_options: dict = field(default_factory=dict)   # model name → sampling options ({"qwen3:4b-thinking": {"presence_penalty": 1.2}}), applied over the model file and `temperature`
     prices: dict = field(default_factory=dict)   # model prefix → {"input", "output", ...} $/M tokens
     output_style: str = "default"                # see opengo/styles.py (Lesson 25)
-    theme: str = "hud"                           # the terminal look: hud (cyan sci-fi dashboard) or classic
+    theme: str = "hud"                           # the terminal look: hud (the Go board look) or classic
     status_line: str | None = None               # a shell command whose output is the status line
     additional_directories: list = field(default_factory=list)   # folders outside the workspace tools may use
     permission_mode: str = "default"             # default, accept-edits, plan, bypass (Lesson 29)

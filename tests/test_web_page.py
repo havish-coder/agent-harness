@@ -86,32 +86,29 @@ def test_code_is_highlighted_and_still_escaped():
     only_our_tags(py + js)
 
 
-# --- the run graph's layout (Lesson 60) ----------------------------------------------------------------------------------
+# --- the board: the run graph's layout (Lesson 60, redrawn as a Go board) ---------------------------------------------------
 
 GRAPH = Path(__file__).resolve().parents[1] / "opengo" / "web" / "static" / "graph.js"
 SCENARIO = """
 const fs = require("fs"), vm = require("vm");
 const page = {}; vm.createContext(page);
 vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), page);
-const L = page.makeLayout(), seen = [], names = ["read_file", "grep", "edit_file", "run_shell", "list_dir", "write_file", "glob"];
+const L = page.makeLayout(), seen = [];
 const snap = () => [...L.nodes.values()].map((n) => [n.id, n.x, n.y]);
-const t0 = Date.now();
 for (let r = 0; r < Number(process.argv[2]); r++) {
-  L.add("r" + r, "request", "request number " + r, r ? "r" + (r - 1) : null);
+  L.add("r" + r, "request", r ? "r" + (r - 1) : null);
   if (r === 1) seen.push(snap());
-  for (let k = 0; k < 6; k++) L.add(`t${r}-${k}`, "tool", names[(r + k) % names.length], "r" + r);
+  for (let k = 0; k < 6; k++) L.add(`t${r}-${k}`, "tool", "r" + r);
   if (r % 3 === 0) {
-    L.add(`d${r}`, "tool", "delegate", "r" + r);
-    L.add(`a${r}`, "agent", "explore", `d${r}`);
-    for (let k = 0; k < 4; k++) L.add(`s${r}-${k}`, "tool", names[k], `a${r}`);
+    L.add(`d${r}`, "tool", "r" + r);
+    L.add(`a${r}`, "agent", `d${r}`);
+    for (let k = 0; k < 14; k++) L.add(`s${r}-${k}`, "tool", `a${r}`);
   }
-  L.add(`ans${r}`, "answer", "answer", "r" + r);
+  L.add(`ans${r}`, "answer", "r" + r);
 }
-const ms = Date.now() - t0;
-const nodes = [...L.nodes.values()].map((n) => ({id: n.id, kind: n.kind, x: n.x, y: n.y, box: n.label ? n.label.box : null}));
-process.stdout.write(JSON.stringify({nodes, first: seen[0], bounds: L.bounds, ms}));
+const nodes = [...L.nodes.values()].map((n) => ({id: n.id, kind: n.kind, number: n.number, col: n.col, row: n.row, x: n.x, y: n.y, from: n.from && n.from.id}));
+process.stdout.write(JSON.stringify({nodes, first: seen[0], rows: L.rows}));
 """
-R = {"request": 9, "agent": 7, "tool": 5, "answer": 4}
 
 
 def layout(requests: int) -> dict:
@@ -119,39 +116,42 @@ def layout(requests: int) -> dict:
     return json.loads(done.stdout)
 
 
-def test_the_graph_layout_never_moves_a_node_and_never_overlaps_labels_or_nodes():
+def test_a_stone_never_moves_and_never_shares_its_point():
     out = layout(20)
     nodes = {n["id"]: n for n in out["nodes"]}
-    assert len(nodes) == 20 * 8 + 7 * 6                         # requests, 6 calls and an answer each; 7 delegations with 4 calls
+    assert len(nodes) == 20 * 8 + 7 * 16                        # requests, 6 calls and an answer each; 7 delegations with 14 calls
     for node_id, x, y in out["first"]:                          # where they were when the second request started: still there
         assert (nodes[node_id]["x"], nodes[node_id]["y"]) == (x, y)
-    boxes = [n["box"] for n in out["nodes"] if n["box"]]
-    assert len(boxes) > len(nodes) * 0.6                        # most labels are shown
-    for i, a in enumerate(boxes):
-        for b in boxes[i + 1:]:
-            assert not (a["x0"] < b["x1"] and b["x0"] < a["x1"] and a["y0"] < b["y1"] and b["y0"] < a["y1"]), (a, b)
-    ns = list(nodes.values())
-    for i, a in enumerate(ns):
-        for b in ns[i + 1:]:
-            assert ((a["x"] - b["x"]) ** 2 + (a["y"] - b["y"]) ** 2) ** 0.5 >= R[a["kind"]] + R[b["kind"]], (a["id"], b["id"])
-    for n in ns:                                                # no dot covers another node's label (a sub-agent's calls did)
-        for other in boxes:
-            if other is not n["box"]:
-                r = R[n["kind"]]
-                assert not (n["x"] - r < other["x1"] and other["x0"] < n["x"] + r and n["y"] - r < other["y1"] and other["y0"] < n["y"] + r), n["id"]
-    B = out["bounds"]
-    assert all(B["x0"] <= n["x"] <= B["x1"] and B["y0"] <= n["y"] <= B["y1"] for n in ns)        # Fit's box holds everything
+    assert len({(n["col"], n["row"]) for n in nodes.values()}) == len(nodes)
+    assert all(0 <= n["col"] < 9 and 0 <= n["row"] < out["rows"] for n in nodes.values())
+
+
+def test_your_stones_run_down_the_left_edge_and_every_step_touches_the_one_before():
+    out = layout(20)["nodes"]
+    nodes = {n["id"]: n for n in out}
+    assert all((n["col"] == 0) == (n["kind"] == "request") for n in out)
+    for n in out:
+        if n["kind"] != "request":
+            before = nodes[n["from"]]
+            assert abs(n["col"] - before["col"]) + abs(n["row"] - before["row"]) == 1, n["id"]
+
+
+def test_steps_are_numbered_and_a_sub_agents_own_calls_are_not():
+    """A reload doesn't bring a sub-agent's calls back: numbered, they would shift every number after them."""
+    out = layout(4)["nodes"]
+    assert [n["number"] for n in out if n["number"]] == list(range(1, 4 * 7 + 2 + 1))
+    assert all((n["number"] is None) == (n["kind"] in ("sub", "agent", "answer")) for n in out)
+    assert {n["kind"] for n in out if n["id"].startswith("s")} == {"sub"}
 
 
 def test_the_page_style_leaves_the_labels_anchors_to_the_layout():
-    """`.node text { text-anchor: middle }` in app.css beat the attribute graph.js sets, so labels pointing sideways were drawn centred on
-    their anchor, 12 units from where the layout had checked them (found in the browser, Lesson 60)."""
+    """A `text-anchor` in app.css beats the attribute graph.js sets (found in the browser, Lesson 60)."""
     css = (GRAPH.parent / "app.css").read_text(encoding="utf-8")
     assert "text-anchor" not in re.sub(r"/\*.*?\*/", "", css, flags=re.S)
 
 
 def test_the_graph_layout_is_deterministic():
-    assert layout(5)["nodes"] == layout(5)["nodes"]
+    assert layout(5) == layout(5)
 
 
 def test_the_page_queues_while_busy_and_sends_a_reason_with_no():
@@ -168,3 +168,9 @@ def test_the_page_can_close_a_file_and_answers_with_the_keyboard():
     assert 'id="file-close"' in page and 'ev.key !== "Escape"' in js and "closeFile()" in js and "waiting.yes.click()" in js and "yes.focus" not in js
     assert "Always allow" in js and "if (e.always)" in js
     assert "innerHTML" not in js.split("function closeFile")[1].split("function selectTab")[0]       # built with textContent
+
+
+def test_the_page_shows_the_verdict_on_a_fix_under_the_answer():
+    """It went to the Event Log only: the one line the model can't write itself was the hardest one to find."""
+    js = (GRAPH.parent / "app.js").read_text(encoding="utf-8")
+    assert 'case "fix_proof"' in js and "showVerdict(verdict, id)" in js and '"Proved" : "Not proved"' in js

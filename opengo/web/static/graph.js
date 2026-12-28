@@ -1,117 +1,89 @@
-// Lesson 60: the run graph. The force layout of Lesson 54 kept moving (every new node pushed the others), its labels piled up, and its
-// view glided off the panel. Here a node's place is worked out once, when it is added, and never changes:
-//   - requests sit on a timeline, left to right, each far enough from the last to clear its rings;
-//   - a request's tool calls, sub-agents and answer take numbered slots on rings around it (8 on the first, 16 on the second ...),
-//     skipping the slot straight below, where the request's own label goes, and any slot whose dot would cover something already
-//     placed; a sub-agent's calls ring the sub-agent;
-//   - a label points away from its request, and is hidden (the tooltip keeps it) when it would overlap a label or a node already placed.
-// RunLayout is pure (tests/test_web_page.py runs it in Node); Graph draws it in SVG, with Follow (the newest request, never smaller than
-// readable), Fit (everything) and wheel-zoom / drag-pan.
+// The run graph is a Go board. You play black, the agent plays white: every request and every tool call is a stone with a number, and the
+// conversation shows the same stone beside the same step. A stone's place is worked out once, when it is played, and never changes (Lesson 60):
+//   - a request takes the first point of a new row, so the left edge of the board is your side of the game;
+//   - each step takes the next point along the row, and the row turns back at the edge, so a step always touches the one before it;
+//   - a sub-agent's own calls are small stones without a number (a reload doesn't bring them back, and must not renumber the rest).
+// BoardLayout is pure (tests/test_web_page.py runs it in Node); Graph draws it in SVG, with Follow (the newest request at a readable size),
+// Fit (everything) and wheel-zoom / drag-pan.
 "use strict";
 const SVG_NS = "http://www.w3.org/2000/svg";
-const RADIUS = { request: 9, agent: 7, tool: 5, answer: 4 };
-const RINGS = { request: [64, 46], agent: [34, 26] };          // first ring's radius, then the gap between rings
-const REQUEST_GAP = 60, LABEL_ROOM = 70, CHAR_W = 6.1, LABEL_H = 12, LABEL_CHARS = 14, MAX_NODES = 400, FOLLOW_MIN = 0.85;
+const COLS = 9, CELL = 34, EDGE = 24, MIN_ROWS = 7, MAX_NODES = 400, FOLLOW_MAX = 2.6, LABELS_FROM = 1.7, LABEL_CHARS = 11;
+const RADIUS = { request: 14, tool: 14, agent: 14, answer: 14, sub: 8 };
 
 const shorten = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
-const overlap = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 
-class RunLayout {
+class BoardLayout {
   constructor() {
     this.nodes = new Map();
-    this.boxes = [];               // what a new label must not cover: placed labels and nodes
-    this.last = null;              // the newest request
-    this.bounds = { x0: 0, y0: 0, x1: 0, y1: 0 };
+    this.col = this.row = -1;          // the point played last
+    this.step = 1;                     // which way the row runs: 1 right, -1 left
+    this.moves = 0;                    // the number on the last numbered stone
+    this.last = null;                  // the newest stone
   }
 
-  slot(hub) {
-    // the next free slot on the rings around `hub`: [x, y, angle]
-    const [first, gap] = RINGS[hub.kind] || RINGS.agent;
-    let index = hub.used++;
-    for (let ring = 1; ; ring++) {
-      const count = 8 * ring, offset = ring % 2 ? 0 : Math.PI / count;
-      const angles = [];
-      for (let i = 0; i < count; i++) {
-        const a = -Math.PI / 2 + offset + (2 * Math.PI * i) / count;
-        if (hub.kind === "request" && Math.abs(Math.atan2(Math.sin(a - Math.PI / 2), Math.cos(a - Math.PI / 2))) < 0.3) continue;  // below: the label's
-        angles.push(a);
-      }
-      if (index < angles.length) {
-        const r = first + (ring - 1) * gap, a = angles[index];
-        return [hub.x + r * Math.cos(a), hub.y + r * Math.sin(a), a, r];
-      }
-      index -= angles.length;
-    }
-  }
-
-  place(box) {
-    // keep a label only if it covers nothing placed so far
-    if (this.boxes.some((b) => overlap(b, box))) return false;
-    this.boxes.push(box);
-    return true;
-  }
-
-  grow(b) {
-    const B = this.bounds;
-    B.x0 = Math.min(B.x0, b.x0); B.y0 = Math.min(B.y0, b.y0); B.x1 = Math.max(B.x1, b.x1); B.y1 = Math.max(B.y1, b.y1);
-  }
-
-  add(id, kind, label, parentId) {
+  add(id, kind, parentId) {
     const parent = parentId ? this.nodes.get(parentId) : null;
-    const text = shorten(label || "", LABEL_CHARS);
-    let node;
-    if (kind === "request" || !parent) {
-      const prev = this.last;
-      const x = prev ? prev.x + prev.reach + RINGS.request[0] + LABEL_ROOM + REQUEST_GAP : 0;
-      node = { id, kind, x, y: 0, used: 0, reach: RINGS.request[0], hub: null };
-      node.label = { x, y: 24, anchor: "middle", text };
-      if (kind === "request") this.last = node;
+    if (kind === "tool" && parent && parent.kind === "agent") kind = "sub";
+    if (kind === "request" || this.row < 0) {
+      this.row += 1; this.col = 0; this.step = 1;
+    } else if (this.col + this.step >= COLS || this.col + this.step < 1) {       // the edge: down one, and back the other way
+      this.row += 1; this.step = -this.step;
     } else {
-      // a sub-agent sits on its request's rings (its parent is the delegate call); everything else rings its parent's hub
-      const hub = kind === "agent" ? parent.hub || parent : parent.kind === "tool" ? parent.hub || parent : parent;
-      const R = RADIUS[kind] || 5;
-      let x, y, a, r;
-      for (let tries = 0; tries < 64; tries++) {   // skip a slot whose dot would cover a label or a dot already placed (a sub-agent's ring
-        [x, y, a, r] = this.slot(hub);              // reaches into its request's)
-        const dot = { x0: x - R - 2, y0: y - R - 2, x1: x + R + 2, y1: y + R + 2 };
-        if (!this.boxes.some((b) => overlap(b, dot))) break;
-      }
-      node = { id, kind, x, y, used: 0, reach: 0, hub };
-      for (let h = hub; h; h = h.hub) h.reach = Math.max(h.reach, Math.hypot(x - h.x, y - h.y) + (kind === "agent" ? RINGS.agent[0] + RINGS.agent[1] : 0));
-      const c = Math.cos(a), s = Math.sin(a), d = RADIUS[kind] + 5;
-      const anchor = c > 0.35 ? "start" : c < -0.35 ? "end" : "middle";
-      node.label = { x: x + c * d, y: anchor === "middle" ? (s < 0 ? y - d - 2 : y + d + 9) : y + 3.5, anchor, text, r };
+      this.col += this.step;
     }
-    const R = RADIUS[kind] || 5;
-    const dot = { x0: node.x - R, y0: node.y - R, x1: node.x + R, y1: node.y + R };
-    this.boxes.push(dot);
-    this.grow(dot);
-    const L = node.label, w = L.text.length * CHAR_W;
-    const x0 = L.anchor === "start" ? L.x : L.anchor === "end" ? L.x - w : L.x - w / 2;
-    const box = { x0, y0: L.y - LABEL_H + 2, x1: x0 + w, y1: L.y + 3 };
-    if (!L.text || !this.place(box)) node.label = null;
-    else { L.box = box; this.grow(box); }
+    const number = kind === "request" || kind === "tool" ? ++this.moves : null;
+    const node = { id, kind, number, col: this.col, row: this.row, x: this.col * CELL, y: this.row * CELL };
+    // a step is joined to the stone played before it, a request to your last request
+    node.from = kind === "request" ? this.request || null : this.last;
+    if (kind === "request") this.request = node;
+    this.last = node;
     this.nodes.set(id, node);
     return node;
   }
+
+  get rows() { return Math.max(MIN_ROWS, this.row + 1); }
 }
 
 function makeLayout() {
-  return new RunLayout();
+  return new BoardLayout();
+}
+
+function boardPath(rows) {
+  const w = (COLS - 1) * CELL, h = (rows - 1) * CELL;
+  let d = "";
+  for (let c = 0; c < COLS; c++) d += `M${c * CELL} 0V${h}`;
+  for (let r = 0; r < rows; r++) d += `M0 ${r * CELL}H${w}`;
+  return d;
+}
+function starPoints(rows) {                // where a 9 by 9 board has its marked points, carried on down a longer one
+  const points = [];
+  for (let r = 2; r < rows - 1; r += 2) for (const c of r % 4 === 2 ? [2, 6] : [4]) points.push([c * CELL, r * CELL]);
+  return points;
+}
+function svg(tag, attrs, parent) {
+  const e = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
 }
 
 class Graph {
-  constructor(svg, panel) {
-    this.svg = svg;
-    this.links = svg.appendChild(document.createElementNS(SVG_NS, "g"));
-    this.dots = svg.appendChild(document.createElementNS(SVG_NS, "g"));
+  constructor(box, panel) {
+    this.svg = box;
+    this.wood = svg("rect", { class: "wood", rx: 5 }, box);
+    this.grid = svg("path", { class: "grid" }, box);
+    this.stars = svg("g", { class: "stars" }, box);
+    this.links = svg("g", {}, box);
+    this.dots = svg("g", {}, box);
     this.nodes = [];
     this.byId = new Map();
-    this.layout = new RunLayout();
+    this.layout = new BoardLayout();
+    this.rows = 0;
     this.mode = "follow";                       // follow | fit | free
     this.view = { cx: 0, cy: 0, scale: 1 };
+    this.panel = panel;
     let drag = null;
-    svg.addEventListener("wheel", (ev) => {
+    box.addEventListener("wheel", (ev) => {
       ev.preventDefault();
       const p = this.point(ev);
       const factor = ev.deltaY < 0 ? 1.15 : 1 / 1.15;
@@ -121,17 +93,25 @@ class Graph {
       v.scale = scale;
       this.setMode("free");
     }, { passive: false });
-    svg.addEventListener("pointerdown", (ev) => { if (ev.target === svg) { drag = { x: ev.clientX, y: ev.clientY }; svg.setPointerCapture(ev.pointerId); } });
-    svg.addEventListener("pointermove", (ev) => {
+    box.addEventListener("pointerdown", (ev) => { if (!ev.target.closest(".node")) { drag = { x: ev.clientX, y: ev.clientY }; box.setPointerCapture(ev.pointerId); } });
+    box.addEventListener("pointermove", (ev) => {
       if (!drag) return;
       this.view.cx -= (ev.clientX - drag.x) / this.view.scale;
       this.view.cy -= (ev.clientY - drag.y) / this.view.scale;
       drag = { x: ev.clientX, y: ev.clientY };
       this.setMode("free");
     });
-    svg.addEventListener("pointerup", () => { drag = null; });
-    if (window.ResizeObserver) new ResizeObserver(() => this.draw()).observe(svg);
-    this.panel = panel;
+    box.addEventListener("pointerup", () => { drag = null; });
+    this.board();
+    if (window.ResizeObserver) new ResizeObserver(() => this.draw()).observe(box);
+  }
+  board(room = 0) {                              // the board itself: as many rows as the run needs, and as many as the panel has room for
+    const rows = Math.max(this.layout.rows, room);
+    if (this.rows === rows) return;
+    this.rows = rows;
+    for (const [k, v] of Object.entries({ x: -EDGE, y: -EDGE, width: (COLS - 1) * CELL + 2 * EDGE, height: (rows - 1) * CELL + 2 * EDGE })) this.wood.setAttribute(k, v);
+    this.grid.setAttribute("d", boardPath(rows));
+    this.stars.replaceChildren(...starPoints(rows).map(([cx, cy]) => svg("circle", { cx, cy, r: 2.2 })));
   }
   point(ev) {
     const box = this.svg.getBoundingClientRect(), v = this.view;
@@ -144,31 +124,17 @@ class Graph {
   }
   add(id, kind, label, parentId, title) {
     if (this.byId.has(id)) return this.byId.get(id);
-    const p = this.layout.add(id, kind, label, parentId);
-    const n = { id, kind, x: p.x, y: p.y, status: "ok", g: document.createElementNS(SVG_NS, "g") };
-    n.g.setAttribute("transform", `translate(${p.x.toFixed(1)},${p.y.toFixed(1)})`);
-    const circle = document.createElementNS(SVG_NS, "circle");
-    circle.setAttribute("r", RADIUS[kind] || 5);
-    const tip = document.createElementNS(SVG_NS, "title");
-    tip.textContent = title || label;
-    n.g.append(circle, tip);
-    if (p.label) {
-      const t = document.createElementNS(SVG_NS, "text");
-      t.setAttribute("x", (p.label.x - p.x).toFixed(1));
-      t.setAttribute("y", (p.label.y - p.y).toFixed(1));
-      t.setAttribute("text-anchor", p.label.anchor);
-      t.textContent = p.label.text;
-      n.g.appendChild(t);
-    }
+    const p = this.layout.add(id, kind, parentId), R = RADIUS[p.kind];
+    const n = { id, kind: p.kind, number: p.number, x: p.x, y: p.y, status: "ok", g: svg("g", { transform: `translate(${p.x},${p.y})` }) };
+    svg("title", {}, n.g).textContent = (p.number ? p.number + "  " : "") + (title || label);
+    svg("circle", { class: "stone", r: R }, n.g);
+    if (p.number) svg("text", { class: "num", y: 4, "text-anchor": "middle" }, n.g).textContent = p.number;
+    if (kind === "answer") svg("circle", { class: "mark", r: 6 }, n.g);           // the marks a game record uses: a ring, a triangle, a cross
+    if (kind === "agent") svg("path", { class: "mark", d: "M0 -7 6.5 4.5H-6.5z" }, n.g);
+    svg("path", { class: "cross", d: "M-5 -5 5 5M5 -5 -5 5" }, n.g);
+    if (p.kind !== "sub") svg("text", { class: "name", y: R + 5, "text-anchor": "middle" }, n.g).textContent = shorten(label || "", LABEL_CHARS);
     n.g.addEventListener("click", () => this.onClick && this.onClick(n));
-    const parent = parentId && this.byId.get(parentId);
-    if (parent) {
-      const line = document.createElementNS(SVG_NS, "line");
-      line.setAttribute("x1", parent.x); line.setAttribute("y1", parent.y); line.setAttribute("x2", p.x); line.setAttribute("y2", p.y);
-      if (kind === "request") line.setAttribute("class", "chain");
-      this.links.appendChild(line);
-      n.line = line;
-    }
+    if (p.from) n.line = svg("path", { class: kind === "request" ? "chain" : "join", d: `M${p.from.x} ${p.from.y}L${p.x} ${p.y}` }, this.links);
     this.dots.appendChild(n.g);
     this.nodes.push(n);
     this.byId.set(id, n);
@@ -176,6 +142,7 @@ class Graph {
     if (this.nodes.length > MAX_NODES) this.clearOldest();
     $("graph-count").textContent = this.nodes.length + (this.nodes.length === 1 ? " step" : " steps");
     $("graph-empty").hidden = true;
+    this.board(this.rows);
     this.draw();
     return n;
   }
@@ -189,7 +156,11 @@ class Graph {
     const n = this.byId.get(id);
     if (!n) return;
     n.status = status;
-    n.g.setAttribute("class", `node ${n.kind} ${status}${n.stale ? " stale" : ""}`);
+    n.g.setAttribute("class", `node ${n.kind} ${status}${n.stale ? " stale" : ""}${n.proof ? " " + n.proof : ""}`);
+  }
+  setProof(id, verdict) {                       // the answer's stone carries the verdict on the fix
+    const n = this.byId.get(id);
+    if (n) { n.proof = verdict; this.setStatus(id, n.status); }
   }
   stale(ids) {
     for (const id of ids) { const n = this.byId.get(id); if (n) { n.stale = true; this.setStatus(id, n.status); } }
@@ -198,7 +169,8 @@ class Graph {
     this.nodes.forEach((n) => { n.g.remove(); if (n.line) n.line.remove(); });
     this.nodes = [];
     this.byId.clear();
-    this.layout = new RunLayout();
+    this.layout = new BoardLayout();
+    this.board();
     $("graph-count").textContent = "";
     $("graph-empty").hidden = false;
     this.setMode("follow");
@@ -206,19 +178,20 @@ class Graph {
   draw() {
     const box = this.svg.getBoundingClientRect();
     if (!box.width || !box.height) return;
-    const v = this.view, B = this.layout.bounds, pad = 30;
-    if (this.mode === "fit" && this.nodes.length) {
-      v.cx = (B.x0 + B.x1) / 2; v.cy = (B.y0 + B.y1) / 2;
-      v.scale = Math.min(1.5, box.width / (B.x1 - B.x0 + 2 * pad), box.height / (B.y1 - B.y0 + 2 * pad));
+    const v = this.view, W = (COLS - 1) * CELL + 2 * EDGE, middle = ((COLS - 1) * CELL) / 2;
+    if (this.mode !== "free") this.board(Math.floor((box.height / Math.min(FOLLOW_MAX, box.width / W) - 2 * EDGE) / CELL) + 1);
+    const H = (this.rows - 1) * CELL + 2 * EDGE;
+    if (this.mode === "fit") {
+      v.scale = Math.min(FOLLOW_MAX, box.width / W, box.height / H);
+      v.cx = middle; v.cy = H / 2 - EDGE;
     } else if (this.mode === "follow") {
-      const last = this.layout.last, reach = last ? last.reach + LABEL_ROOM : 100;
-      v.cx = last ? last.x : 0; v.cy = 0;
-      // the newest request and its rings, but never too small to read (labels 8.5 px or more): in a narrow panel the outer ring of a big
-      // request goes past the edge, and Fit shows it
-      v.scale = Math.max(box.height < 200 ? 0.6 : FOLLOW_MIN, Math.min(1, box.width / (2 * reach + pad), box.height / (2 * reach + pad)));
+      v.scale = Math.min(FOLLOW_MAX, box.width / W);          // the whole width of the board; the newest row stays in view
+      const h = box.height / v.scale, newest = Math.max(0, this.layout.row) * CELL + EDGE + CELL;
+      const top = Math.max(-EDGE, Math.min(newest, H - EDGE) - h);
+      v.cx = middle; v.cy = top + h / 2;                      // a little room left over stays below the board
     }
     const w = box.width / v.scale, h = box.height / v.scale;
     this.svg.setAttribute("viewBox", `${(v.cx - w / 2).toFixed(1)} ${(v.cy - h / 2).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`);
-    this.svg.classList.toggle("small", v.scale < 0.55);          // too small to read: labels hide, tooltips stay
+    this.svg.classList.toggle("named", v.scale >= LABELS_FROM);       // big enough to read a name under each stone; else the tooltips have them
   }
 }

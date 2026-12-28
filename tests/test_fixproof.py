@@ -7,7 +7,7 @@ from opengo.messages import ToolCall
 from opengo.providers.fake import ScriptedProvider, text, tool_calls
 from opengo.security.permissions import CHANGES, Decision
 from opengo.tui.plain import PlainUI
-from opengo.web.server import event_json
+from opengo.web.server import event_json, transcript
 from tests.test_plan import make_session
 from tests.test_proof_flow import Rec
 
@@ -230,4 +230,13 @@ def test_how_it_is_shown(capsys):
     ui.answer("Done.")
     out = capsys.readouterr().out
     assert out.index("Done.") < out.index("✓ Proved")                        # after the answer, so nothing buries it
-    assert event_json("fix_proof", bad)["warn"] is True and event_json("fix_proof", good)["warn"] is False
+    assert event_json("fix_proof", bad) == {"type": "fix_proof", "command": COMMAND, "proved": False, "why": "it still fails: x"}
+
+
+def test_a_reloaded_page_shows_the_verdict_with_its_own_answer_only(tmp_path, monkeypatch):
+    """The page draws a reload from the messages, which hold no verdict. Matched by text, a later "Done." would have looked proved."""
+    s, _, _ = fix(tmp_path, monkeypatch, shell(), *edit(), text("Done."), text("Done."))
+    s.agent.run("thanks")
+    events = transcript(list(s.agent.messages), s.not_run, s.verdicts)
+    assert [e["type"] for e in events if e["type"] in ("user", "fix_proof", "answer")] == ["user", "fix_proof", "answer", "user", "answer"]
+    assert next(e for e in events if e["type"] == "fix_proof")["proved"] is True

@@ -27,7 +27,7 @@ one you can read.
 > **Status: v0.11, pre-release.** Used and tested every day (about 3,000 tests), but not 1.0 yet. See the
 > [changelog](CHANGELOG.md) for what changed.
 
-![The agent fixing a bug: it reads the file, proposes a diff, runs the tests](docs/images/demo.svg)
+![The agent fixing a bug: it reads the file, proposes a diff and asks before it changes anything](docs/images/demo.svg)
 
 *A real recorded run of `qwen3:4b-instruct` fixing the sample project's bug, replayed by `scripts/render_demo.py`.*
 
