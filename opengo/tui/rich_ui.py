@@ -100,7 +100,11 @@ class RichUI:
         self.status = None                   # the "thinking" spinner
         self.current = ""
         self.last_streamed = ""
-        self.thinking = False
+        self.thinking = False                # a thought is coming in now
+        self.show_thinking = False           # Ctrl+O: print the thinking as it comes, instead of one line that counts the seconds
+        self.thought, self.printed = "", 0   # the thought so far, and how much of it is on screen
+        self.thought_at = 0.0
+        self.kept: list[str] = []            # the thoughts of this request, for Ctrl+O at the prompt and /thinking
         self.last_render = 0.0
         self.clock = clock                   # a fake in tests
         self.last_text = 0.0                 # when the last text arrived
@@ -148,21 +152,62 @@ class RichUI:
             self.console.print(self.markdown(self.current))   # ... and the full answer is printed once
             self.current = ""
 
+    def think(self, text: str):
+        """A piece of the model's thinking. The board look keeps it to one line (a thinking model writes pages before it answers "42"),
+        unless you asked for it with Ctrl+O; the classic look prints it."""
+        if not self.thinking:
+            self.thinking, self.thought, self.printed, self.thought_at = True, "", 0, self.clock()
+        self.thought += text
+        if self.hud and not self.show_thinking:
+            if self.printed:                             # hidden half-way: end the line it was on
+                self.console.print()
+                self.printed = 0
+            words = f"Thinking… {self.clock() - self.thought_at:.0f} s  (Ctrl+O shows it)"
+            if self.status is None:
+                self.start_spinner(words)
+            else:
+                self.status.update(f"[hud.dim]{words}[/hud.dim]")
+            return
+        self.stop_spinner()
+        if not self.printed:
+            self.console.print(Text("✻ ", style=self.dim), end="")
+        self.console.print(Text(self.thought[self.printed:], style=self.pick("hud.think", "dim italic")), end="")
+        self.printed = len(self.thought)
+
     def end_thinking(self):
-        if self.thinking:
+        if not self.thinking:
+            return
+        self.thinking = False
+        self.stop_spinner()
+        if self.printed or not self.hud:
             self.console.print()
-            self.thinking = False
+        elif self.thought.strip():
+            self.console.print(Text(f"✻ Thought for {max(self.clock() - self.thought_at, 1):.0f} s  (Ctrl+O to read it)", style=self.dim))
+        if self.thought.strip():
+            self.kept.append(self.thought.strip())
+
+    def toggle_thinking(self):
+        """Ctrl+O while the agent works. Called on the key watcher's thread: only the flag, the next piece of the thought acts on it."""
+        self.show_thinking = not self.show_thinking
+
+    def thoughts(self) -> str:
+        return "\n\n───\n\n".join(self.kept)
+
+    def typed(self, line: str, echo: bool):
+        """A new line from you: the last request's thoughts are done with. The board look shows it as a band across the window, easy to find
+        when you scroll (the prompt erased itself; without prompt_toolkit your terminal shows what you typed, so `echo` is off)."""
+        if not line.startswith("/thinking"):
+            self.kept = []
+        if self.hud and echo:
+            self.console.print()
+            self.console.print(Padding(Text(f"○ {line}", style="hud.title"), (0, 1, 0, 0), style="hud.you", expand=True))
 
     # --- events -------------------------------------------------------------------------------
     def __call__(self, kind, data):
         if kind == "model_call":
             self.start_spinner()
         elif kind == "thinking_delta":
-            self.stop_spinner()
-            if not self.thinking:
-                self.console.print(Text("✻ ", style=self.dim), end="")
-                self.thinking = True
-            self.console.print(Text(data, style=self.pick("hud.think", "dim italic")), end="")
+            self.think(data)
         elif kind == "text_delta":
             self.stop_spinner()
             self.end_thinking()
@@ -363,6 +408,7 @@ class RichUI:
         self.console.print(Panel(self.markdown(plan), title="Proposed plan", title_align="left", border_style=self.pick("hud.line", "cyan")))
 
     def error(self, text: str):
+        self.end_thinking()                      # stopped in the middle of a thought
         self.stop_spinner()
         self.stop_live()
         self.console.print(Text(f"error: {text}", style=self.pick("hud.err", "bold red")))

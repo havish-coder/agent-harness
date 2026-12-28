@@ -775,6 +775,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(self.server.app.state())
         if url.path == "/events":
             return self.events(url)
+        if url.path == "/api/commands":           # the / menu of the message box
+            from opengo.tui.prompt import command_rows
+            registry = self.server.app.commands
+            return self.json({"commands": [{"name": n, "about": about, "also": also, "takes": registry.commands[n[1:]].argument_hint} for n, about, also in command_rows(registry)]})
         if url.path in ("/api/chats", "/api/journal", "/api/settings"):
             app = self.server.app
             try:

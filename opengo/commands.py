@@ -768,6 +768,12 @@ def _engine(session, args):
     return session.engine_text() + "." + keep
 
 
+def _thinking(session, args):
+    """/thinking: what the model thought during the last request (in the terminal it is one line, and Ctrl+O opens it)."""
+    thoughts = getattr(session.ui, "thoughts", None)
+    return thoughts() or "no thinking in the last request" if thoughts else "the thinking is shown in the conversation itself"
+
+
 def _hud(session, args):
     """/hud: a full-screen live dashboard (GPU, context, speed, cost, clock), until a key is pressed."""
     from opengo.tui.hud import run
@@ -1012,19 +1018,19 @@ def builtin_commands() -> list[Command]:
         Command("reset", "start a new chat (the old one stays saved)", run=_reset, aliases=("clear", "new")),
         Command("chats", "the saved chats of this project", run=_chats),
         Command("resume", "go back to a saved chat", run=_resume, argument_hint="NUMBER|WORDS"),
-        Command("continue", "after a resume that says the last request was cut off: the agent checks the current state and carries on",
+        Command("continue", "carry on a request that was cut off: the agent checks the current state first (after /resume)",
                 run=_continue),
         Command("why", "what blocked the last calls that did not run: the rule, the mode, the workspace edge, a hook, or your own no", run=_why),
         Command("btw", "ask a side question; the answer never enters the chat (it works while a request runs on the web page)", run=_btw,
                 argument_hint="QUESTION"),
-        Command("advisor", "a second model reviews the conversation every few tool calls and may send one correction: on, off, or show its settings",
+        Command("advisor", "a second model that reviews the work as it goes: on, off, or show its settings",
                 run=_advisor, argument_hint="[on|off]"),
         Command("rename", "name this chat", run=_rename, argument_hint="TITLE"),
         Command("fork", "copy this chat into a new one and carry on there", run=_fork, argument_hint="[TITLE]"),
         Command("undo", "put back the files the last request changed", run=_undo, argument_hint="[show|force]"),
-        Command("rewind", "list this chat's requests, or go back to before one (files, conversation, or both)", run=_rewind,
+        Command("rewind", "go back to before one of this chat's requests (files, conversation, or both)", run=_rewind,
                 argument_hint="[N [code|chat|both] [show|force]]"),
-        Command("plan", "plan mode: the agent looks and proposes a plan; nothing changes until you approve it", run=_plan,
+        Command("plan", "the agent looks around and writes a plan; nothing changes until you approve it", run=_plan,
                 argument_hint="[TASK|show|off]"),
         Command("skills", "the skills the agent can load; `reload` reads them again", run=_skills, argument_hint="[reload]"),
         Command("plugin", "plugins: someone's commands, skills, agents and styles, with your options", run=_plugin,
@@ -1049,6 +1055,7 @@ def builtin_commands() -> list[Command]:
         Command("context", "where the conversation's tokens go, against the model's window", run=_context),
         Command("window", "show or change the context window: a size, or auto for your GPU", run=_window, argument_hint="[tokens|auto]"),
         Command("engine", "who runs the local model: ollama, or direct (faster in long chats on a small GPU)", run=_engine, argument_hint="[direct|ollama]"),
+        Command("thinking", "what the model thought during the last request (Ctrl+O opens it too)", run=_thinking),
         Command("hud", "a full-screen live dashboard: GPU, context, speed, cost; any key returns", run=_hud),
         Command("memory", "the HARNESS.md notes the agent was given; `reload` reads them again", run=_memory, argument_hint="[reload]"),
         Command("remember", "add a line to this project's HARNESS.md (--user: for every project, --local: just yours)", run=_remember,

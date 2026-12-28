@@ -10,9 +10,10 @@ from rich.text import Text
 from rich.theme import Theme
 
 SHELL, TEXT, DIM, LINE = "#F5F2EA", "#D6DEEA", "#8899B6", "#4A5D80"
+BAND = "#1F2D49"                         # behind what you typed
 WOOD, LIVE, GOOD, BAD = "#DFB066", "#62CDEA", "#72D8A6", "#FF8A8A"
 
-HUD = Theme({"hud.title": f"bold {SHELL}", "hud.stone": SHELL, "hud.value": TEXT, "hud.dim": DIM, "hud.think": f"italic {DIM}", "hud.line": LINE,
+HUD = Theme({"hud.title": f"bold {SHELL}", "hud.stone": SHELL, "hud.value": TEXT, "hud.dim": DIM, "hud.think": f"italic {DIM}", "hud.line": LINE, "hud.you": f"on {BAND}",
              "hud.live": LIVE, "hud.warn": WOOD, "hud.move": f"bold {WOOD}", "hud.ok": f"bold {GOOD}", "hud.err": f"bold {BAD}"})
 
 YOU, AGENT, RESULT, BAR = "○", "●", "│", "┃"

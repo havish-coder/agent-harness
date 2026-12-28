@@ -40,6 +40,7 @@ send a ready-made request to the model.
 | `/style [name]` | list [output styles](styles-and-status.md), or switch to one |
 | `/mode [name]` | show the [permission modes](permissions.md), or switch to one |
 | `/trust`, `/untrust` | trust this folder, or stop: [untrusted content](untrusted-content.md) |
+| `/thinking` | what the model thought during the last request; **Ctrl+O** at the prompt opens it on a page of its own |
 | `/hud` | a full-screen live view: the context board, GPU load and memory, speed, tokens, cost, the time; refreshes every second, any key returns ([the look](terminal.md#the-look)) |
 | `/context` | where the conversation's tokens go, against the model's window ([details](context.md)) |
 | `/window [tokens\|auto]` | the context window's size and why; `/window 16384` (or `16k`) changes it for the session, `/window auto` sizes it for your GPU again ([details](context.md#change-it-while-you-work-window)) |

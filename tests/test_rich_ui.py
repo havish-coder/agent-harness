@@ -152,3 +152,58 @@ def test_plain_ui_says_once_that_it_is_still_writing(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert out.count("still writing") == 1 and out.index("still writing") < out.index("write_file")
     assert ui.timer is None
+
+
+# --- thinking: one line, and Ctrl+O -----------------------------------------------------------------------------------------
+
+def think(*steps, hud=True):
+    """The screen after `steps`: a string is a piece of thought, "^O" the key, a number the seconds that pass."""
+    now = [100.0]
+    console = Console(file=io.StringIO(), record=True, force_terminal=True, width=80, color_system=None, legacy_windows=False)
+    ui = RichUI(console, spinner=False, clock=lambda: now[0])
+    ui.hud = hud
+    for step in steps:
+        if step == "^O":
+            ui.toggle_thinking()
+        elif isinstance(step, str):
+            ui("thinking_delta", step)
+        else:
+            now[0] += step
+    ui("text_delta", "42")
+    ui("model_reply", None)
+    return console.export_text(), ui
+
+
+def test_thinking_is_one_line_unless_you_ask():
+    out, ui = think("Let me add. ", 11, "17 + 25 is 42.")
+    assert "Let me add" not in out and "✻ Thought for 11 s" in out and "42" in out
+    assert ui.thoughts() == "Let me add. 17 + 25 is 42."                     # kept for Ctrl+O at the prompt and /thinking
+
+
+def test_ctrl_o_shows_the_whole_thought_and_hides_the_rest():
+    out, _ = think("one ", "^O", "two ", "three ")
+    assert out.count("one two three") == 1 and "Thought for" not in out        # from its beginning, once
+    out, ui = think("^O", "one ", "^O", "two ", 5)
+    assert "one" in out and "two" not in out and "✻ Thought for 5 s" in out and ui.thoughts() == "one two"
+
+
+def test_the_classic_look_prints_the_thinking_as_it_did():
+    out, _ = think("Let me add.", hud=False)
+    assert "✻ Let me add." in out and "Thought for" not in out
+
+
+def test_a_new_line_from_you_is_a_band_and_ends_the_last_thoughts():
+    _, ui = think("hm")
+    ui.typed("/thinking", echo=True)
+    assert ui.thoughts() == "hm"
+    ui.typed("fix the cart", echo=True)
+    assert ui.thoughts() == "" and "○ fix the cart" in ui.console.export_text()
+
+
+def test_stopping_in_the_middle_of_a_thought_ends_it():
+    console = Console(file=io.StringIO(), record=True, force_terminal=True, width=80, color_system=None, legacy_windows=False)
+    ui = RichUI(console, spinner=False)
+    ui.hud = True
+    ui("thinking_delta", "hm")
+    ui.error("cancelled")
+    assert not ui.thinking and ui.thoughts() == "hm" and "error: cancelled" in console.export_text()

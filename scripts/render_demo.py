@@ -50,7 +50,7 @@ def main() -> None:
                   SYSTEM_PROMPT.format(snapshot=workspace_snapshot(ws)), max_steps=20, on_event=ui,
                   approve=DemoApprover(ui=ui))
     console.print(wordmark())
-    console.print(f"\n[bold]○ you>[/bold] {task}")
+    console.print(f"\n[bold]○[/bold] {task}")
     ui.answer(agent.run(task))
     out = ROOT / "docs" / "images" / "demo.svg"
     out.parent.mkdir(parents=True, exist_ok=True)

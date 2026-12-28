@@ -304,6 +304,20 @@ function trustCard(t) {
   chatItem(card);
 }
 
+// What the model thinks before it answers: folded to one line that counts the seconds, open it to read it (a thinking model writes pages).
+function thought() {
+  const box = el("details", "msg thinking"), head = box.appendChild(el("summary", "", "Thinking…")), from = Date.now();
+  const words = box.appendChild(el("div", "thought"));
+  const seconds = () => Math.max(1, Math.round((Date.now() - from) / 1000));
+  const timer = setInterval(() => { head.textContent = `Thinking… ${seconds()} s`; }, 1000);
+  chatItem(box);
+  return { words, end: () => { clearInterval(timer); head.textContent = `Thought for ${seconds()} s`; } };
+}
+function endThought() {
+  if (thinking) thinking.end();
+  thinking = null;
+}
+
 // The harness's own verdict on a fix (opengo/fixproof.py): it ran the test, the agent didn't just say so.
 function showVerdict(e, answerId) {
   const card = el("div", "verdict " + (e.proved ? "proved" : "unproved"));
@@ -341,7 +355,8 @@ function show(e, live = true) {
       if (!busy) shellRuns = 0;
       if (!busy && live) {
         if (verdict) showVerdict(verdict);   // the request ended without an answer to put it under
-        currentAgent = stream = thinking = verdict = null;
+        endThought();
+        currentAgent = stream = verdict = null;
         refreshState();                      // the chat's title, the background commands
         if (!$("journal").classList.contains("hidden")) journal();
       }
@@ -354,16 +369,17 @@ function show(e, live = true) {
       break;
     case "model_call":
       setState("Thinking…");
-      thinking = null;
+      endThought();
       break;
     case "progress":
       setState(e.text);
       break;
     case "thinking_delta":
-      thinking = thinking || chatItem(el("div", "msg thinking", ""));
-      thinking.textContent += e.text;
+      thinking = thinking || thought();
+      thinking.words.textContent += e.text;
       break;
     case "text_delta": {
+      endThought();
       stream = stream || agentBubble();
       stream.box.classList.add("streaming");
       stream.text += e.text;
@@ -386,7 +402,7 @@ function show(e, live = true) {
     case "model_reply":
       if (stream) { stream.box.classList.remove("streaming"); lastStreamed = stream; }
       stream = null;
-      thinking = null;
+      endThought();
       $("speed").textContent = typeof e.tok_s === "number" ? Math.round(e.tok_s) + " tok/s" : "—";
       logLine("dim", `Reply: ${e.input_tokens.toLocaleString()} tokens in, ${e.output_tokens.toLocaleString()} out${e.speed || ""}`, live);
       break;
@@ -964,6 +980,62 @@ function showQueue(items) {
     x.addEventListener("click", () => api("/api/unqueue", { index }));
   });
 }
+// --- the menu of commands: open while the message is only "/" and the start of a name (the terminal's rules: opengo/tui/prompt.py) ----------------
+const menu = {
+  box: $("menu"), all: null, shown: [], at: 0,
+  async follow() {
+    const typed = /^\/[^\s/]*$/.test(text.value) ? text.value.slice(1).toLowerCase() : null;
+    if (typed === null) return this.close();
+    if (!this.all) this.all = (await api("/api/commands")).commands || [];
+    if (text.value.slice(1).toLowerCase() !== typed) return;           // typed on while the list was on its way
+    this.shown = [];
+    for (const c of this.all) {
+      const starts = [c.name, ...c.also].find((n) => n.slice(1).startsWith(typed)), name = starts || (c.name.includes(typed) ? c.name : null);
+      if (name) this.shown.push({ ...c, name, rank: starts === c.name ? 0 : starts ? 1 : 2 });
+    }
+    this.shown.sort((a, b) => a.rank - b.rank || (a.name < b.name ? -1 : 1));
+    this.at = 0;
+    this.box.replaceChildren(...this.shown.map((c, i) => {
+      const row = el("div", "menu-row"), name = row.appendChild(el("span", "menu-name")), from = c.name.indexOf(typed, 1);
+      name.append(c.name.slice(0, from), el("b", "", c.name.slice(from, from + typed.length)), c.name.slice(from + typed.length));
+      row.append(el("span", "menu-about", c.about));
+      row.id = "menu-" + i;
+      row.setAttribute("role", "option");
+      row.addEventListener("mousedown", (ev) => { ev.preventDefault(); this.at = i; this.pick(false); });       // before the box loses the focus
+      return row;
+    }));
+    this.box.classList.toggle("hidden", !this.shown.length);
+    this.mark();
+  },
+  mark() {
+    [...this.box.children].forEach((row, i) => { row.classList.toggle("on", i === this.at); row.setAttribute("aria-selected", String(i === this.at)); });
+    const row = this.box.children[this.at];
+    if (row) { row.scrollIntoView({ block: "nearest" }); text.setAttribute("aria-activedescendant", row.id); }
+  },
+  close() {
+    this.box.classList.add("hidden");
+    this.shown = [];
+    text.removeAttribute("aria-activedescendant");
+  },
+  pick(send) {
+    const c = this.shown[this.at];
+    text.value = c.name + (c.takes && (!send || !c.takes.startsWith("[")) ? " " : "");
+    this.close();
+    text.focus();
+    if (send && !text.value.endsWith(" ")) $("composer").requestSubmit();
+  },
+  key(ev) {                              // true: the menu took this key
+    if (!this.shown.length) return false;
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { this.at = (this.at + (ev.key === "ArrowDown" ? 1 : this.shown.length - 1)) % this.shown.length; this.mark(); }
+    else if (ev.key === "Enter" && !ev.shiftKey) this.pick(true);
+    else if (ev.key === "Tab" && !ev.shiftKey) this.pick(false);
+    else if (ev.key === "Escape") { this.close(); ev.stopPropagation(); }
+    else return false;
+    ev.preventDefault();
+    return true;
+  },
+};
+text.addEventListener("blur", () => menu.close());
 $("composer").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const words = text.value.trim();
@@ -977,8 +1049,9 @@ $("composer").addEventListener("submit", async (ev) => {
     text.value = "";
   }
 });
-text.addEventListener("input", () => hint());
+text.addEventListener("input", () => { hint(); menu.follow(); });
 text.addEventListener("keydown", (ev) => {
+  if (menu.key(ev)) return;
   if (ev.key !== "Enter" || ev.shiftKey) return;
   ev.preventDefault();
   const waiting = pending();
@@ -1032,7 +1105,8 @@ async function redraw() {
   calls.clear();
   cards.clear();
   changed.clear();
-  request = stream = lastStreamed = thinking = verdict = null;
+  endThought();
+  request = stream = lastStreamed = verdict = null;
   requests = agents = shellRuns = 0;
   await load();
   said.forEach((x) => append(chat, x));

@@ -2,12 +2,16 @@
 import threading
 import time
 
+import pytest
 from prompt_toolkit.document import Document
+from prompt_toolkit.input import create_pipe_input
+from prompt_toolkit.output import DummyOutput
 
+from opengo.commands import load_commands
 from opengo.mentions import expand_mentions
 from opengo.tools import default_tools
-from opengo.tui.keys import ESC, KeyWatcher
-from opengo.tui.prompt import LineReader, make_completer
+from opengo.tui.keys import CTRL_O, ESC, KeyWatcher
+from opengo.tui.prompt import LineReader, command_rows, make_completer, matching, read_aloud
 from opengo.workspace import Workspace
 
 
@@ -91,6 +95,90 @@ def test_completer_offers_commands_and_files(tmp_path):
     assert complete("fix @proj") == ["@project/cart.py"]
     assert complete("fix @car") == ["@project/cart.py"]
     assert complete("hello /c") == []          # commands only at the start
+
+
+# --- the / menu and Ctrl+O, with real key presses ------------------------------------------------------------------------
+
+def type_keys(tmp_path, keys, thoughts=""):
+    """What the prompt returns when `keys` are pressed one by one, the menu having time to open after each."""
+    with create_pipe_input() as pipe:
+        reader = LineReader(Workspace(tmp_path), commands=load_commands(tmp_path), hud=True, thoughts=lambda: thoughts, input=pipe, output=DummyOutput())
+
+        def press():
+            for key in keys:
+                time.sleep(0.15)
+                pipe.send_text(key)
+        thread = threading.Thread(target=press, daemon=True)
+        thread.start()
+        line = reader.read()
+        thread.join()
+        return line
+
+
+ENTER, TAB, DOWN, UP, RIGHT = "\r", "\t", "\x1b[B", "\x1b[A", "\x1b[C"
+
+
+@pytest.mark.parametrize("keys, line", [
+    (["/", "c", "o", "s", ENTER], "/cost"),                     # the first match, marked in the menu, without Tab
+    (["/", "m", "o", "d", DOWN, ENTER], "/model"),              # /mode, then /model
+    (["/", "m", "o", "d", DOWN, DOWN, UP, ENTER], "/model"),
+    (["/", "m", "o", "d", "e", "l", ENTER], "/model"),          # typed in full: itself, not /models
+    (["/", "q", "u", ENTER], "/quit"),                          # another name of /bye
+    (["/", "p", "l", "a", "n", TAB, "x", ENTER], "/plan x"),    # Tab fills it in and leaves room for the rest
+    (["/", "r", "e", "n", "a", ENTER, "t", "i", ENTER], "/rename ti"),       # it needs a title: Enter doesn't send it yet
+    (["/", "x", "y", "z", "q", ENTER], "/xyzq"),                # nothing matches: sent as it is, and the app says so
+    (["/", "m", "o", "d", "e", " ", "p", "l", "a", "n", ENTER], "/mode plan"),
+    (["h", "i", " ", "/", "c", ENTER], "hi /c"),                # not at the start: just text
+    (["/", "/", "c", ENTER], "//c")])
+def test_the_menu_of_commands(tmp_path, keys, line):
+    assert type_keys(tmp_path, keys) == line
+
+
+def test_an_old_command_is_not_suggested_while_the_menu_is_open(tmp_path):
+    """Seen in the real program: "/mo" showed the "/mode bypass" of an earlier day in grey, one → away."""
+    with create_pipe_input() as pipe:
+        reader = LineReader(Workspace(tmp_path), commands=load_commands(tmp_path), input=pipe, output=DummyOutput())
+        reader.session.history.append_string("/mode bypass")
+        reader.session.history.append_string("fix the cart")
+
+        def press():
+            for key in ("/", "m", "o", RIGHT, " ", ENTER):
+                time.sleep(0.15)
+                pipe.send_text(key)
+        threading.Thread(target=press, daemon=True).start()
+        assert reader.read() == "/mo "
+
+
+def test_ctrl_o_at_the_prompt_opens_the_thinking_and_keeps_what_you_typed(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr("opengo.tui.prompt.read_aloud", lambda title, text, **io: seen.append(text))
+    assert type_keys(tmp_path, ["h", "i", CTRL_O, "!", ENTER], thoughts="17 + 25 is 42") == "hi!" and seen == ["17 + 25 is 42"]
+    assert type_keys(tmp_path, ["h", "i", CTRL_O, "!", ENTER]) == "hi!" and len(seen) == 1          # nothing thought: nothing opens
+
+
+def test_the_thinking_page_closes_with_a_key():
+    with create_pipe_input() as pipe:
+        pipe.send_text("q")
+        read_aloud("What the agent thought", "a\nb", input=pipe, output=DummyOutput())
+
+
+def test_the_menu_lists_each_command_once_and_says_what_it_does(tmp_path):
+    rows = command_rows(load_commands(tmp_path))
+    names = [name for name, _, _ in rows]
+    assert len(names) == len(set(names)) and "/reset" in names and "/clear" not in names and all(words for _, words, _ in rows)
+    assert [n for n, _ in matching(rows, "/cle")] == ["/clear"]                                    # typed by its other name, shown by it
+    found = [n for n, _ in matching(rows, "/mod")]
+    assert found[:3] == ["/mode", "/model", "/models"]
+    assert "/fix-tests" in [n for n, _ in matching(rows, "/tests")] and len(matching(rows, "/")) == len(rows)
+
+
+def test_ctrl_o_is_passed_on_while_the_agent_works_and_is_not_typed():
+    kb, pressed = FakeKeyboard(), []
+    watcher = KeyWatcher((kb.waiting, kb.read), on_escape=lambda: None, on_details=lambda: pressed.append(1), poll=0.01)
+    with watcher.watching():
+        kb.press("a", CTRL_O, "b")
+        assert settle(lambda: watcher.typeahead == "ab")
+    assert pressed == [1] and watcher.take_typeahead() == "ab"
 
 
 def test_line_reader_falls_back_without_a_terminal(tmp_path, monkeypatch):

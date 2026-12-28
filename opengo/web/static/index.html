@@ -77,7 +77,8 @@
     <div id="file" class="scroll viewer hidden"><div class="file-head"><span id="file-head"></span><button type="button" class="file-close" id="file-close" title="Close the file (Esc)" aria-label="Close the file">×</button></div><div class="code-view"><pre class="gutter" id="gutter"></pre><pre class="code" id="code"></pre></div></div>
     <div id="journal" class="scroll journal hidden"></div>
     <form id="composer" class="composer">
-      <textarea id="text" rows="2" placeholder="Ask the agent to build, fix or explain something…" aria-label="Message to the agent"></textarea>
+      <div id="menu" class="menu hidden" role="listbox" aria-label="Commands"></div>
+      <textarea id="text" rows="2" placeholder="Ask the agent to build, fix or explain something…" aria-label="Message to the agent" aria-controls="menu" aria-autocomplete="list"></textarea>
       <div class="composer-row">
         <span id="hint" class="hint-line">Enter sends, Shift+Enter adds a line. Type / for commands, @ to include a file.</span>
         <button id="stop" type="button" class="stop" hidden>Stop</button>

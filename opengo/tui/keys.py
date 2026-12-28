@@ -1,6 +1,7 @@
 """Lesson 23: watch the keyboard while the agent works.
 
 - Esc stops the running task (like Ctrl+C, which keeps working too).
+- Ctrl+O shows or hides the model's thinking.
 - Anything else you type is kept and offered as the start of your next message ("type-ahead"),
   instead of being lost or garbling the screen.
 
@@ -18,6 +19,7 @@ from collections.abc import Callable
 from contextlib import contextmanager
 
 ESC = "\x1b"
+CTRL_O = "\x0f"
 
 
 def console_keys() -> tuple[Callable[[], bool], Callable[[], str]] | None:
@@ -33,9 +35,11 @@ def console_keys() -> tuple[Callable[[], bool], Callable[[], str]] | None:
 
 class KeyWatcher:
     def __init__(self, keys: tuple[Callable[[], bool], Callable[[], str]] | None = None,
-                 on_escape: Callable[[], None] = _thread.interrupt_main, poll: float = 0.05):
+                 on_escape: Callable[[], None] = _thread.interrupt_main,
+                 on_details: Callable[[], None] = lambda: None, poll: float = 0.05):
         self.keys = keys if keys is not None else console_keys()
         self.on_escape = on_escape
+        self.on_details = on_details           # called on the watcher's thread: it may only set a flag, never print
         self.poll = poll
         self.typeahead = ""
         self._running = threading.Event()
@@ -54,6 +58,8 @@ class KeyWatcher:
                 key = read()
                 if key == ESC:
                     self.on_escape()
+                elif key == CTRL_O:
+                    self.on_details()
                 elif key in ("\x00", "\xe0"):        # Windows: first half of an arrow/function key
                     read()
                 elif key == "\x08":                   # backspace edits the type-ahead
@@ -107,6 +113,9 @@ class KeyWatcher:
         import tty
         self._raw = termios.tcgetattr(sys.stdin)
         tty.setcbreak(sys.stdin.fileno())
+        mode = termios.tcgetattr(sys.stdin)
+        mode[3] &= ~termios.IEXTEN             # macOS keeps Ctrl+O for itself otherwise ("discard output")
+        termios.tcsetattr(sys.stdin, termios.TCSADRAIN, mode)
 
     def _leave_cbreak(self):
         if self._raw is not None:

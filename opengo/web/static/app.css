@@ -141,7 +141,11 @@ button, select, textarea, input { font: inherit; color: inherit; }
 .msg.agent .md { max-width: 78ch; }
 .msg.agent .stone { top: 6px; }
 .msg.agent.streaming::before { background: var(--live); }
-.msg.thinking { color: var(--dim); font-size: 13.5px; padding-top: 6px; padding-bottom: 6px; white-space: pre-wrap; }
+.msg.thinking { color: var(--dim); font-size: 13.5px; padding-top: 5px; padding-bottom: 5px; }
+.thinking summary { cursor: pointer; width: max-content; list-style: none; border-radius: 4px; } .thinking summary::-webkit-details-marker { display: none; }
+.thinking summary::after { content: "▸"; margin-left: 8px; color: var(--faint); font-size: 11px; } .thinking[open] summary::after { content: "▾"; }
+.thinking summary:hover { color: var(--text); }
+.thought { white-space: pre-wrap; max-width: 78ch; max-height: 320px; overflow: auto; margin: 6px 0 4px; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
 .msg.thinking::before { background: repeating-linear-gradient(var(--line-2) 0 4px, transparent 4px 9px) !important; }
 .usage { font: 12.5px var(--sans); color: var(--faint); margin-top: 6px; }
 .sys { font: 13.5px/1.5 var(--sans); color: var(--dim); white-space: pre-wrap; overflow-wrap: anywhere; padding-top: 6px; padding-bottom: 6px; }
@@ -357,6 +361,14 @@ select.pill { cursor: pointer; }
 
 /* the message box: inside the main panel, under whichever tab is open */
 .composer { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 8px 20px 14px; margin: 0; }
+/* the menu of commands, over the message box */
+.composer { position: relative; }
+.menu { position: absolute; z-index: 6; left: 20px; right: 20px; bottom: 100%; max-height: min(340px, 46vh); overflow: auto; padding: 6px; border-radius: 8px;
+        background: var(--raised); box-shadow: 0 0 0 1px var(--line-2), 0 16px 44px rgba(0, 0, 0, .5); scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+.menu-row { display: grid; grid-template-columns: 132px 1fr; gap: 14px; align-items: baseline; padding: 5px 10px; border-radius: 5px; cursor: pointer; }
+.menu-row:hover { background: rgba(147, 171, 216, .1); } .menu-row.on { background: rgba(147, 171, 216, .18); }
+.menu-name { font: 600 14.5px var(--display); color: var(--dim); } .menu-name b { color: var(--shell); } .menu-row.on .menu-name, .menu-row.on b { color: var(--wood); }
+.menu-about { font-size: 13px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .menu-row.on .menu-about { color: var(--text); }
 .composer.nudge { animation: nudge .4s; }
 @keyframes nudge { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
 .composer textarea { width: 100%; resize: none; background: var(--sunk); border: 1px solid var(--line-2); border-radius: 8px; outline: none; padding: 11px 14px; font-size: 15px; line-height: 1.45;

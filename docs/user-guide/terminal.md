@@ -36,6 +36,8 @@ price, and `price unknown` otherwise (add prices in [settings](configuration.md)
 | Key | Does |
 |---|---|
 | Enter | send |
+| / | the menu of commands: type on to narrow it, ↑ ↓ to choose, Enter to run, Tab to fill in, Esc to close |
+| Ctrl+O | while the agent thinks: show or hide the thinking. At the prompt: read what it thought in the last request |
 | Esc then Enter, or Alt+Enter | new line (for longer messages) |
 | ↑ / ↓ | previous / next message from your history (kept in `~/.harness/history`) |
 | Ctrl+R | search your history |
@@ -183,6 +185,9 @@ beside the facts. Where a number can't be read (no NVIDIA GPU, Ollama not runnin
 - **The board is the context window**: it has 81 points, and a stone covers each 81st part in use. The stones turn the colour of wood above 70% and red
   above 90%. In a window under 84 columns the facts go under it.
 - **Each step is a stone**: `●`, the tool and what it is about, with the result along the line under it.
+- **What you typed stands on a band** across the window, so you can find it when you scroll back.
+- **Thinking is one line**, *Thought for 12 s*, however much the model thought. **Ctrl+O** opens it on a page of its own, and so does the menu's
+  `/thinking`. While the model thinks, Ctrl+O shows the thinking as it comes, and hides it again.
 - **Wood means it is your move**: a request for approval has a wood-coloured bar down its side and starts *Your move: allow ...?*
 - **Proved** or **Not proved** has a line of its own after the answer ([proof that a fix works](#proof-that-a-fix-works)).
 - The bar under the prompt shows the model, how full the window is, the last reply's tokens and speed, how long the chat has run and its cost:

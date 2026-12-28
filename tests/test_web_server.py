@@ -714,6 +714,11 @@ def test_the_state_carries_the_todo_list_and_the_background_tasks(web):
     assert state["todos"] == [] and state["tasks"] == []
 
 
+def test_the_page_gets_the_commands_for_its_menu(web):
+    rows = {c["name"]: c for c in web([]).client.get("/api/commands").json()["commands"]}
+    assert rows["/reset"]["also"] == ["/clear", "/new"] and rows["/rename"]["takes"] == "TITLE" and all(c["about"] for c in rows.values())
+
+
 def test_the_page_and_its_files_are_served(web):
     w = web([])
     page = w.client.get("/").text

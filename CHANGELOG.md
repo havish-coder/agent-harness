@@ -21,6 +21,11 @@ is below 1.0, minor releases may contain breaking changes.
   stands, sends a failure back to the agent, and says after the answer `✓ Proved` or `✗ Not proved` with the reason. A test file that changed in between
   is never a proof. When the agent edits before it tests, the test is run in a temporary copy without the change. On by default (`prove_fixes`). See [terminal](docs/user-guide/terminal.md#proof-that-a-fix-works) and
   [ADR 0081](docs/adr/0081-the-harness-proves-a-fix-with-the-test-that-failed.md).
+- A menu of the commands opens as soon as you type `/`, in the terminal and in the page: each with what it does, narrowed as you type; ↑ ↓ and
+  Enter run one, Tab fills it in. It finds a command by any part of its name (`/test` finds `/fix-tests`) and by its other names.
+- A model's thinking is one line, *Thought for 12 s*, instead of pages before every answer. **Ctrl+O** (or `/thinking`) opens it in the terminal, a click in the page.
+  The classic look and `--plain` still print it.
+- What you typed stands on a coloured band in the terminal, so it is easy to find when you scroll back.
 - Scenario evals: `scripts/eval.py` runs 14 small jobs ([`evals/`](evals/README.md)) with hidden tests on any model and counts how many were solved
   and how many answers claimed success falsely. A stalled server or a refused request is shown and isn't scored.
 - `scripts/model_speed.py` asks several cloud models for one small tool call each and lists the ones that answer, fastest first.

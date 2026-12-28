@@ -99,6 +99,8 @@ These are the terminal's commands underneath (`/reset`, `/resume`, `/rename`, `/
 conversation changes under the page (another chat, `/rewind`, `/compact`), every open tab draws it again.
 
 ## Using it
+- Type **/** for the menu of commands, as in the terminal: type on to narrow it, ↑ ↓ and Enter, or click. What a thinking model thinks is one line,
+  *Thought for 12 s*: click it to read the rest (a reload of the page drops it).
 - Type a request and press **Enter** (Shift+Enter for a new line). Slash commands work as in the terminal: `/cost`,
   `/context`, `/mode plan`, `/model qwen3:8b`, `/undo` ... (`/bye` doesn't: close the tab).
 - **Stop** (next to Send while the agent works; Send then says *Send next*) ends the request, as Esc does in the terminal: what the request added to

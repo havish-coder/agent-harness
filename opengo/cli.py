@@ -428,8 +428,8 @@ def main(argv=None):
     session.commands = commands
     if args.trust:
         apply_trust(session, True, save=False)
-    reader = LineReader(ws, USER_DIR / "history", commands=commands.names(), hud=getattr(ui, "hud", False))
-    watcher = KeyWatcher()
+    reader = LineReader(ws, USER_DIR / "history", commands=commands, hud=getattr(ui, "hud", False), thoughts=getattr(ui, "thoughts", str))
+    watcher = KeyWatcher(on_details=getattr(ui, "toggle_thinking", lambda: None))
     approver.pause = watcher.paused
 
     stop_keys = "Esc or Ctrl+C stops a running task" if watcher.available else "Ctrl+C stops a running task"
@@ -437,7 +437,7 @@ def main(argv=None):
         ui.dashboard(session)
     else:
         ui.banner("OpenGo", f"{settings.provider} · {session.provider.model} · {workspace}")
-    ui.info(f"/help commands · @file attaches a file · {stop_keys}")
+    ui.info(f"Type / for the commands, @file to attach a file. {stop_keys}.")
     if not (USER_DIR / "settings.json").exists():
         ui.info("first time here? `opengo setup` picks a model and a context window for this computer")
     if wt is not None:
@@ -456,6 +456,8 @@ def main(argv=None):
             line = reader.read(default=watcher.take_typeahead(), toolbar=prompt_status(session, reader)).strip()
         except (EOFError, KeyboardInterrupt):
             break
+        if line and hasattr(ui, "typed"):
+            ui.typed(line, echo=reader.session is not None)
         try:
             if line and not handle_line(session, watcher, commands, line):
                 break
