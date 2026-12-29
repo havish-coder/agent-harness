@@ -58,6 +58,17 @@ class EditError(Exception):
     """A planned edit can't be applied. The message is written for the model."""
 
 
+PLACEHOLDERS = re.compile(r"\[REDACTED: [a-z ]+\]")        # what the model sees in place of a secret (security/redact.py)
+
+
+def no_placeholder(name: str, sent: str, existing: str = "") -> None:
+    """Refuse text with more `[REDACTED: ...]` in it than the file really has: it would match nothing, or replace the real value with the words."""
+    if len(PLACEHOLDERS.findall(sent)) > len(PLACEHOLDERS.findall(existing)):
+        raise EditError(f"your text has {PLACEHOLDERS.search(sent)[0]} in it. That isn't what '{name}' says: the harness hid a value there that looks like a "
+                        "secret, and only the user's file has the real one. Change only the lines around it with edit_file, and leave the hidden line out of "
+                        "old_string and new_string. If that line itself must change, ask the user to do it")
+
+
 def lines_word(n: int) -> str:
     return f"{n} line" if n == 1 else f"{n} lines"
 
@@ -156,6 +167,8 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
             raise EditError("old_string is empty. Copy the exact text to replace from read_file, "
                             "or use write_file to replace the whole file")
         data, text = load(p, name)
+        no_placeholder(name, old_string, text)
+        no_placeholder(name, new_string, old_string)
 
         old, new = old_string, new_string
         if "\r\n" in text and "\r\n" not in old:      # file uses Windows line endings, model sent \n
@@ -202,6 +215,7 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
         if crlf and text.count("\r\n") != text.count("\n"):
             raise EditError(f"'{name}' has mixed line endings (some Windows, some not), so write_function can't keep them. Use edit_file")
         before = text.replace("\r\n", "\n")
+        no_placeholder(name, code, before)
         fixed = unescaped(code, True)
         try:
             after, notes = merge(before, fixed or code)
@@ -279,6 +293,10 @@ def make_edit_tools(ws: Workspace, history=None) -> list[Tool]:
         content = unescaped(content, p.suffix == ".py") or content
         if p.is_dir():
             return f"Error: '{ws.display(p)}' is a folder"
+        try:
+            no_placeholder(ws.display(p), content, p.read_text(encoding="utf-8", errors="replace") if p.exists() else "")
+        except EditError as e:
+            return f"Error: {e}"
         if p.exists():
             try:
                 check_fresh(p, ws.display(p), "write_file")

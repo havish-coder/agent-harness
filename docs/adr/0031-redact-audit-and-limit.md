@@ -43,6 +43,14 @@ tamper-proof form, out of scope.
 - **Not from projects:** `audit_log`, `redact_secrets` and `limits` are refused in project settings (each would
   let a repository switch off a protection or raise a ceiling).
 
+## Amended 2026-12-29: code files
+`NAME=value` hid `pass_count = pass_count + 1;` in a Verilog testbench, and 10 of the model's 17 edits there failed. A value without quotes is the secret
+in a `.env` file and a variable in a program, so the text alone can't settle it. The callers that know the file (file tools, attachments, saved chats, the
+page's viewer) now say whether it is code (`is_code`, by suffix), and `is_variable` decides. Other text shows a value only when it repeats the whole
+name the way code does (`x = x + 1`, `auth_state = auth_state_next;`). Comments, quoted strings, values such as `hunter2hunter2` and `DB_PASSWORD=...` stay hidden in code too.
+Rejected: skipping every value that looks like a name (it shows `DB_PASSWORD=supersecretvalue`), and dropping PASS, TOKEN and AUTH from the secret words.
+The edit tools refuse text with `[REDACTED: ...]` that the file doesn't have, since writing it would replace the real value. A shell command can still write it.
+
 ## Consequences
 - The T14 attack tests pass; a `.env`, a command's output and an exported chat no longer carry the key.
 - **False positives and negatives are the price of shape matching.** A fixture key in a test file is hidden (and the

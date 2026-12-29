@@ -52,7 +52,7 @@ from opengo.context.rolling import describe as describe_roll
 from opengo.providers.base import ProviderError
 from opengo.providers.factory import DEFAULT_MODELS, PROVIDERS, key_host, key_var, list_models
 from opengo.security.permissions import CHANGES, MODE_HELP
-from opengo.security.redact import redacted
+from opengo.security.redact import is_code, redacted
 from opengo.security.taint import unfenced
 from opengo.session import Session
 from opengo.styles import load_styles
@@ -270,7 +270,7 @@ def file_json(ws: Workspace, path: str) -> dict:
         data = f.read(FILE_BYTES + 1)
     if b"\0" in data[:8000]:
         return {"path": ws.display(p), "binary": True}
-    return {"path": ws.display(p), "text": redacted(data[:FILE_BYTES].decode("utf-8", "replace")), "truncated": len(data) > FILE_BYTES}
+    return {"path": ws.display(p), "text": redacted(data[:FILE_BYTES].decode("utf-8", "replace"), is_code(p)), "truncated": len(data) > FILE_BYTES}
 
 
 class Question:

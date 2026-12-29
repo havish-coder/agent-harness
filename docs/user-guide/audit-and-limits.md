@@ -20,10 +20,16 @@ Slack and Stripe keys, JSON web tokens, `Authorization: Bearer ...`, passwords i
 (`DB_PASSWORD=...`, `"client_secret": "..."`). Values that merely *point* at a secret (`$KEY`,
 `os.environ["KEY"]`, `<your key>`) and short values (`TOKEN=1`) are left alone.
 
+**In a code file** (`.py`, `.js`, `.v`, `.go` and so on) a value without quotes is a variable, so `pass_count = pass_count + 1;` and
+`token = next_token` are shown. A quoted string (`password = "..."`), a comment, and `DB_PASSWORD=...` in an example are still hidden. In any other
+text (`.env`, YAML, shell scripts, what a command prints) an unquoted value is hidden, unless it repeats the whole name the way code does (`auth_state = auth_state_next;`).
+
 It's a filter on shapes, so it has limits:
 - A secret with no recognisable shape (a plain word used as a password, in a file with no hint) isn't caught.
 - Something that only *looks* like a secret is hidden: a fixture key in a test file. The model can't edit
-  a line it can't see, so an `edit_file` on a redacted line fails, and you make that edit yourself.
+  a line it can't see, so an edit with `[REDACTED: ...]` in it is refused (your real value stays in the file). The agent
+  works around that line, and you make that edit yourself.
+- In a code file, a password written without quotes outside a comment (in a docstring, say) isn't caught.
 - It applies to what **tools return**. What *you* type or paste into the prompt isn't changed.
 
 Exported chats (`/export`) go through the same filter. `"redact_secrets": false` in your user or local settings

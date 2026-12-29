@@ -6,7 +6,7 @@ isn't a file or folder in the workspace (an e-mail address, a decorator) is left
 """
 import re
 
-from opengo.security.redact import redacted
+from opengo.security.redact import is_code, redacted
 from opengo.tools.fs import read_lines
 from opengo.workspace import OutsideWorkspace, Workspace
 
@@ -34,11 +34,11 @@ def expand_mentions(text: str, ws: Workspace, only: str | None = None, redact: b
             blocks.append(f'<folder path="{ws.display(p)}">\n{listing}\n</folder>')
         else:
             try:
-                blocks.append(f'<file path="{ws.display(p)}">\n{read_lines(ws, rel)}\n</file>')
+                body = read_lines(ws, rel)
+                blocks.append(f'<file path="{ws.display(p)}">\n{redacted(body, is_code(p)) if redact else body}\n</file>')
             except (ValueError, OSError) as e:          # binary, unreadable: say so instead
                 blocks.append(f'<file path="{ws.display(p)}">\n(not attached: {e})\n</file>')
         attached.append(rel)
     if not blocks:
         return text, []
-    attachments = "\n".join(blocks)
-    return text + "\n\nThe user attached these with @ (already read; no need to read them again):\n" + (redacted(attachments) if redact else attachments), attached
+    return text + "\n\nThe user attached these with @ (already read; no need to read them again):\n" + "\n".join(blocks), attached

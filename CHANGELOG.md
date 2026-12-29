@@ -8,9 +8,13 @@ is below 1.0, minor releases may contain breaking changes.
 
 ## [Unreleased]
 
-## [0.11.1] - 2026-12-28
+## [0.11.1] - 2026-12-29
 
 ### Fixed
+- **The secret filter no longer hides ordinary code.** `pass_count = pass_count + 1;` looked like a password ("pass"), so the model got a line it couldn't
+  read and its edits of that line failed. In a code file an unquoted value is now shown as the variable it is; quoted strings, comments and everything in
+  `.env`, YAML and shell text are hidden as before. See [secrets](docs/user-guide/audit-and-limits.md#secrets-are-hidden-from-the-model).
+- The edit tools refuse to write `[REDACTED: ...]` into a file: the agent is told what it means and to work around that line.
 - With `nvidia` and `openrouter`, a model name without its maker works: `nemotron-3.5-super-vl-120b-a12b` is completed to
   `nvidia/nemotron-3.5-super-vl-120b-a12b` when exactly one model on the service's list fits. It used to be saved as typed, and every request failed with
   `404 page not found`.

@@ -35,7 +35,7 @@ from pathlib import Path
 from opengo import lockfile
 from opengo.context.micro import is_stub, make_stub
 from opengo.messages import Message, message_from_dict, message_to_dict
-from opengo.security.redact import redacted
+from opengo.security.redact import is_code, redacted
 
 FORMAT = 1
 TITLE_CHARS = 60
@@ -62,14 +62,14 @@ class ChatLocked(Exception):
     """The chat is open in another terminal (scale S5): two writers would interleave its log."""
 
 
-def scrub(value):
-    """Hide secrets in every string inside a JSON-like value."""
+def scrub(value, code: bool = False):
+    """Hide secrets in every string inside a JSON-like value (`code`: they are pieces of a program)."""
     if isinstance(value, str):
-        return redacted(value)
+        return redacted(value, code)
     if isinstance(value, dict):
-        return {k: scrub(v) for k, v in value.items()}
+        return {k: scrub(v, code) for k, v in value.items()}
     if isinstance(value, list):
-        return [scrub(v) for v in value]
+        return [scrub(v, code) for v in value]
     return value
 
 
@@ -121,6 +121,7 @@ class Chat:
     def __init__(self, path: Path, id: str, model: str, parent: str | None = None, title: str = ""):
         self.path, self.id, self.model, self.parent, self.title = path, id, model, parent, title
         self.holds = False
+        self.code_calls: set[str] = set()      # calls about a code file: their text is filtered as code
 
     def hold(self) -> bool:
         """Lock the chat for this terminal (scale S5): an OS lock on `<chat>.lock`, gone when the process dies. False: it is open elsewhere."""
@@ -151,9 +152,10 @@ class Chat:
 
     def message(self, m: Message) -> None:
         d = message_to_dict(m)
-        d["content"] = redacted(d["content"])
+        self.code_calls |= {c.id for c in m.tool_calls if is_code(c.arguments.get("path"))}
+        d["content"] = redacted(d["content"], m.role == "tool" and m.tool_call_id in self.code_calls)
         if "tool_calls" in d:
-            d["tool_calls"] = [{**c, "arguments": scrub(c["arguments"])} for c in d["tool_calls"]]
+            d["tool_calls"] = [{**c, "arguments": scrub(c["arguments"], c["id"] in self.code_calls)} for c in d["tool_calls"]]
         self.write({"t": "message", "at": now(), "m": d})
 
     def clear(self, ids: list[str]) -> None:

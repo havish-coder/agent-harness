@@ -40,7 +40,7 @@ from opengo.providers.base import (
     unloop,
 )
 from opengo.security.permissions import CHANGES, AskForChanges, Decision, Permissions
-from opengo.security.redact import redact
+from opengo.security.redact import is_code, redact
 from opengo.security.taint import fence
 from opengo.stuck import failure_signature
 from opengo.tools.base import EDIT_TOOLS, Tool
@@ -60,6 +60,7 @@ DENIED = ("The user denied this tool call, so it did not run. Do not try it agai
 PARENT_DENIED = ("The main agent denied this tool call, so it did not run. Do not try it again as it is: "
                  "change your work to meet the reason below, or report back why you can't.")
 REASON_CHARS = 500  # of the reason a "no" carries (upgrade U11)
+FILE_TOOLS = {"read_file", *EDIT_TOOLS}      # their result is the text of the one file named in `path` (grep may search a folder called `lib.js`)
 MAX_NUDGES = 2    # a model that finishes with work open is sent back at most this many times per request (Lesson 44)
 MAX_CONTINUES = 2  # a reply cut off by the output limit is continued at most this many times per request (upgrade U3)
 CUT_NOTE = ("[Note from the harness: your reply was cut off by the output limit. "
@@ -672,7 +673,7 @@ class Agent:
         """Replace secrets in a tool result before anyone, the model included, reads it (Lesson 34)."""
         if not self.redact_results:
             return result
-        found = redact(result)
+        found = redact(result, call.name in FILE_TOOLS and is_code(call.arguments.get("path")))
         if found.count:
             self.on_event("redacted", (call, found.found))
         return found.text
