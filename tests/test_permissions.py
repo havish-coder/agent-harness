@@ -187,14 +187,15 @@ def test_rules_see_the_resolved_path(ws, tools):
 
 
 def test_always_for_a_command_is_literal(ws, tools):
-    """Answering "always" to `rm *.pyc` must not allow `rm *.pyc && rm -rf /` or `rm everything.pyc`."""
+    """Answering "always" to `rm *.pyc` must not allow `rm *.pyc && rm -rf src` or `rm everything.pyc`."""
     perms = Permissions(ws)
     d = decide(perms, tools, "run_shell", command="rm *.pyc")
     assert d.remember == Rule("allow", "run_shell", "rm *.pyc", "session", exact=True)
     perms.remember(d.remember)
     assert decide(perms, tools, "run_shell", command="rm *.pyc").action == "allow"
     assert decide(perms, tools, "run_shell", command="rm everything.pyc").action == "ask"
-    assert decide(perms, tools, "run_shell", command="rm *.pyc && rm -rf /").action == "ask"
+    assert decide(perms, tools, "run_shell", command="rm *.pyc && rm -rf src").action == "ask"
+    assert decide(perms, tools, "run_shell", command="rm *.pyc && rm -rf /").action == "deny"          # ADR 0085: in no mode
 
 
 def test_always_for_a_file_tool_allows_the_tool(ws, tools):

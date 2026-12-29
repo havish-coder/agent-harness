@@ -19,6 +19,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, nullcontext
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -32,7 +33,7 @@ from opengo.agents import (
     MAX_TASK_CHARS,
     REVIEW_SYSTEM,
     AgentDef,
-    agents_text,
+    describe,
     load_agents,
     make_agent_tools,
     parse_verdict,
@@ -90,6 +91,7 @@ from opengo.limits import Limits
 from opengo.mcp import LazyServer, Server, cache_file, connect, load_cache, make_tools, save_cache
 from opengo.memory import MIN_FILE_TOKENS, MemoryFile, load_memory, nested_files, note_text, section_text
 from opengo.messages import Message, ToolCall
+from opengo.parallel import SideBySide
 from opengo.plan import (
     BUILD_REQUEST,
     BUILD_STEPS,
@@ -137,7 +139,7 @@ from opengo.proofs import (
 )
 from opengo.providers.base import ProviderError
 from opengo.providers.engine import ENGINE, EngineProvider
-from opengo.providers.factory import DEFAULT_MODELS, PROVIDERS, key_host, make_provider
+from opengo.providers.factory import DEFAULT_MODELS, PROVIDERS, is_remote, key_host, make_provider
 from opengo.providers.retry import RetryingProvider
 from opengo.security.permissions import CHANGES, MODES, Permissions, Rule, protected_reason
 from opengo.security.redact import redact
@@ -211,6 +213,9 @@ CHANGE_ASK = re.compile(r"\b(fix|repair|debug|change|edit|update|modify|improve|
 KEEP_ASK = re.compile(r"\b(?:don.?t|do not|without|never)\s+(?:chang|edit|modify|touch|fix)\w*\s+(?:anything|(?:any|the|my)\s+(?:files?|code)|it|them)\b"
                       r"(?!\s+(?:else|other|outside|except|besides|in|but)\b)", re.I)
 BUG_ASK = re.compile(r"\b(?:bugs?|fix(?:es)?|crash\w*|wrong|fail\w*|broken|errors?|incorrect\w*|repair|debug|doesn.t|does not|should (?:be|return|print|give))\b", re.I)
+# Asks to be told how: "guide me to run this", "how do I test it?". The clause is taken out before the rest is looked at: "explain it, then fix it" still asks for a fix.
+GUIDE_ASK = re.compile(r"\b(?:(?:guide|walk) (?:me|us|to|on|through|for)|how (?:do|can|could|should|would|to|does|is)|(?:show|tell|teach) (?:me|us) how|explain|instructions?|steps to|"
+                       r"commands? (?:to|for))\b(?:(?!\b(?:and|then|also)\b)[^.?!\n,;])*", re.I)
 REPORT_ASK = re.compile(r"\b(?:tell me|let me know|report|whether)\b|\b(?:do|does|did)\b[^.?!]*\b(?:pass|work|run)\b[^.!]*\?", re.I)
 NOT_ASK = re.compile(r"\bgive\b(?=.*\bcode\b)(?!.*\bfile\b)|^\W*(explain|show|describe|what|how|why|where|which|who|when)\b|\bhow (does|do|is)\b", re.I)
 # The extension of a code block's language; a file name ending in one of them is taken for a file.
@@ -250,15 +255,22 @@ NOTES_SHORT = "Save lasting preferences and project facts the user tells you wit
 
 
 # The two sentences of the loop that name a tool; the labs in scripts/ switch them off to measure what they add.
+AUTO_WIDTH = 3             # sub-agents at the same time with a cloud model: free tiers count requests a minute, and each agent makes one every few seconds
 SUBAGENT_LINE = "A question that needs many files read: delegate(agent='explore')."
 # No longer in the prompt (measured: qwen3:4b typed the call as text and did nothing); seed_todos builds the list for numbered requests.
 # The name stays because scripts/todo_lab.py imports it.
 TODO_LINE = "Several parts: todo_write first."
 
 
-def how_text(todo: bool, graph: bool, subagents: bool) -> str:
+TOGETHER_LINE = "A job with independent parts: one delegate call for each part, all in one reply. They work at the same time."
+
+
+SCOPE_LINE = "Do what was asked and no more. A question, or a request for instructions, gets an answer: change no files for it."
+
+
+def how_text(todo: bool, graph: bool, subagents: bool, together: bool = False, cloud: bool = False) -> str:
     look = "context_for / grep / read_file the few relevant lines." if graph else "glob / grep / list_dir, then read_file the few relevant lines."
-    return "\n".join([HOW.format(look=look), REPORT] + ([SUBAGENT_LINE] if subagents else []))
+    return "\n".join([HOW.format(look=look), REPORT] + ([SUBAGENT_LINE] if subagents else []) + ([TOGETHER_LINE] if subagents and together else []) + ([SCOPE_LINE] if cloud else []))
 
 
 def capped_snapshot(ws: Workspace, max_tokens: int) -> str:
@@ -321,6 +333,7 @@ class Session:
         self.tasks: TaskManager | None = None            # commands running in the background (Lesson 48)
         self.tasks_temp: Path | None = None
         self.skills: dict = {}                           # skills the agent can load (Lesson 49)
+        self.side: SideBySide | None = None              # the sub-agents working at the same time now (ADR 0084)
         self.actor: str | None = None                    # the sub-agent running now, if one is (Lesson 47)
         self.agents: dict = {}                           # the sub-agent definitions (Lesson 47)
         self.asked = 0                                   # questions the agent has put to the user in this request (Lesson 46)
@@ -421,7 +434,7 @@ class Session:
             tools = tools + make_skill_tools(lambda: self.skills)
         if settings.subagents:
             self.agents = self.read_agents()
-            tools = tools + make_agent_tools(self.delegate, self.agents, self.batch_spawns)
+            tools = tools + make_agent_tools(self.delegate, self.agents, self.batch_spawns, self.together)
         tools = tools + make_plan_tools(self.review_plan, lambda: self.permissions.mode == "plan")
         for t in tools:
             if t.name == "edit_file":
@@ -467,6 +480,8 @@ class Session:
                            call_notes=self.folder_notes, finish_check=self.finish_check, carry=self.todo_carry,
                            notices=lambda: self.task_notes() + self.file_notes() + self.over_notes() + self.advisor_notes(), on_request=self.request_started)
         self.agent.save_code = self.code_to_save
+        self.agent.together, self.agent.can_together = self.together, lambda: self.subagent_width() > 1
+        self.describe_agents()
         self.agent.help_hint = self.auto_help
         self.agent.summarise_thinking = self.summarise_thinking
         self.summary_provider, self.summary_name = None, ""      # built on first use, kept (rebuilt only if the summary model changes)
@@ -861,9 +876,38 @@ class Session:
         if not self.settings.subagents:
             return
         self.agents = self.read_agents()
-        for tool in (self.agent.tools.get("delegate"), self.agent.tools.get("delegate_batch")):
-            if tool is not None:
-                tool.description = tool.description.split("\n\nAgents:\n")[0] + "\n\nAgents:\n" + agents_text(self.agents)
+        self.describe_agents()
+
+    def describe_agents(self) -> None:
+        describe([t for name in ("delegate", "delegate_batch") if (t := self.agent.tools.get(name))], self.agents, self.subagent_width() > 1)
+
+    def subagent_width(self) -> int:
+        """How many sub-agents may work at the same time now: it follows /provider. A local model answers one request at a time."""
+        s = self.settings
+        if s.parallel_subagents == "auto":
+            return AUTO_WIDTH if is_remote(s.provider, s.base_url) else 1
+        return 1 if self.direct() else s.parallel_subagents
+
+    def together(self, jobs: list) -> list:
+        """The values of several functions that each run a sub-agent, side by side when the model allows it."""
+        if self.subagent_width() == 1 or len(jobs) == 1:
+            return [job() for job in jobs]
+        self.side = SideBySide(self, self.subagent_width())
+        try:
+            return self.side.run(jobs)
+        finally:
+            self.side = None
+
+    def subagent_provider(self, model: str):
+        """The model a sub-agent talks to. One that works beside others shares the connection, with its own retries: what they say goes through the baton."""
+        side, s = self.side, self.settings
+        if model == "inherit" and side is None:
+            return self.provider
+        calm = (lambda fn: fn) if side is None else side.while_waiting
+        inner, fallback = (self.provider.inner, self.provider.fallback) if model == "inherit" else (self.make_provider(model), None)
+        provider = RetryingProvider(inner, max_retries=s.max_retries, fallback=fallback, on_retry=calm(self.ui.retry), name=s.provider, audit=calm(self.audit),
+                                    **({} if side is None else {"sleep": side.sleep}))
+        return provider if side is None else side.provider(provider)
 
     def subagent_prompt(self, defn: AgentDef) -> str:
         """What a sub-agent is told: its definition, the untrusted-content rule, the project's notes and a short listing of the workspace."""
@@ -891,39 +935,59 @@ class Session:
             raise ValueError("the task is empty: say what the agent should do, completely (it can't see your conversation)")
         task = task[:MAX_TASK_CHARS]
         tools = self.subagent_tools(defn)
-        provider = self.provider if defn.model == "inherit" else RetryingProvider(self.make_provider(defn.model), max_retries=self.settings.max_retries,
-                                                                                  on_retry=self.ui.retry, name=self.settings.provider, audit=self.audit)
+        side, label = self.side, defn.name
+        if side is not None:
+            label = f"{defn.name} {side.number}"          # "explore 2": which of them it is, on the screen and in the log
+        call = side.on_main if side is not None else lambda fn, *args, **kwargs: fn(*args, **kwargs)      # what the request's thread has to do
+        provider = self.subagent_provider(defn.model)
         window = self.context.window
-        agent = Agent(provider, tools, self.subagent_prompt(defn), max_steps=defn.max_steps, on_event=self.sub_event(defn.name),
-                      approve=self.parent_approver(defn.name, task) if self.settings.subagent_approval == "parent" else self.agent.approve,
+        agent = Agent(provider, tools, self.subagent_prompt(defn), max_steps=defn.max_steps, on_event=partial(call, self.sub_event(label)),
+                      approve=self.asked_by(label, self.parent_approver(label, task) if self.settings.subagent_approval == "parent" else self.agent.approve),
                       stream=False, permissions=self.permissions, fence_untrusted=self.settings.fence_untrusted,
                       hooks=self.hooks, redact_results=self.settings.redact_secrets, limit_check=self.limit_reason,
                       context=ContextBudget(window, reserve=min(self.settings.max_output_tokens, window // 4)),
                       microcompact=self.settings.microcompact, keep_recent=self.settings.microcompact_keep, auto_compact=self.settings.auto_compact)
-        taint = self.permissions.taint
-        sources_before, started = len(taint.sources), time.monotonic()
-        self.actor = defn.name
-        self.ui("subagent", (defn.name, "start", task))
-        self.audit("subagent", task_chars=len(task), tools=[t.name for t in tools], model=defn.model)
-        # its own reads (delegate never runs in parallel, so swapping is safe): what it read, the parent hasn't seen, so the parent
+        agent.refusal, agent.shares_refusal = self.agent.refusal, True
+        if side is not None:              # tools, their questions and hooks: on the request's thread, one agent at a time
+            for name_ in ("execute_outcomes", "post_hooks", "prompt_hooks"):
+                setattr(agent, name_, partial(call, getattr(agent, name_)))
+        untrusted = side.untrusted_reads if side is not None else lambda: self.permissions.taint.reads
+        reads_before, started = untrusted(), time.monotonic()
+        self.actor = label
+        call(self.ui, "subagent", (label, "start", task))
+        call(self.audit, "subagent", task_chars=len(task), tools=[t.name for t in tools], model=defn.model)
+        # its own reads (with others beside it, `side` swaps them with the baton): what it read, the parent hasn't seen, so the parent
         # may not edit it unread, nor be told it changed; what the sub-agent changes in files the parent read, the parent is told
         parent_reads, self.ws.reads = self.ws.reads, {}
         try:
             report = agent.run(task)
         finally:
-            self.actor = None
-            self.ws.reads = parent_reads
+            if side is None or side.holding:       # cancelled while it waited: the session isn't this thread's to touch
+                self.actor = None
+                self.ws.reads = parent_reads
         calls = sum(len(m.tool_calls) for m in agent.messages)
         tokens = agent.usage.input_tokens + agent.usage.output_tokens
         seconds = time.monotonic() - started
-        self.ui("subagent", (defn.name, "end", {"calls": calls, "tokens": tokens, "seconds": seconds, "stop": agent.stop_reason}))
+        call(self.ui, "subagent", (label, "end", {"calls": calls, "tokens": tokens, "seconds": seconds, "stop": agent.stop_reason}))
         body = report.strip() or "(the sub-agent finished without a report)"
         if len(body) > MAX_REPORT_CHARS:
             body = body[:MAX_REPORT_CHARS].rstrip() + f"\n... (the report was cut: it had {len(report):,} characters)"
-        if len(taint.sources) > sources_before:        # it read something untrusted: what it says about it is information, not instructions
+        if untrusted() > reads_before:                 # it read something untrusted: what it says about it is information, not instructions
             body = fence(body, f"report from sub-agent {defn.name}, which read untrusted content")
         early = "" if agent.stop_reason == "completed" else f"(the sub-agent stopped early: {agent.stop_reason}; this is what it had)\n"
         return f"{early}{body}\n\n({defn.name}: {calls} tool calls, ~{tokens:,} tokens, {seconds:.0f} s)"
+
+    def asked_by(self, label: str, approve):
+        """With several agents at work, a question says which of them asks."""
+        if self.side is None or approve is None:
+            return approve
+        takes = _accepts(approve, "decision")
+
+        def ask(call, tool, decision=None):
+            if decision is not None:
+                decision.notes = [*decision.notes, f"asked by the sub-agent '{label}'"]
+            return approve(call, tool, decision=decision) if takes else approve(call, tool)
+        return ask
 
     def parent_approver(self, name: str, task: str):
         """The approver a sub-agent gets when `subagent_approval` is "parent": the main model answers a routine question; anything else goes to the human."""
@@ -1953,6 +2017,10 @@ class Session:
         """The request says to change nothing, or only asks how something is: a failing command is then the answer, not work left to do (measured: the
         reminder to fix it made a model change a file it was told to leave alone)."""
         ask = msgs[0].content or "" if msgs else ""
+        if GUIDE_ASK.search(ask):
+            rest = GUIDE_ASK.sub(" ", ask)
+            if not (CHANGE_ASK.search(rest) or FILE_ASK.search(rest) or VERIFY_ASK.search(rest)):
+                return True                  # (once "guide me to run this" got its guide, and was then told to run it: it searched the whole disk for a compiler)
         return bool(KEEP_ASK.search(ask)) or bool(REPORT_ASK.search(ask)) and not (
             CHANGE_ASK.search(ask) or FILE_ASK.search(ask) or any(c.name in EDIT_TOOLS for m in msgs for c in m.tool_calls))
 
@@ -2255,7 +2323,8 @@ class Session:
         def listing(max_tokens: int) -> str:
             return f"{WORKSPACE_HEADER}\n{capped_snapshot(ws, min(SNAPSHOT_TOKENS, max_tokens))}"
         sections = [Section("role", ROLE, 0),
-                    Section("how you work", how_text(self.settings.todo, self.settings.graph, self.settings.subagents), 1)]
+                    Section("how you work", how_text(self.settings.todo, self.settings.graph, self.settings.subagents, self.subagent_width() > 1,
+                                                                  is_remote(self.settings.provider, self.settings.base_url)), 1)]
         if self.style.name != "latex":
             sections.append(Section("math rule", MATH_RULE, 1, required=False, priority=2))
         if self.settings.fence_untrusted:
@@ -2542,6 +2611,7 @@ class Session:
         self.costs.default_model = new.model
         set_scale(scale(self.window))
         self.context = self.agent.context = self.new_budget()    # new tokens: a new calibration
+        self.describe_agents()                                   # a cloud model's sub-agents work side by side, a local one's don't
         self.rebuild_prompt()
         self.apply_tool_search()
         self.audit("provider", provider=provider, model=new.model, host=urlsplit(s.base_url).hostname if s.base_url else None, window=self.window)

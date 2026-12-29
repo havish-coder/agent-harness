@@ -1,6 +1,6 @@
 # 0045. Sub-agents share the parent's permissions, taint and limits, and not its conversation
 
-- **Status:** Accepted
+- **Status:** Accepted (sub-agents one after another: amended by [0084](0084-sub-agents-work-side-by-side-on-a-cloud-model.md))
 - **Date:** 2026-10-07
 
 ## Context

@@ -1,6 +1,6 @@
 # 0080. A batch of sub-agent jobs runs in turn, and each answer is checked against its schema
 
-- **Status:** Accepted
+- **Status:** Accepted (the jobs of a batch work side by side on a cloud model since [0084](0084-sub-agents-work-side-by-side-on-a-cloud-model.md))
 - **Date:** 2026-12-20
 
 ## Context

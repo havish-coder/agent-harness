@@ -35,7 +35,7 @@ def read_env(id="1"):
 def test_the_model_and_the_screen_see_the_file_without_its_secrets(ws):
     provider = ScriptedProvider([tool_calls(read_env()), text("done")])
     events = []
-    Agent(provider, default_tools(ws), "s", stream=False, redact_results=True, permissions=Permissions(ws),
+    Agent(provider, default_tools(ws), "s", stream=False, redact_results=True, permissions=Permissions(ws), approve=lambda call, tool: True,
           on_event=lambda k, d: events.append((k, d))).run("go")
     seen = [m.content for m in provider.requests[-1][0] if m.role == "tool"][0]
     assert KEY not in seen and "ANTHROPIC_API_KEY=[REDACTED: api key]" in seen and "DEBUG=1" in seen
@@ -47,7 +47,7 @@ def test_the_model_and_the_screen_see_the_file_without_its_secrets(ws):
 
 def test_redaction_is_off_unless_asked_for(ws):
     provider = ScriptedProvider([tool_calls(read_env()), text("done")])
-    Agent(provider, default_tools(ws), "s", stream=False, permissions=Permissions(ws)).run("go")
+    Agent(provider, default_tools(ws), "s", stream=False, permissions=Permissions(ws), approve=lambda call, tool: True).run("go")
     assert KEY in [m.content for m in provider.requests[-1][0] if m.role == "tool"][0]
 
 
@@ -95,7 +95,7 @@ def scripted_session(ws, replies, settings=None, approver=None):
 
 def test_a_chat_leaves_a_readable_audit_trail_without_secrets(home, ws):
     session = scripted_session(ws, [tool_calls(read_env("a"), ToolCall("b", "write_file", {"path": "x.txt", "content": f"k={KEY}"})),
-                                    text("done")], approver=lambda call, tool, decision=None: False)
+                                    text("done")], approver=lambda call, tool, decision=None: call.name == "read_file")
     session.agent.run("go")
     session.close()
     log = entries(session)
@@ -104,7 +104,7 @@ def test_a_chat_leaves_a_readable_audit_trail_without_secrets(home, ws):
     assert {"decision", "result", "redacted", "user_denied", "model"} <= set(kinds)
     assert all(e["session"] == session.session_id for e in log)
     decisions = {e["tool"]: e for e in log if e["kind"] == "decision"}
-    assert decisions["read_file"]["subject"] == ".env" and decisions["read_file"]["action"] == "allow"
+    assert decisions["read_file"]["subject"] == ".env" and decisions["read_file"]["action"] == "ask"
     assert decisions["write_file"]["subject"] == "x.txt" and decisions["write_file"]["action"] == "ask"
     assert next(e for e in log if e["kind"] == "redacted")["kinds"] == ["api key"]
     assert KEY not in session.audit_log.path.read_text(encoding="utf-8")

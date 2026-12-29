@@ -420,7 +420,9 @@ def _agents(session, args):
     if not session.settings.subagents:
         return "sub-agents are off (the subagents setting)"
     rows = [f"{a.name:<12} {a.tools:<10} {a.source:<9} {a.description}" for a in session.agents.values()]
-    return "\n".join(rows)
+    n = session.subagent_width()
+    how = f"up to {n} work at the same time" if n > 1 else "they work one after another"
+    return "\n".join([*rows, f"{how} (the parallel_subagents setting: {session.settings.parallel_subagents})"])
 
 
 def _todo(session, args):

@@ -131,7 +131,7 @@ class PlainUI:
                 print(f"{CYAN}  ↳ {name}: {info[:100]}{RESET}")
             elif what == "tool_call":
                 args = ", ".join(f"{k}={v!r}" for k, v in info.arguments.items())
-                print(f"{DIM}      · {info.name}({args[:80]}){RESET}")
+                print(f"{DIM}      · {name + ': ' if ' ' in name else ''}{info.name}({args[:80]}){RESET}")
             else:
                 print(f"{DIM}  ↳ {name} finished: {info['calls']} tool calls, ~{info['tokens']:,} tokens, {info['seconds']:.0f} s{RESET}")
         elif kind == "nudge":
@@ -271,7 +271,7 @@ class PlainApprover:
                 print(f"{DIM}    (no preview: {e}){RESET}")
 
     def ask(self, always: str | None) -> str:
-        options = "[y]es / [n]o (n: why)" + (f" / [a]lways allow {always} (this session)" if always else "")
+        options = "[y]es / [n]o, stop (n: why = no, do this instead)" + (f" / [a]lways allow {always} (this session)" if always else "")
         return input(f"{YELLOW}    allow? {options}: {RESET}")
 
     def __call__(self, call, tool, decision=None) -> bool | str | tuple[str, str]:

@@ -90,3 +90,5 @@ Copy [the template](template.md) to `NNNN-short-title.md` with the next number.
 | [0081](0081-the-harness-proves-a-fix-with-the-test-that-failed.md) | The harness proves a fix with the test that failed | Accepted |
 | [0082](0082-the-interface-is-drawn-as-a-game-of-go.md) | The interface is drawn as a game of Go | Accepted |
 | [0083](0083-web-search-asks-several-services-in-turn.md) | Web search asks several services in turn | Accepted |
+| [0084](0084-sub-agents-work-side-by-side-on-a-cloud-model.md) | Sub-agents work side by side on a cloud model, and only their waiting overlaps | Accepted |
+| [0085](0085-some-commands-never-run-and-a-no-ends-the-asking.md) | Some commands never run, a question says what a command reaches, and a no ends the asking | Accepted |

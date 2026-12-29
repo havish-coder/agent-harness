@@ -3,6 +3,7 @@
 API keys come from environment variables, never from command-line flags (which end up in
 shell history and process listings) or committed files. Lesson 20 adds config files.
 """
+import ipaddress
 import os
 from urllib.parse import urlsplit
 
@@ -43,6 +44,17 @@ class KeyHostError(ProviderError):
     def __init__(self, var: str, host: str):
         super().__init__(f"your {var} is not sent to {host}: it isn't this provider's own server (confirm that host to send it)")
         self.host = host
+
+
+def is_remote(provider: str, base_url: str | None) -> bool:
+    """Whether the model runs on someone else's servers, by the address and not the provider's name: LM Studio and an OpenAI-compatible server
+    on this computer or your network have one GPU, which gains nothing from several requests at once."""
+    url = base_url or (ANTHROPIC_URL if provider == "anthropic" else OPENAI_COMPATIBLE.get(provider, ("",))[0])
+    host = urlsplit(url).hostname or ""
+    try:
+        return ipaddress.ip_address(host).is_global
+    except ValueError:                       # a name: `gpu-box` and `gpu.local` are yours
+        return "." in host and not host.endswith((".local", ".lan", ".internal", ".home", ".localhost"))
 
 
 def key_host(provider: str, base_url: str | None) -> str | None:

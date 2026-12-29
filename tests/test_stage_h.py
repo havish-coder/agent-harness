@@ -51,7 +51,7 @@ def test_the_setting_exists_and_is_off():
 
 def test_a_yes_gives_one_build_request_and_the_todo_list_with_no_split(tmp_path, monkeypatch):
     s = build(tmp_path, monkeypatch)
-    limit = s.agent.max_steps
+    limit = s.agent.max_steps = 20      # a small limit of yours is raised for the build, and comes back
     propose(s)
     result = [m.content for m in s.agent.messages if m.role == "tool"][0]
     assert BUILD_REQUEST[:30] in result and "one at a time" not in result and "todo list has one item per plan point" in result and "harness_help" in result

@@ -10,6 +10,7 @@ import re
 import secrets
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from typing import Any
 
 from opengo.advisor import PREFIX as ADVISOR_PREFIX
@@ -57,6 +58,8 @@ Approver = Callable[..., bool | str | tuple[str, str]]
 
 DENIED = ("The user denied this tool call, so it did not run. Do not try it again. "
           "Ask the user what they want to do instead.")
+SAID_NO = ("The user said no earlier in this request, so nothing more that needs their yes runs until they write again. Don't look for another way. "
+           "Finish now: say what you have, what you needed and why, and let them choose.")
 PARENT_DENIED = ("The main agent denied this tool call, so it did not run. Do not try it again as it is: "
                  "change your work to meet the reason below, or report back why you can't.")
 REASON_CHARS = 500  # of the reason a "no" carries (upgrade U11)
@@ -170,6 +173,9 @@ class Agent:
         self.summarise_thinking: Callable[[str], str] | None = None       # the session's summary of a cut-off reply's reasoning (stage G-e)
         self.help_hint: Callable[[], str] | None = None       # the playbook, added to a result when the same failure comes back (stage H)
         self.save_code: Callable[[str], list[ToolCall]] | None = None   # the write_file calls for code a reply shows but doesn't save (follow-up F4)
+        self.refusal, self.shares_refusal = {"no": False}, False      # a plain "no" ends the asking for this request; sub-agents share their parent's
+        self.together: Callable[[list], list] | None = None      # runs several sub-agents at the same time (the session's), and ...
+        self.can_together: Callable[[], bool] = lambda: False    # ... whether it may now: a local model takes one at a time (ADR 0084)
         self.finish_check = finish_check   # says what is still open when the model tries to finish; the agent asks it to carry on (Lesson 44)
         self.on_request = on_request       # looks at a new request and may add a note to it (the todo list from numbered items, Lesson 44)
         self.notices = notices             # things that happened while the model was busy (a background task ended), said between steps (Lesson 48)
@@ -241,6 +247,8 @@ class Agent:
                 self.on_event("rolling", roll)     # what the background job did while you were away
             self.roll_over()                   # long conversation, digests ready: start from them, not the whole history (scale S4)
         self.turn_start = len(self.messages)
+        if not self.shares_refusal:
+            self.refusal["no"] = False
         self.nudges, self.continues, self.denied, self.searches, self.loops = 0, 0, False, 0, 0
         parts: list[str] = []                    # the text of replies that were cut off, in order (upgrade U3)
         self.changes_started = False     # a call that changes things has begun in this request: an interruption must not forget it (upgrade B2)
@@ -659,11 +667,13 @@ class Agent:
         Order is kept, so a write between two reads still happens after the first read and
         before the second (the model may depend on that).
         """
-        groups: list[tuple[bool, list[ToolCall]]] = []   # (all safe?, calls)
+        groups: list[tuple[bool | str, list[ToolCall]]] = []   # (all safe?, calls); "agents": sub-agents that may work side by side
         for call in calls:
             tool = self.tools.get(call.name)
             safe = tool is not None and tool.is_concurrency_safe(call.arguments)
-            if safe and groups and groups[-1][0]:
+            if call.name == "delegate" and tool is not None and self.can_together():
+                safe = "agents"
+            if safe and groups and groups[-1][0] == safe:
                 groups[-1][1].append(call)       # join the running batch of safe calls
             else:
                 groups.append((safe, [call]))    # start a new batch (an unsafe call is always alone)
@@ -707,6 +717,9 @@ class Agent:
         if len(runnable) == 1:
             i, tool, call = runnable[0]
             results[i] = self.tools.invoke(tool, call.arguments)
+        elif runnable and runnable[0][1].name == "delegate":
+            for (i, _, _), text in zip(runnable, self.together([partial(self.tools.invoke, tool, call.arguments) for _, tool, call in runnable]), strict=True):
+                results[i] = text
         elif runnable:
             with ThreadPoolExecutor(max_workers=min(MAX_PARALLEL, len(runnable))) as pool:
                 done = pool.map(lambda r: self.tools.invoke(r[1], r[2].arguments), runnable)
@@ -743,6 +756,9 @@ class Agent:
                               "don't try another way: tell the user.")
             return None, (f"Error: not allowed: {decision.reason}. Don't try this again another way; "
                           "if it's needed, ask the user.")
+        if decision.action == "ask" and self.refusal["no"]:
+            self.on_event("tool_refused", (call, "you said no earlier in this request"))
+            return None, SAID_NO
         if decision.action == "ask":
             answer = self.ask_user(call, tool, decision)
             if answer is None:
@@ -756,7 +772,7 @@ class Agent:
                 who = answer[2] if len(answer) > 2 else "user"     # a parent's review says "main agent" (`subagent_approval`)
                 return None, (DENIED if who == "user" else PARENT_DENIED) + (f" The {who} said: {reason}" if reason else "")
             if not answer:
-                self.denied = True
+                self.denied = self.refusal["no"] = True
                 self.on_event("tool_denied", call)
                 return None, DENIED
             self.on_event("tool_approved", (call, answer))

@@ -11,6 +11,22 @@ import os
 from pathlib import Path
 
 FILE = "trusted-folders.json"
+PROJECT_FILES = (".git", "package.json", "pyproject.toml", "requirements.txt", "Cargo.toml", "go.mod", "pom.xml", "CMakeLists.txt", ".env")
+CATCH_ALLS = {"desktop", "documents", "downloads"}
+
+
+def projects_in(folder: Path) -> list[str]:
+    """The projects side by side in this folder, when it is a place that holds projects and not one of them; else []. The agent reads everything
+    in the folder it starts in without asking, so `C:\\Desktop` gives it all of them."""
+    folder = Path(folder)
+    try:
+        if any((folder / name).exists() for name in PROJECT_FILES):
+            return []
+        kids = sorted(d for d in folder.iterdir() if d.is_dir() and not d.name.startswith("."))[:200]
+        found = [d.name for d in kids if any((d / name).exists() for name in PROJECT_FILES)]
+    except OSError:
+        return []
+    return found if len(found) >= (1 if folder.name.casefold() in CATCH_ALLS else 3) else []
 
 
 def key(folder: Path) -> str:

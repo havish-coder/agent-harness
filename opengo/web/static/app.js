@@ -51,7 +51,7 @@ let stream = null;                 // the reply being streamed: {box, body, text
 let lastStreamed = null;           // the reply streamed last: the final answer usually repeats it
 let thinking = null;
 let busy = false;
-let currentAgent = null;           // the graph node of a sub-agent at work
+let working = {};                  // the sub-agents at work: name -> graph node (several with a cloud model)
 let modelName = "";                // named on the agent's messages
 let shellRuns = 0;                 // run_shell calls still waiting for their result: a warning or error meanwhile is about a command
 let verdict = null;                // whether the fix is proved, held until the answer it belongs to
@@ -198,7 +198,7 @@ function notRun(e, live) {
 
 // --- questions from the agent: an approval, a choice, or text; the first page to answer wins -------------------------------------------
 const cards = new Map();           // question id -> {card, payload}
-const RISKY = /^(deletes|rewrites|overwrites|runs as administrator)/;
+const RISKY = /^(deletes|rewrites|overwrites|runs as administrator|changes files outside)/;
 function diffView(text) {
   const pre = el("pre", "diff");
   for (const line of text.split("\n")) {
@@ -236,7 +236,9 @@ function question(e) {
     why.placeholder = "No, do this instead: …";
     why.setAttribute("aria-label", "No, do this instead");
     why.maxLength = 500;
-    no = choiceButton(buttons, "No", "no", e.id, "no", why);
+    no = choiceButton(buttons, "No, stop", "no", e.id, "no", why);
+    no.title = "Nothing more that needs your yes runs in this request";
+    why.addEventListener("input", () => { no.textContent = why.value.trim() ? "No, do this" : "No, stop"; });
     why.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && why.value.trim()) { ev.preventDefault(); no.click(); } });
     graph.setStatus(e.call_id, "waiting");
     const call = calls.get(e.call_id);
@@ -357,7 +359,8 @@ function show(e, live = true) {
         menu.all = null;                     // a /plugin command may have brought new commands
         if (verdict) showVerdict(verdict);   // the request ended without an answer to put it under
         endThought();
-        currentAgent = stream = verdict = null;
+        working = {};
+        stream = verdict = null;
         refreshState();                      // the chat's title, the background commands
         if (!$("journal").classList.contains("hidden")) journal();
       }
@@ -449,21 +452,24 @@ function show(e, live = true) {
       break;
     case "subagent": {
       if (e.what === "start") {
-        const parent = [...calls.entries()].reverse().find(([, c]) => c.name === "delegate");
+        const made = [...calls.entries()].reverse().filter(([, c]) => c.name === "delegate" || c.name === "delegate_batch");
+        const parent = made.find(([, c]) => String(c.args.task || "").trim().slice(0, 2000) === e.info) || made[0];      // of several, the one with its task
         agents += 1;
-        currentAgent = graph.add("agent-" + agents, "agent", e.name, parent ? parent[0] : request && request.node.id, `${e.name}: ${e.info}`);
-        if (request) request.nodes.push(currentAgent.id);
+        const node = working[e.name] = graph.add("agent-" + agents, "agent", e.name, parent ? parent[0] : request && request.node.id, `${e.name}: ${e.info}`);
+        if (request) request.nodes.push(node.id);
         chatItem(el("div", "sub", `${e.name}: ${short(String(e.info), 140)}`));
         logLine("tool", `${e.name} started`, live);
       } else if (e.what === "tool_call") {
         const [, subject] = subjectOf(e.info.args || {});
-        graph.add("sub-" + e.info.id + "-" + graph.nodes.length, "tool", e.info.name, currentAgent && currentAgent.id, `${e.info.name} ${subject}`);
+        const node = working[e.name];
+        graph.add(`sub-${node ? node.id : ""}-${e.info.id}-${graph.nodes.length}`, "tool", e.info.name, node && node.id, `${e.info.name} ${subject}`);
         logLine("dim", `  ${e.name}: ${e.info.name} ${short(subject, 50)}`, live);
       } else {
-        if (currentAgent) graph.setStatus(currentAgent.id, e.info.stop === "completed" ? "ok" : "error");
-        for (const n of graph.nodes) if (n.id.startsWith("sub-") && n.status === "running") graph.setStatus(n.id, "ok");
+        const node = working[e.name];
+        if (node) graph.setStatus(node.id, e.info.stop === "completed" ? "ok" : "error");
+        for (const n of graph.nodes) if (n.id.startsWith(`sub-${node ? node.id : ""}-`) && n.status === "running") graph.setStatus(n.id, "ok");
         chatItem(el("div", "sub", `${e.name} finished: ${e.info.calls} tool calls, ~${e.info.tokens.toLocaleString()} tokens, ${Math.round(e.info.seconds)} s`));
-        currentAgent = null;
+        delete working[e.name];
       }
       break;
     }

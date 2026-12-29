@@ -3,11 +3,12 @@
 One function, `Permissions.decide()`, answers for every call, in a fixed order where the
 strictest answer can't be overridden by a later, looser one:
 
+    0. what erases the computer        → deny   (in every mode, whatever the rules say: ADR 0085)
     1. deny rules                      → deny   (always win, in every mode)
     2. protected paths, ask rules      → ask    (even in bypass mode, even with allow rules)
     3. the mode                        → plan: deny changes · bypass: allow · accept-edits: allow file edits
     4. allow rules                     → allow
-    5. read-only tools                 → allow
+    5. read-only tools                 → allow  (a file that usually holds passwords or keys: ask)
     6. anything else                   → ask
 
 Rules look like `run_shell`, `run_shell(python -m pytest*)` or `edit_file(src/**)`: a tool name,
@@ -21,7 +22,9 @@ from dataclasses import dataclass, field
 from typing import Literal
 from urllib.parse import urlsplit
 
-from opengo.security.shell import NOT_FILES, Analysis, Part, analyze, part_writes
+from opengo.security.danger import disaster, places_outside, risky_guess
+from opengo.security.secrets import key_file
+from opengo.security.shell import GIT_VALUED, NOT_FILES, Analysis, Part, analyze, git_options, part_writes
 from opengo.security.taint import Taint
 from opengo.workspace import OutsideWorkspace, Workspace
 
@@ -31,7 +34,7 @@ MODE_HELP = {
     "default": "ask before anything that changes something",
     "accept-edits": "file edits in the workspace run without asking; commands still ask",
     "plan": "read-only: what changes the project is refused; reading commands run, the web and notes still ask",
-    "bypass": "everything runs without asking, except deny rules and protected paths",
+    "bypass": "everything runs without asking, except deny rules, protected paths and what would erase the computer",
 }
 
 # Places inside the workspace where a write can make something run later. Writing there always
@@ -54,6 +57,7 @@ PROTECTED_FILES = {
     ".gitattributes": "it can make git run filter programs",
 }
 
+KEYS = "this file usually holds passwords or keys, and what the agent reads goes to the model"
 CHANGES = "it can change things"   # the reason for an ordinary "ask"; approvers don't repeat it
 
 RULE_HELP = "write `tool` or `tool(pattern)`, e.g. `run_shell(python -m pytest*)` or `edit_file(src/**)`"
@@ -209,10 +213,12 @@ def git_config_risk(part: Part) -> str | None:
     core.fsmonitor, core.sshCommand, aliases starting with `!`), without naming a protected path."""
     if part.program != "git" or len(part.words) < 2:
         return None
-    second = part.words[1]
-    if second == "-c" or (second.startswith("-c") and "=" in second):
-        return "git -c sets configuration that can make git run programs"
-    if second == "config" and not GIT_CONFIG_READS & set(part.words[2:]):
+    args = part.words[1:]
+    n = git_options(args)
+    for i, word in enumerate(args[:n]):                    # wherever it stands: `git -C . -c core.pager=x log`
+        if (word == "-c" or word.startswith(("-c", "--config-env")) and "=" in word or word == "--config-env") and (i == 0 or args[i - 1] not in GIT_VALUED):
+            return "git -c sets configuration that can make git run programs"
+    if args[n:n + 1] == ["config"] and not GIT_CONFIG_READS & set(args[n + 1:]):
         return "git config can set options that make git run programs (hooks, aliases, core.fsmonitor)"
     return None
 
@@ -258,9 +264,12 @@ class Permissions:
         if subject and kind in ("path", "command") and names_key_file(subject):          # read or write: the model never gets at the keys (stage I)
             return Decision("deny", "~/.harness/.env holds your API keys: the agent may not read or change it")
         analysis = analyze(subject, getattr(tool, "dialect", None) or "posix") if kind == "command" and subject else None
+        if analysis is not None and (why := disaster(analysis)):                # 0
+            return Decision("deny", f"this would {why}, which OpenGo never runs, in any mode. The user can run it themselves with !command")
         notes = (self.notes(analysis) if kind == "command" else self.url_notes(subject) if kind == "url"
                  else [f"sends these words to {tool.sends_to}"] if hasattr(tool, "sends_to") else [])
         read_only = tool.is_read_only(call.arguments) or (analysis is not None and self.is_safe(analysis))
+        keys = key_file(subject or "") if kind == "path" else analysis is not None and self.names_keys(analysis)
         matching = [r for r in self.rules if r.action != "allow" and self.applies(r, tool.name, subject, kind, analysis)]
 
         def ask(reason: str, remember: Rule | None = None) -> Decision:
@@ -273,7 +282,7 @@ class Permissions:
         if kind == "path" and not read_only:
             why = protected_reason(subject)
         elif analysis is not None:
-            why = self.command_protected(analysis)
+            why = self.command_protected(analysis) or risky_guess(analysis) or self.unchecked(tool.name, analysis)
         if why:
             return ask(why)
         for rule in matching:
@@ -292,14 +301,16 @@ class Permissions:
         rule = self.allowing_rule(tool.name, subject, kind, analysis, broad=not tainted)   # 4
         if rule:
             return Decision("allow", f"allowed by the rule {rule} ({rule.source})")
-        if read_only:                                                           # 5
+        if read_only and not keys:                                              # 5
             return Decision("allow", "reads only")
         suggestion = self.suggest(tool, subject, kind)                          # 6
+        if keys and kind == "path":
+            suggestion = Rule("allow", tool.name, subject, "session")           # this file, not every file
         if tainted and suggestion.pattern is None:
             suggestion = None            # "always for this whole tool" would be a broad rule: not honored now
         if analysis is not None and analysis.runs_code:
             suggestion = None            # code written into the command: what an exact rule would allow can't be judged by reading it (openclaw research E2)
-        return ask(CHANGES, suggestion)
+        return ask(KEYS if keys else CHANGES, suggestion)
 
     # --- shell commands (Lesson 30) ------------------------------------------------------------
     @staticmethod
@@ -315,14 +326,35 @@ class Permissions:
             notes.append("the address carries data after the ? (anything in it is sent to the site)")
         return notes
 
-    @staticmethod
-    def notes(analysis: Analysis | None) -> list[str]:
+    def notes(self, analysis: Analysis | None) -> list[str]:
         if analysis is None:
             return []
         notes = list(analysis.notes)
+        places, changes = places_outside(analysis, self.inside)
+        if places:
+            shown = ", ".join(places[:3]) + (f" and {len(places) - 3} more" if len(places) > 3 else "")
+            notes.insert(0, f"{'changes files' if changes else 'looks'} outside your project: {shown}")
         if not analysis.understood:
             notes.append("can't be fully checked: " + "; ".join(analysis.opaque))
         return notes
+
+    @staticmethod
+    def names_keys(analysis: Analysis) -> bool:
+        """Does a command name a file that usually holds passwords or keys (`cat RAG/.env`)?"""
+        return any(key_file(w) for p in analysis.parts for w in [*p.words[1:], *(t for _, t in p.redirects)] if not w.startswith("-"))
+
+    def unchecked(self, tool_name: str, analysis: Analysis) -> str | None:
+        """You wrote a deny or ask rule for some commands, and this one hides what it runs (`x=push; git $x`): it can't be checked against the
+        rule, so it asks, even where commands run freely."""
+        rules = [r for r in self.rules if r.action != "allow" and r.pattern and r.names(tool_name)]
+        if not rules:
+            return None
+        if not analysis.understood:
+            return "part of it can't be read, so your rules can't be checked against it"
+        for part in analysis.parts:
+            if any(part.dynamic[1:]) and (rule := next((r for r in rules if r.pattern.split()[:1] in ([part.program], [part.program + "*"], ["*"])), None)):
+                return f"what it does is decided when it runs, so your rule {rule} can't be checked"
+        return None
 
     def inside(self, word: str) -> bool:
         """Is this command-line word a path inside the workspace? `~`, `$VAR` and `-` are not."""
@@ -362,7 +394,7 @@ class Permissions:
             if dynamic or (word.startswith("-") and word != "-"):
                 if dynamic or not re.fullmatch(READERS[part.program], word):
                     return False
-            elif re.search(r"[*?\[\]{}~$]", word) or not self.inside(word):
+            elif re.search(r"[*?\[\]{}~$]", word) or not self.inside(word) or key_file(word):
                 return False
         return True
 
@@ -400,7 +432,7 @@ class Permissions:
             return rule.matches(tool_name, subject, kind)
         if not rule.names(tool_name):
             return False
-        texts = [subject.strip()] + [t for p in analysis.parts for t in (p.text, p.plain_text)]
+        texts = [subject.strip()] + [t for p in analysis.parts for t in (p.text, p.plain_text, p.bare_text)]
         return any(match_command(rule.pattern, t, ignore_case=True) for t in texts)
 
     def allowing_rule(self, tool_name: str, subject: str | None, kind: str | None,

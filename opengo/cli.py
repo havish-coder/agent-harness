@@ -22,7 +22,7 @@ from opengo.mentions import expand_mentions
 from opengo.providers.base import ProviderError
 from opengo.providers.factory import PROVIDERS
 from opengo.security.permissions import MODE_HELP, MODES
-from opengo.security.trust import is_answered, is_trusted, set_trusted
+from opengo.security.trust import is_answered, is_trusted, projects_in, set_trusted
 from opengo.security.trust import status as trust_status
 from opengo.session import SYSTEM_PROMPT, Session
 from opengo.styles import load_styles
@@ -224,6 +224,9 @@ def announce(session: Session) -> None:
         ui.info(session.sandbox.describe(settings.sandbox_network))
     if settings.permission_mode != "default":
         ui.warn(f"permission mode {settings.permission_mode}: {MODE_HELP[settings.permission_mode]}")
+    if several := projects_in(session.ws.root):
+        ui.warn(f"{session.ws.root} holds {len(several)} projects ({', '.join(several[:3])}{', ...' if len(several) > 3 else ''}): the agent can read all of them "
+                "without asking, and what it reads goes to the model. Start OpenGo in the one you are working on.")
     broad = settings.permission_mode in ("accept-edits", "bypass") or any(
         e["action"] == "allow" and "(" not in e["rule"] for e in settings.permissions)
     if broad and not session.permissions.taint.trusted:

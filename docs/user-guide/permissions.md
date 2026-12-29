@@ -14,12 +14,13 @@ risky things keep asking.
 ```text
   ? run_shell wants to run
     python -m pytest -q
-    allow? [y]es / [n]o (n: why) / [a]lways allow this exact command (this session):
+    allow? [y]es / [n]o, stop (n: why = no, do this instead) / [a]lways allow this exact command (this session):
 ```
 
-- `y` runs it once, `n` (or Enter) refuses it. The model is told you said no and asked to check
-  with you instead of retrying. Type `n: use the test db, not prod` and it is told why too, so it
-  doesn't try something close to the same thing. In the web page, the box next to **No** does the same
+- `y` runs it once.
+- `n` (or Enter) refuses it **and ends the asking for this request**: nothing else that needs your yes runs, so the agent can't try another way round. It
+  can still read. It finishes by saying what it has and what it needed, and your next message starts afresh.
+- `n: use the test db, not prod` refuses it and says what to do instead: the agent carries on that way. In the web page, the box next to **No** does the same
   ("why not? (optional)").
 - `a` runs it and remembers the answer **until you quit**. For a command it remembers *this exact
   command*, character for character: `rm *.pyc` stays `rm *.pyc` and never becomes a pattern. For
@@ -39,7 +40,21 @@ Choose one at start with `--mode accept-edits` (or `"permission_mode"` in your
 [settings](configuration.md)), or switch any time with `/mode plan`; the conversation is kept.
 `--yes` is short for `--mode bypass`. The status line shows the mode whenever it isn't `default`.
 
-Even `bypass` keeps two safety nets: **deny rules** and **protected paths** still apply.
+Even `bypass` keeps three safety nets: **deny rules** and **protected paths** still apply, and some commands **never run**.
+
+## What never runs
+A command that would erase the computer is refused in every mode, whatever your rules say: deleting `/`, a drive, your home folder or a system folder with everything in it,
+formatting or overwriting a disk. It is recognised in bash, PowerShell and `cmd`. To run one anyway, type it yourself after a `!`. Shutting down or restarting, and
+`rm -rf $DIR/` (which erases the disk when `DIR` is empty), always ask. This reads the command's text: it stops a mistake, and a script that does the same isn't
+seen ([ADR 0085](../adr/0085-some-commands-never-run-and-a-no-ends-the-asking.md)).
+
+## Files with passwords or keys
+Reading `.env`, `*.pem`, `id_rsa`, `credentials.json` and the like asks first, though reading is free otherwise: what the agent reads goes to the model. A yes covers that one
+file. `.env.example` is free. A search over a folder leaves these files out and says so. `bypass` reads them without asking, and secret values are
+[hidden](audit-and-limits.md#secrets-are-hidden-from-the-model) as always. To allow one for good: `"allow": ["read_file(.env)"]`.
+
+## Start it inside the project
+The agent reads everything in the folder you start it in without asking. Start it in `C:\Desktop\shop`, not in `C:\Desktop`. OpenGo warns you when the folder holds several projects.
 
 ## Rules
 Rules say what to allow, ask about or deny, per tool and optionally per *subject*: the command for
@@ -116,7 +131,7 @@ shell would fill something in (`*`, `{a,b}`, `~`, `$NAME`), with other options (
 they read or write through `<` or `>`. A program given by its path (`./ls`, `./echo`) is never one of these: it is a file in your project.
 In PowerShell only the first list needs no rule. `find`, `sort`, `git` and the rest ask: they have options that write files or run programs.
 
-The question for a command also lists what the reader noticed, in plain words:
+The question for a command also lists what the reader noticed, in plain words. `looks outside your project` or `changes files outside your project` comes first:
 
 ```text
   ? run_shell wants to run

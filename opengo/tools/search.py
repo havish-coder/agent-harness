@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Literal
 
 from opengo.ignore import Ignore
+from opengo.security.secrets import key_file
 from opengo.tools.base import Tool, tool
 from opengo.workspace import IGNORED_DIRS, Workspace
 
@@ -105,11 +106,14 @@ def make_search_tools(ws: Workspace) -> list[Tool]:
         candidates = [base] if base.is_file() else walk_files(base, ws)
 
         out: list[str] = []
-        files_matched = total_matches = 0
+        files_matched = total_matches = skipped = 0
         more = False
         for p in candidates:
             rel = ws.display(p)
             if glob and not _matches_glob(rel, glob):
+                continue
+            if p != base and key_file(rel):          # passwords and keys: read only when the file is named, and that asks
+                skipped += 1
                 continue
             try:
                 if p.stat().st_size > GREP_MAX_FILE_BYTES or _is_binary(p):
@@ -144,6 +148,8 @@ def make_search_tools(ws: Workspace) -> list[Tool]:
                         more = True
                         break
 
+        if skipped:
+            note += f"({skipped} file{'s' if skipped != 1 else ''} that usually hold passwords or keys, such as .env, not searched)\n"
         if not out:
             where = ws.display(base) + ("" if base.is_file() else "/")
             return note + f"No matches for '{pattern}' in {where}" + (f" (files: {glob})" if glob else "") + "."

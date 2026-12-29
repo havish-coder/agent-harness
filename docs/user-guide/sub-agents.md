@@ -40,6 +40,30 @@ Two come with the harness:
 
 The sub-agent's messages are **not** saved in the chat: the saved chat is the main conversation, with the report in it.
 
+## Several at the same time
+With a **cloud model** up to three sub-agents work at the same time, so a job that splits into independent parts takes about as long as its longest part.
+Ask for it: *"use three explore agents to find out how login, payment and search work"*, or *"use parallel workers: one for the README, one for the tests"*.
+
+```text
+  ↳ explore 1: How does login work? ...
+  ↳ explore 2: How does payment work? ...
+  ↳ explore 3: How does search work? ...
+      · explore 2: read_file(path='shop/pay.py')
+      · explore 1: grep(pattern='login')
+  ↳ explore 2 finished: 4 tool calls, ~9,800 tokens, 21 s
+```
+
+- **What overlaps is the waiting for the model**, where nearly all the time goes. Tools still run one at a time, so your files, the permissions and the
+  questions to you work as they always did. A question says which sub-agent asks.
+- **Two workers can't overwrite each other:** an edit of a file that changed since that agent read it is refused, and it reads the file again. Work that
+  shares files is still better left to one agent.
+- **Esc** (or Stop on the page) ends all of them at once.
+- **A local model** (Ollama, LM Studio, a server on your computer or network) keeps to one at a time: one GPU runs one model.
+- **It uses your quota faster**, not more of it: three agents make three times the requests a minute. An agent that hits a rate limit waits and tries
+  again while the others go on. On a tight free tier set `"parallel_subagents": 2`, or `1` for one after another.
+
+`/agents` shows how many may work together now. The design: [ADR 0084](../adr/0084-sub-agents-work-side-by-side-on-a-cloud-model.md).
+
 ## Several jobs at once: `delegate_batch`
 `delegate_batch(jobs)` gives up to 6 jobs to sub-agents in one call and returns a JSON list, one entry per job in order:
 `{"agent", "ok": true, "result"}` or `{"agent", "ok": false, "error"}`. A job may carry a JSON Schema. The sub-agent is then asked to end
@@ -54,9 +78,7 @@ delegate_batch(jobs=[{"agent": "explore", "task": "List the functions in shop/ca
                      {"agent": "explore", "task": "Where is tax applied?"}])
 ```
 
-- **One after another, not in parallel.** The jobs run in turn, because a request holds the model for its whole length, a sub-agent's
-  record of the files it read replaces the main agent's while it runs, and the page has one slot for a question. On a 4 GB GPU only one
-  model runs at a time anyway ([ADR 0080](../adr/0080-a-batch-of-sub-agent-jobs-runs-in-turn-and-each-answer-is-checked.md)).
+- **At the same time with a cloud model**, one after another with a local one ([above](#several-at-the-same-time)).
 - **Limits:** at most 6 jobs per call and 12 sub-agent runs per request (a retry counts), with results within 6,000 characters in all.
   A sub-agent never gets `delegate` or `delegate_batch`.
 - **The same rules as `delegate`:** permissions, hooks, limits and cost. If any job read untrusted content, the whole list is fenced as
@@ -112,4 +134,5 @@ By default you are asked about every edit or command a sub-agent wants to run. W
 
 ## Setting
 `"subagents": false` removes `delegate` and its sentence in the prompt. A project may set it.
+`"parallel_subagents"`: how many may work at the same time: `"auto"` (3 with a cloud model, 1 with a local one) or a number from 1 to 6.
 `"subagent_approval": "parent"` lets the main agent answer routine questions (see above); the default `"user"` asks you.

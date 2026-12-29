@@ -10,6 +10,26 @@ is below 1.0, minor releases may contain breaking changes.
 
 ## [0.11.1] - 2026-12-29
 
+### Added
+- **Sub-agents work at the same time on a cloud model**, up to three (`parallel_subagents`: `auto` or 1 to 6). It applies to several `delegate` calls in one
+  reply and to `delegate_batch`. Tools, questions and edits still happen one at a time, Esc stops all of them, and a local model keeps to one. See
+  [sub-agents](docs/user-guide/sub-agents.md#several-at-the-same-time) and [ADR 0084](docs/adr/0084-sub-agents-work-side-by-side-on-a-cloud-model.md).
+
+### Security
+- **Commands that plainly erase the computer are refused** in every mode, `bypass` included: `rm -rf /`, your home folder, a drive, formatting a disk; in bash, PowerShell and `cmd`.
+  The command's text is read, so a script or `python -c` that does the same isn't seen.
+- A deny rule such as `run_shell(git push*)` also stops `git -C . push`, and a command that hides what it runs asks when you have such a rule.
+- A question says first when a command looks at or changes something **outside your project**.
+- Reading `.env`, key and credential files asks; a search over a folder leaves them out.
+- OpenGo warns when it is started in a folder that holds several projects: the agent can read all of them.
+- See [permissions](docs/user-guide/permissions.md#what-never-runs) and [ADR 0085](docs/adr/0085-some-commands-never-run-and-a-no-ends-the-asking.md).
+
+### Changed
+- **A plain "no" ends the asking for that request**, so the agent can't look for another way round. `n: why` still means "no, do it like this".
+- Asking for a guide ("guide me to run this", "how do I test it?") gets an answer. The harness used to tell the agent to run it.
+- A request may take 100 steps instead of 20 (`max_steps`): a real job stopped at 20 in the middle of a fix. A run that goes in circles is still stopped
+  after 4 repeats, and a chat after 500 tool calls.
+
 ### Fixed
 - **The secret filter no longer hides ordinary code.** `pass_count = pass_count + 1;` looked like a password ("pass"), so the model got a line it couldn't
   read and its edits of that line failed. In a code file an unquoted value is now shown as the variable it is; quoted strings, comments and everything in

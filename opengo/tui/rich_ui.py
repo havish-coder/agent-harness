@@ -223,6 +223,8 @@ class RichUI:
                 self.last_render = self.last_text
         elif kind == "progress":
             self.progress = data
+            if self.status is not None and not self.thinking:       # nothing is streaming: "3 agents working · 12 s"
+                self.status.update(f"[dim]{data}[/dim]")
         elif kind == "model_reply":
             self.progress = ""
             self.stop_spinner()
@@ -272,7 +274,7 @@ class RichUI:
             if what == "start":
                 self.console.print(Text(f"  ↳ {name}: {info[:100]}", style=self.pick("hud.value", "cyan")))
             elif what == "tool_call":
-                self.console.print(Text(f"      · {info.name}({short_args(info.arguments)[:80]})", style=self.dim))
+                self.console.print(Text(f"      · {name + ': ' if ' ' in name else ''}{info.name}({short_args(info.arguments)[:80]})", style=self.dim))
             else:
                 self.console.print(Text(f"  ↳ {name} finished: {info['calls']} tool calls, ~{info['tokens']:,} tokens, {info['seconds']:.0f} s", style=self.dim))
             self.start_spinner()
@@ -456,7 +458,7 @@ class RichApprover(PlainApprover):
         if reason and reason != CHANGES:
             out.append(Text(f"  asking because {reason}", style=warn))
         for note in notes:
-            risky = note.startswith(("deletes", "rewrites", "overwrites", "runs as administrator"))
+            risky = note.startswith(("deletes", "rewrites", "overwrites", "changes files outside", "runs as administrator"))
             out.append(Text(f"  ! {note}", style=("hud.err" if hud else "bold red") if risky else warn))
         if call.name == "run_shell":
             out.append(Padding(Syntax(call.arguments.get("command", ""), "bash", theme="ansi_dark", word_wrap=True), (0, 0, 0, 2)))
@@ -481,7 +483,7 @@ class RichApprover(PlainApprover):
 
 
 def options_markup(always: str | None) -> str:
-    options = "[bold]y[/bold]es / [bold]n[/bold]o (n: why)"
+    options = "[bold]y[/bold]es / [bold]n[/bold]o, stop ([bold]n: why[/bold] = no, do this instead)"
     if always:
         options += f" / [bold]a[/bold]lways allow {escape(always)} (this session)"
     return options

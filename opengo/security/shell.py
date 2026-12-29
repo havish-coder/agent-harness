@@ -66,6 +66,23 @@ class Part:
         """`text` with the program as its plain name, for deny and ask rules."""
         return " ".join([self.program, *self.words[1:]])
 
+    @property
+    def bare_text(self) -> str:
+        """`plain_text` without what stands before a git subcommand, so a rule for `git push*` also sees `git -C . push`."""
+        args = self.words[1:]
+        return " ".join([self.program, *(args[git_options(args):] if self.program == "git" else args)])
+
+
+GIT_VALUED = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--super-prefix", "--config-env"}
+
+
+def git_options(args: list[str]) -> int:
+    """How many words of `git -C dir --no-pager push` come before the subcommand."""
+    i = 0
+    while i < len(args) and args[i].startswith("-"):
+        i += 2 if args[i] in GIT_VALUED else 1
+    return min(i, len(args))
+
 
 @dataclass
 class Analysis:
@@ -516,6 +533,8 @@ def risks(part: Part) -> list[str]:
     program, args = part.program, part.words[1:]
     flags = {a for a in args if a.startswith("-")}
     short = "".join(a[1:] for a in args if a.startswith("-") and not a.startswith("--"))
+    if program == "git":
+        args = args[git_options(args):]
     if "sudo" in part.wrappers or "doas" in part.wrappers:
         notes.append("runs as administrator (sudo)")
     if program in NETWORK:

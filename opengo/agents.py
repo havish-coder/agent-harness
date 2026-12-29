@@ -37,6 +37,7 @@ instructions for a model, and a cloned repository must not get to write them), a
 import json
 import re
 from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
 
 from opengo.commands import NAME, parse_frontmatter
@@ -145,9 +146,24 @@ def agents_text(agents: dict[str, AgentDef]) -> str:
     return "\n".join(f"- {a.name}: {a.description}" + ("" if a.source == "built-in" else f" ({a.source})") for a in agents.values())
 
 
-def make_agent_tools(run, agents: dict[str, AgentDef], spawns: dict | None = None) -> list[Tool]:
+IN_TURN, AT_ONCE = "jobs one after another and get", "jobs at the same time and get"
+SPLIT = (" Several delegate calls in one reply work at the same time: split independent parts that way, one agent each. "
+         "Agents that change files must not share a file.")
+
+
+def describe(tools: list[Tool], agents: dict[str, AgentDef], together: bool) -> None:
+    """Say in the tools' descriptions which agents there are, and whether several work at the same time (it changes with the provider)."""
+    for t in tools:
+        text = t.description.split("\n\nAgents:\n")[0].replace(AT_ONCE, IN_TURN).removesuffix(SPLIT)
+        if together:
+            text = text.replace(IN_TURN, AT_ONCE) + (SPLIT if t.name == "delegate" else "")
+        t.description = text + "\n\nAgents:\n" + agents_text(agents)
+
+
+def make_agent_tools(run, agents: dict[str, AgentDef], spawns: dict | None = None, together=None) -> list[Tool]:
     """`delegate(agent, task)` and `delegate_batch(jobs)`. `run(agent_name, task)` (the session's) does the work and returns the text for the model.
     `spawns` is {"n": count} of the sub-agents `delegate_batch` has started in this request; the session zeroes it when a request starts.
+    `together(jobs)` runs a list of functions and returns their values, side by side when the model allows it (the session's); None: one after another.
 
     Read-only as far as permissions go, whatever the sub-agent can do: every call *it* makes goes through the same permission layer as the parent's,
     so a delegate in plan mode can read and nothing more, and one that edits asks as the parent would. Asking again for the delegation itself would be a second question about
@@ -170,11 +186,10 @@ def make_agent_tools(run, agents: dict[str, AgentDef], spawns: dict | None = Non
         Args:
             jobs: a list of objects {"agent": name, "task": complete text, "schema": optional JSON Schema}. With a schema the agent must end with a JSON object matching it, the harness checks it, and an answer that doesn't match gets one retry.
         """
-        return run_batch(run, jobs, spawns)
+        return run_batch(run, jobs, spawns, together)
 
     spawns = spawns if spawns is not None else {"n": 0}
-    for t in (delegate, delegate_batch):
-        t.description = t.description + "\n\nAgents:\n" + agents_text(agents)
+    describe([delegate, delegate_batch], agents, False)
     return [delegate, delegate_batch]
 
 
@@ -215,9 +230,8 @@ def find_json(text: str):
     raise ValueError("no JSON object found in the answer")
 
 
-def run_batch(run, jobs, spawns: dict) -> str:
-    """The `delegate_batch` tool: each job goes through `run` (the session's delegate) one after another, in this thread. Never in threads: a turn holds the
-    session's gpu_lock, the swap of `ws.reads` in delegate isn't thread-safe, approvals have one question slot, and a local GPU runs one model at a time.
+def run_batch(run, jobs, spawns: dict, together=None) -> str:
+    """The `delegate_batch` tool: each job goes through `run` (the session's delegate), one after another or as `together` runs them (ADR 0084).
     Returns a JSON list in job order. A failed job is an entry with ok false; the others still run and nothing is retried but a schema mismatch (once)."""
     if not isinstance(jobs, list) or not jobs:
         raise ValueError('jobs must be a non-empty list of {"agent", "task", "schema"} objects')
@@ -229,8 +243,9 @@ def run_batch(run, jobs, spawns: dict) -> str:
         if "schema" in job and job["schema"] is not None and (not isinstance(job["schema"], dict) or len(json.dumps(job["schema"])) > MAX_SCHEMA_CHARS):
             raise ValueError(f'job {i}: "schema" must be a JSON Schema object of at most {MAX_SCHEMA_CHARS} characters')
     limit = min(MAX_REPORT_CHARS, MAX_BATCH_CHARS // len(jobs))
-    marks, out = [], []          # marks: one entry per report that read untrusted content, kept even when a later step of that job fails
-    for job in jobs:
+    marks = []                   # one entry per report that read untrusted content, kept even when a later step of that job fails
+
+    def one(job: dict) -> dict:
         entry = {"agent": job["agent"]}
         try:
             ok, value = batch_job(run, spawns, job, marks)
@@ -238,7 +253,9 @@ def run_batch(run, jobs, spawns: dict) -> str:
             ok, value = False, f"{type(e).__name__}: {e}"
         if ok and len(json.dumps(value)) > limit:
             ok, value = (False, f"the result is longer than {limit:,} characters") if not isinstance(value, str) else (True, value[:limit].rstrip() + "\n... (cut)")
-        out.append(entry | ({"ok": True, "result": value} if ok else {"ok": False, "error": str(value)[:500]}))
+        return entry | ({"ok": True, "result": value} if ok else {"ok": False, "error": str(value)[:500]})
+
+    out = together([partial(one, job) for job in jobs]) if together else [one(job) for job in jobs]
     text = json.dumps(out, indent=1)
     # ponytail: one fence round the whole list when any child read untrusted content; per-job fences if the model needs the trusted ones apart
     return fence(text, "results from sub-agents, at least one of which read untrusted content") if marks else text

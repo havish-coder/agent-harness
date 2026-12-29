@@ -34,6 +34,20 @@ def secret_name(name: str) -> bool:
     return any(last.endswith(end) and last[:-len(end)] in GLUED_PREFIXES for end in SECRET_ENDINGS)
 
 
+KEY_FILE_NAMES = {".env", ".envrc", ".netrc", "_netrc", ".npmrc", ".pypirc", ".git-credentials", ".htpasswd", "credentials", "credentials.json", "id_rsa", "id_dsa", "id_ecdsa",
+                  "id_ed25519", "secrets.json", "secrets.yaml", "secrets.yml", "secrets.toml", "service-account.json"}
+KEY_FILE_ENDINGS = (".env", ".pem", ".key", ".pfx", ".p12", ".ppk", ".kdbx", ".jks", ".keystore")
+EXAMPLES = ("example", "sample", "template", "dist", "defaults")
+
+
+def key_file(path: str) -> bool:
+    """Does a file with this name usually hold passwords or keys? `.env.local` does, `.env.example` doesn't."""
+    name = re.split(r"[/\\]", path.rstrip("/\\"))[-1].casefold()
+    if any(name.endswith("." + e) for e in EXAMPLES):
+        return False
+    return name in KEY_FILE_NAMES or name.startswith(".env.") or name.endswith(KEY_FILE_ENDINGS)
+
+
 def secret_value(value: str) -> bool:
     return bool(SECRET_VALUES.search(value))
 

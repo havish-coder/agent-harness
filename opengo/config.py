@@ -134,7 +134,7 @@ class Settings:
     context_window: int | str = "auto"  # tokens, or "auto": sized from the GPU and the model (Lesson 59); a local model's num_ctx
     min_speed: float = 25.0             # tokens a second the window may cost: auto picks the largest window that still writes this fast (scale S2)
     max_output_tokens: int = 8192       # per reply; stops a model stuck repeating itself (4096 cut a 16K-char write_file in half)
-    max_steps: int = 20
+    max_steps: int = 100       # model calls in one request; a run that repeats itself is stopped long before (stuck.py)
     stream: bool = True
     think: bool = False
     engine: str = "ollama"              # who runs a local model: "ollama", or "direct": its llama-server, placed by us for long chats (ADR 0066)
@@ -182,6 +182,7 @@ class Settings:
     skills: bool = True                          # skills:instructions the agent loads when a task matches (Lesson 49)
     background_tasks: bool = True                # let commands run in the background (`run_shell` with background=true, task_output, task_stop) (Lesson 48)
     subagents: bool = True                       # give the agent `delegate`, to hand jobs to sub-agents with conversations of their own (Lesson 47)
+    parallel_subagents: int | str = "auto"      # how many sub-agents may work at the same time: auto (3 with a cloud model, 1 with a local one), or 1 to 6 (ADR 0084)
     subagent_approval: str = "user"              # who answers a sub-agent's routine permission questions: user, or parent (the main model reviews them)
     plan_steps: bool = False                     # build an approved plan the old way: split into steps, sent one at a time, each proved by the harness (stages C-G); off: one request, the model keeps its own todo list (stage H)
     specialists: bool = False                    # a plan's Python step that has a harness proof is built by a Builder and a Fixer with clean chats, not by the main agent (stage E)
@@ -220,7 +221,7 @@ TYPES: dict[str, tuple] = {
     "shell": (str, type(None)), "max_retries": (int,), "prices": (dict,), "model_options": (dict,),
     "output_style": (str,), "theme": (str,), "status_line": (str, type(None)), "additional_directories": (list,),
     "permission_mode": (str,), "permissions": (dict,), "shell_env_keep": (list,), "fence_untrusted": (bool,), "web_fetch": (bool,), "web_search": (bool,), "web_search_service": (str,), "hooks": (dict,), "audit_log": (bool,), "sandbox": (str,), "sandbox_network": (bool,), "redact_secrets": (bool,),
-    "limits": (dict,), "web_allow_local": (list,), "microcompact": (bool,), "microcompact_keep": (int,), "auto_compact": (bool,), "rolling_summary": (bool,), "rolling_threshold": (int, float), "rolling_share": (int, float), "save_chats": (bool,), "memory": (bool,), "auto_memory": (str,), "journal": (str,), "file_history": (bool,), "todo": (bool,), "graph": (bool,), "subagents": (bool,), "plan_steps": (bool,), "specialists": (bool,), "subagent_approval": (str,), "background_tasks": (bool,), "skills": (bool,), "tool_search": (str,), "chat_retention_days": (int,),
+    "limits": (dict,), "web_allow_local": (list,), "microcompact": (bool,), "microcompact_keep": (int,), "auto_compact": (bool,), "rolling_summary": (bool,), "rolling_threshold": (int, float), "rolling_share": (int, float), "save_chats": (bool,), "memory": (bool,), "auto_memory": (str,), "journal": (str,), "file_history": (bool,), "todo": (bool,), "graph": (bool,), "subagents": (bool,), "plan_steps": (bool,), "specialists": (bool,), "parallel_subagents": (int, str), "subagent_approval": (str,), "background_tasks": (bool,), "skills": (bool,), "tool_search": (str,), "chat_retention_days": (int,),
     "mcp_servers": (dict,),
 }
 TYPES["profile"] = (str,)
@@ -321,6 +322,8 @@ def check_layer(data: dict, where: str) -> list[str]:
             raise ConfigError(f"{where}: 'theme' must be one of {', '.join(THEMES)}")
         if key == "journal" and value not in AUTO_MEMORY_MODES:
             raise ConfigError(f"{where}: 'journal' must be one of {', '.join(AUTO_MEMORY_MODES)}")
+        if key == "parallel_subagents" and (value != "auto" if isinstance(value, str) else isinstance(value, bool) or not 1 <= value <= 6):
+            raise ConfigError(f"{where}: 'parallel_subagents' must be \"auto\" or a number from 1 (one after another) to 6")
         if key == "subagent_approval" and value not in SUBAGENT_APPROVAL_MODES:
             raise ConfigError(f"{where}: 'subagent_approval' must be one of {', '.join(SUBAGENT_APPROVAL_MODES)}")
         if key == "auto_memory" and value not in AUTO_MEMORY_MODES:
